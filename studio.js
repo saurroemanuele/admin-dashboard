@@ -411,6 +411,7 @@
     reload: () => ico('M20 11a8 8 0 0 0-14.6-4.5L4 8', 'M4 3v5h5', 'M4 13a8 8 0 0 0 14.6 4.5L20 16', 'M20 21v-5h-5'),
     out: () => ico('M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3', 'M10 17l-5-5 5-5', 'M5 12h11'),
     bar: () => editIcon(),
+    inst: () => ico('M12 3v11', 'M7 9.5l5 5 5-5', 'M5 20h14'),
   };
   const THEMES = [['light', 'Chiaro', 'sun'], ['dark', 'Scuro', 'moon'], ['auto', 'Automatico', 'auto']];
   function themePick() {   // tre icone: chiaro, scuro, come il dispositivo
@@ -435,6 +436,7 @@
       el('div', { class: 'acct-h' }, avatarMe(), el('div', null, el('b', null, meName()), el('small', null, meSub()))),
       item(I.user(), 'Il tuo profilo', profileModal),
       MOBILE.matches ? item(I.bar(), 'Personalizza la barra', tabEditor) : null,
+      installed() ? null : item(I.inst(), 'Installa l\'app', () => instGuide(false)),
       el('div', { class: 'acct-th' }, el('span', null, 'Tema'), themePick()),
       el('hr'),
       item(I.reload(), 'Aggiorna i dati', reloadAll, upd ? el('small', null, upd) : null),
@@ -445,6 +447,118 @@
   }
 
   // la finestra "Il tuo profilo"
+  // ---------------------------------------------------------------- installa l'app: guida per iPhone, Android o computer
+  // Esce da sola al primo accesso su ogni dispositivo (una volta: localStorage nf.admin.inst), poi resta nel profilo, nel menu
+  // dell'account, nel Menu del telefono, nella ricerca e nella schermata di accesso. Su Android e su Chrome / Edge del computer
+  // il tasto apre la finestra di installazione del sistema (beforeinstallprompt); su iPhone e iPad si spiega il tasto Condividi.
+  const INST_KEY = 'nf.admin.inst';
+  let BIP = null, instUI = null;
+  const installed = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+  const instSeen = () => { try { return !!localStorage.getItem(INST_KEY); } catch (e) { return true; } };
+  const instMark = (v) => { try { localStorage.setItem(INST_KEY, v); } catch (e) { /* */ } };
+  addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); BIP = e; if (instUI) instUI(); });
+  addEventListener('appinstalled', () => { BIP = null; instMark('installed'); if (instUI) instUI(); toast('App installata: la trovi tra le tue app'); });
+  function device() {
+    const ua = navigator.userAgent || '';
+    if (/iPhone|iPad|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)) {
+      const inapp = /FBAN|FBAV|Instagram|LinkedInApp|GSA\/|Line\/|TikTok|musical_ly|Snapchat|Twitter/.test(ua);
+      return { os: 'ios', ipad: !/iPhone|iPod/.test(ua),
+        br: /CriOS/.test(ua) ? 'chrome' : /EdgiOS/.test(ua) ? 'edge' : /FxiOS/.test(ua) ? 'firefox' : !inapp && /Safari\//.test(ua) ? 'safari' : 'inapp' };
+    }
+    if (/Android/.test(ua)) return { os: 'android', br: /SamsungBrowser/.test(ua) ? 'samsung' : /EdgA\//.test(ua) ? 'edge' : /Firefox\//.test(ua) ? 'firefox' : /; wv\)|FBAN|FBAV|Instagram/.test(ua) ? 'inapp' : 'chrome' };
+    const mac = /Macintosh/.test(ua);
+    return { os: 'pc', mac, br: /Edg\//.test(ua) ? 'edge' : /Firefox\//.test(ua) ? 'firefox' : /Chrome\//.test(ua) ? 'chrome' : mac && /Version\/(1[7-9]|[2-9]\d)/.test(ua) ? 'safari' : 'other' };
+  }
+  const PHONE_OS = () => { const d = device(); return d.os === 'ios' || d.os === 'android'; };
+  const IK = {   // i tasti da toccare, disegnati come nel telefono
+    share: () => ico('M12 3v12', 'M8 7l4-4 4 4', 'M7 10H6a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7a2 2 0 0 0-2-2h-1'),
+    add: () => ico(['rect', { x: '3', y: '3', width: '18', height: '18', rx: '4' }], 'M12 8v8M8 12h8'),
+    kebab: () => ico(['circle', { cx: '12', cy: '5', r: '1' }], ['circle', { cx: '12', cy: '12', r: '1' }], ['circle', { cx: '12', cy: '19', r: '1' }]),
+    dots: () => ico(['circle', { cx: '5', cy: '12', r: '1' }], ['circle', { cx: '12', cy: '12', r: '1' }], ['circle', { cx: '19', cy: '12', r: '1' }]),
+    menu: () => ico('M4 6h16M4 12h16M4 18h16'),
+    pc: () => ico(['rect', { x: '3', y: '4', width: '18', height: '12', rx: '2' }], 'M8 20h8M12 16v4', 'M12 7v5M9.5 9.5 12 12l2.5-2.5'),
+  };
+  const key = (icon, label) => el('span', { class: 'inst-k' }, icon || null, label || null);
+  const copyLink = () => { const u = location.origin + '/'; (navigator.clipboard ? navigator.clipboard.writeText(u) : Promise.reject()).then(() => toast('Link copiato'), () => toast(u)); };
+  function instSteps(tab, d) {
+    const S2 = (...li) => el('ol', { class: 'inst-steps' }, ...li.filter(Boolean).map((x) => el('li', null, el('span', null, ...x))));
+    const login = ['Apri Yunoly dalla schermata Home ed entra con Google e il codice: l\'app installata ha un accesso suo.'];
+    if (tab === 'ios') {
+      const br = d.os === 'ios' ? d.br : 'safari', ipad = d.os === 'ios' && d.ipad;
+      const out = [];
+      if (br === 'inapp') out.push(el('div', { class: 'inst-note warn' }, el('b', null, 'Da qui non si installa.'), ' Apri questa pagina in Safari e segui i passi.',
+        el('button', { class: 'btn sm', type: 'button', onclick: copyLink }, 'Copia il link')));
+      const first = br === 'chrome' ? ['Tocca ', key(IK.share(), 'Condividi'), ' nella barra dell\'indirizzo, in alto a destra.']
+        : br === 'edge' || br === 'firefox' ? ['Apri il menu ', key(br === 'edge' ? IK.dots() : IK.menu()), ' e tocca ', key(IK.share(), 'Condividi'), '.']
+          : ipad ? ['Tocca ', key(IK.share(), 'Condividi'), ' in alto a destra, accanto all\'indirizzo.']
+            : ['Tocca ', key(IK.share(), 'Condividi'), ' nella barra di Safari. Se non lo vedi, tocca prima ', key(IK.dots()), ' in basso.'];
+      out.push(S2(first, ['Scorri e tocca ', key(IK.add(), 'Aggiungi alla schermata Home')],
+        ['Tocca ', el('b', null, 'Aggiungi'), '. Se vedi “Apri come app web”, lascialo acceso.'], login));
+      return out;
+    }
+    if (tab === 'android') {
+      const br = d.os === 'android' ? d.br : 'chrome';
+      const out = [];
+      if (br === 'inapp') out.push(el('div', { class: 'inst-note warn' }, el('b', null, 'Da qui non si installa.'), ' Apri questa pagina in Chrome e segui i passi.',
+        el('button', { class: 'btn sm', type: 'button', onclick: copyLink }, 'Copia il link')));
+      const steps = br === 'samsung' ? [['Tocca ', key(IK.menu()), ' in basso a destra.'], ['Tocca ', el('b', null, 'Aggiungi pagina a'), ', poi ', el('b', null, 'Schermata Home'), '.']]
+        : br === 'edge' ? [['Tocca ', key(IK.dots()), ' in basso.'], ['Tocca ', el('b', null, 'Aggiungi al telefono'), '.']]
+          : br === 'firefox' ? [['Tocca ', key(IK.kebab()), ' in alto a destra.'], ['Tocca ', el('b', null, 'Installa'), ' oppure ', el('b', null, 'Aggiungi a schermata Home'), '.']]
+            : [['Tocca ', key(IK.kebab()), ' in alto a destra.'], ['Tocca ', el('b', null, 'Aggiungi a schermata Home'), ' (o ', el('b', null, 'Installa app'), '), poi ', el('b', null, 'Installa'), '.']];
+      out.push(S2(...steps, ['Trovi Yunoly tra le app e nella schermata Home: si apre a tutto schermo.']));
+      return out;
+    }
+    const br = d.os === 'pc' ? d.br : 'chrome';
+    if (br === 'firefox' || br === 'other') return [el('div', { class: 'inst-note' }, 'Questo browser non installa le web app sul computer. Apri il pannello con Chrome, Edge o Safari (Mac) e torna qui.')];
+    if (br === 'safari') return [S2(['Nella barra dei menu in alto clicca ', el('b', null, 'File'), ' e poi ', el('b', null, 'Aggiungi al Dock'), '.'], ['Clicca ', el('b', null, 'Aggiungi'), ': Yunoly si apre dal Dock in una finestra sua.'])];
+    if (br === 'edge') return [S2(['Clicca ', key(IK.dots()), ' in alto a destra, poi ', el('b', null, 'App'), '.'], ['Clicca ', el('b', null, 'Installa questo sito come app'), ' e conferma.'])];
+    return [S2(['Clicca ', key(IK.pc()), ' a destra nella barra dell\'indirizzo.'], ['Se non c\'è: menu ', key(IK.kebab()), ', poi ', el('b', null, 'Trasmetti, salva e condividi'), ' e ', el('b', null, 'Installa pagina come app'), '.'],
+      ['Clicca ', el('b', null, 'Installa'), ': Yunoly si apre in una finestra sua, come un programma.'])];
+  }
+  function instGuide(first) {
+    closeAcct(); setMenu(false); setNtf(false);
+    const d = device();
+    let tab = d.os;
+    const TABS = [['ios', 'iPhone e iPad'], ['android', 'Android'], ['pc', 'Computer']];
+    const seg = el('div', { class: 'seg', role: 'radiogroup', 'aria-label': 'Dispositivo' });
+    const box = el('div', { class: 'inst-body' });
+    const paint = () => {
+      rc(seg, ...TABS.map(([k, l]) => el('button', { type: 'button', role: 'radio', 'aria-checked': String(tab === k), 'aria-pressed': String(tab === k), onclick: () => { tab = k; paint(); } }, l)));
+      if (installed()) { rc(box, el('div', { class: 'inst-note ok' }, el('b', null, 'Stai già usando l\'app installata.'), ' Non devi fare altro.')); return; }
+      const native = BIP && tab === (d.os === 'pc' ? 'pc' : d.os) ? el('button', { class: 'btn primary inst-go', type: 'button', onclick: async () => {
+        const ev = BIP; if (!ev) return;
+        try { await ev.prompt(); const r = await ev.userChoice; if (r && r.outcome === 'accepted') { BIP = null; instMark('installed'); close(); } } catch (e) { /* */ }
+      } }, tab === 'pc' ? 'Installa sul computer' : 'Installa Yunoly') : null;
+      rc(box, native, native ? el('p', { class: 'inst-or' }, 'Oppure dal menu del browser:') : null, ...instSteps(tab, d));
+    };
+    const close = stModal(first ? 'Installa Yunoly' : 'Installa l\'app', [
+      el('div', { class: 'inst-top' }, el('img', { src: '/icons/icon-192.png', alt: '' }),
+        el('div', null, el('b', null, PHONE_OS() || tab !== 'pc' ? 'Yunoly sul telefono, come un\'app' : 'Yunoly sul computer, come un programma'),
+          el('small', null, PHONE_OS() || tab !== 'pc' ? 'Si apre a tutto schermo con un tocco, senza cercare il sito. Ci vuole un minuto.' : 'Si apre in una finestra sua con un clic, senza cercare il sito. Ci vuole un minuto.'))),
+      seg, box,
+      first ? el('p', { class: 'prof-note' }, 'La guida resta in Il tuo profilo, se ti serve dopo.') : null,
+    ], (cl) => [el('button', { class: first ? 'btn' : 'btn primary', type: 'button', onclick: cl }, first ? 'Più tardi' : 'Chiudi')], 'inst');
+    // chiusa in qualsiasi modo (pulsante, Esc, clic fuori), non riparte da sola su questo dispositivo
+    const bg = document.querySelector('.modal.inst') && document.querySelector('.modal.inst').parentElement;
+    if (bg) new MutationObserver((m, o) => { if (!bg.isConnected) { o.disconnect(); instUI = null; if (!instSeen()) instMark('seen'); } }).observe(document.body, { childList: true });
+    instUI = paint; paint();
+  }
+  function maybeFirstInstall() {   // al primo accesso: telefono sempre, computer solo se si puo' installare
+    if (installed() || instSeen() || document.querySelector('.modal-bg')) return;
+    if (PHONE_OS() || MOBILE.matches) { instGuide(true); return; }
+    const d = device();
+    if (d.br === 'safari' || BIP) { instGuide(true); return; }
+    let n = 0; const t = setInterval(() => { n++; if (BIP && !instSeen() && !document.querySelector('.modal-bg')) { clearInterval(t); instGuide(true); } else if (n > 8) clearInterval(t); }, 500);
+  }
+  function instRow(close) {   // la riga del profilo
+    const pc = !PHONE_OS() && !MOBILE.matches;
+    return el('div', { class: 'prof-inst' }, el('img', { src: '/icons/icon-192.png', alt: '' }),
+      el('span', null, el('b', null, pc ? 'Yunoly sul computer' : 'Yunoly sul telefono'),
+        el('small', null, installed() ? 'La stai usando come app' : pc ? 'Si apre in una finestra sua, come un programma' : 'Si apre a tutto schermo dalla schermata Home')),
+      installed() ? el('span', { class: 'pill done' }, 'Installata')
+        : el('button', { class: 'btn primary sm', type: 'button', onclick: () => { close(); instGuide(false); } }, 'Installa'));
+  }
+
   function profileModal() {
     closeAcct(); setMenu(false); setNtf(false);
     const themeSeg = el('div', { class: 'seg', role: 'radiogroup', 'aria-label': 'Tema' });
@@ -465,6 +579,7 @@
     paintList();
     const close = stModal('Il tuo profilo', [
       el('div', { class: 'prof-h' }, avatarMe(), el('div', { style: 'min-width:0' }, el('b', null, meName()), el('small', null, meSub()))),
+      el('section', { class: 'prof-s' }, el('h3', null, 'App'), instRow(() => close())),
       el('section', { class: 'prof-s' }, el('h3', null, 'Tema'), themeSeg),
       el('section', { class: 'prof-s' }, el('h3', null, 'Quando apri il pannello'), chips),
       el('section', { class: 'prof-s' }, el('h3', null, 'Nella tua Home'), list),
@@ -493,6 +608,7 @@
       ['Il tuo profilo', I.user(), profileModal],
       isDark() ? ['Passa al tema chiaro', I.sun(), () => setTheme('light')] : ['Passa al tema scuro', I.moon(), () => setTheme('dark')],
       MOBILE.matches ? ['Personalizza la barra', I.bar(), tabEditor] : null,
+      installed() ? null : ['Installa l\'app', I.inst(), () => instGuide(false)],
       ['Esci', I.out(), () => $('#logout').click()],
     ].filter(Boolean);
     const mark = () => {
@@ -565,6 +681,7 @@
       ...groups.map((x) => el('section', { class: 'ms-g' }, title(x.hd), el('div', { class: 'ms-list' }, ...x.rows))),
       el('section', { class: 'ms-g' }, el('div', { class: 'ms-list' },
         el('button', { class: 'ms-row', type: 'button', onclick: tabEditor }, editIcon(), el('span', { class: 'ms-l' }, 'Personalizza la barra'), chev()),
+        installed() ? null : el('button', { class: 'ms-row', type: 'button', onclick: () => instGuide(false) }, I.inst(), el('span', { class: 'ms-l' }, 'Installa l\'app'), chev()),
         el('button', { class: 'ms-row', type: 'button', onclick: () => { setMenu(false); reloadAll(); toast('Aggiorno i dati…'); } }, I.reload(), el('span', { class: 'ms-l' }, 'Aggiorna i dati'), upd ? el('span', { class: 'ms-n' }, upd) : null),
         el('button', { class: 'ms-row danger', type: 'button', onclick: () => { setMenu(false); $('#logout').click(); } }, I.out(), el('span', { class: 'ms-l' }, 'Esci')))));
   }
@@ -1178,7 +1295,12 @@
       if (CAN('money') && (force || !S.fin)) { if (force) S.fin = null; finLoad(); }
     },
     render: renderHome,
-    onEnter: () => { if (PREFS.start && allowed(PREFS.start)) S.view = PREFS.start; setupFold(); setupShell(); navApps(true); paintMeBtn(); },
+    onEnter: () => { if (PREFS.start && allowed(PREFS.start)) S.view = PREFS.start; setupFold(); setupShell(); navApps(true); paintMeBtn(); setTimeout(maybeFirstInstall, 1200); },
+    onLogin: (card) => {   // schermata "Accedi": sul telefono conviene installare prima di entrare (su iPhone l'app ha un accesso suo)
+      if (!card || installed() || !(PHONE_OS() || MOBILE.matches)) return;
+      card.append(el('button', { class: 'btn gate-inst', type: 'button', onclick: () => instGuide(false) }, I.inst(), 'Installa l\'app sul telefono'),
+        el('small', { class: 'gate-inst-n' }, 'Meglio prima di entrare: poi accedi direttamente dall\'app.'));
+    },
     onGo: (v) => { openGroupOf(v); markCurrent(); setMenu(false); setNtf(false); closeAcct(); paintTabs(); paintNtf(); if (MOBILE.matches) window.scrollTo(0, 0); },
     onLoad: () => { paintTabs(); paintNtf(); paintMeBtn(); },
   });

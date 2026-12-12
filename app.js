@@ -1892,6 +1892,7 @@ async function gate(note) {
     screen(el('h1', null, 'Accedi'), el('p', { class: 'muted' }, 'Per il team di ' + COMPANY.name + '. Entri con Google e un codice a 6 cifre.'),
       note ? el('p', { class: 'gate-err' }, note) : null,
       el('button', { class: 'btn primary', type: 'button', onclick: () => sb.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: location.origin + '/' } }) }, 'Accedi con Google'));
+    extHook('onLogin', $('#gate .gate-card'));   // studio.js: "Installa l'app" sul telefono
     return;
   }
   // prima del codice: questo account è nel team? (il server risponde solo sì o no)

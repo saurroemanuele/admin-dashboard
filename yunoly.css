@@ -305,6 +305,35 @@ button.avatar:hover { opacity: .88; }
 .tgl[aria-checked="true"] i { background: var(--accent); }
 .tgl[aria-checked="true"] i::after { transform: translateX(16px); }
 .prof-note { margin: -6px 0 0; color: var(--text3); font-size: 12.5px; }
+/* installa l'app: riga nel profilo e guida per iPhone, Android o computer */
+.prof-inst { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 14px; background: var(--panel); }
+.prof-inst img { width: 40px; height: 40px; border-radius: 10px; border: 1px solid var(--line); flex: none; }
+.prof-inst > span { flex: 1; min-width: 0; display: grid; gap: 1px; }
+.prof-inst b { font-size: 14px; font-weight: 600; }
+.prof-inst small { color: var(--text2); font-size: 12.5px; }
+.prof-inst .pill { flex: none; }
+.modal.inst { width: min(500px, 100%); gap: 18px; }
+.modal.inst > .seg { justify-self: start; max-width: 100%; overflow-x: auto; }
+.inst-top { display: flex; align-items: center; gap: 14px; }
+.inst-top img { width: 56px; height: 56px; border-radius: 14px; border: 1px solid var(--line); flex: none; }
+.inst-top b { display: block; font-size: 15.5px; font-weight: 600; letter-spacing: -0.01em; }
+.inst-top small { display: block; margin-top: 2px; color: var(--text2); font-size: 13px; line-height: 1.45; }
+.inst-body { display: grid; gap: 14px; }
+.inst-steps { list-style: none; margin: 0; padding: 0; display: grid; gap: 14px; counter-reset: st; }
+.inst-steps li { counter-increment: st; display: grid; grid-template-columns: 28px 1fr; gap: 12px; align-items: start; font-size: 14.5px; line-height: 1.6; color: var(--text); }
+.inst-steps li::before { content: counter(st); width: 28px; height: 28px; border-radius: 50%; border: 1px solid var(--line2); background: var(--bg2); display: grid; place-items: center; font-size: 13px; font-weight: 600; color: var(--text); }
+.inst-steps b { font-weight: 600; }
+.inst-k { display: inline-flex; align-items: center; gap: 5px; padding: 0 8px; min-height: 24px; border: 1px solid var(--line2); border-radius: 8px; background: var(--bg2); font-weight: 600; font-size: 13.5px; line-height: 1; white-space: nowrap; vertical-align: -5px; color: var(--accent-ink, var(--accent)); }
+.inst-k svg { width: 15px; height: 15px; flex: none; }
+.inst-note { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; padding: 12px 14px; border-radius: 12px; background: var(--bg2); color: var(--text2); font-size: 13.5px; line-height: 1.5; }
+.inst-note b { color: var(--text); font-weight: 600; }
+.inst-note .btn { margin-left: auto; }
+.inst-note.ok b { color: var(--ok, var(--text)); }
+.inst-go { width: 100%; justify-content: center; min-height: 46px; font-size: 15px; }
+.inst-or { margin: -4px 0 0; color: var(--text3); font-size: 12.5px; }
+.gate-inst { width: 100%; justify-content: center; gap: 8px; margin-top: 4px; }
+.gate-inst svg { width: 17px; height: 17px; }
+.gate-inst-n { display: block; text-align: center; color: var(--text3); font-size: 12px; margin-top: -4px; }
 
 /* ---- notifiche */
 .ntf { position: fixed; z-index: 60; top: 58px; right: 64px; width: 380px; max-width: calc(100vw - 32px); max-height: min(70vh, 540px); overflow-y: auto; overscroll-behavior: contain;
