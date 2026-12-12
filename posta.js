@@ -1,9 +1,9 @@
 // ==================================================================
 // posta.js — la sezione «Email» del pannello (dicembre 2026, chiesta da Emanuele: «tutto in un unico luogo»).
 // Schede: Posta (in arrivo e inviate delle caselle collegate, si legge e si risponde da qui), Campagne (partono dalle caselle,
-// poche alla volta), Caselle (Gmail, Hostinger, Aruba, altri provider con IMAP e SMTP, Microsoft), Firma (con il logo, come
-// in Astral Page), Qualità invio (consegne, rimbalzi, disiscritti, DNS dei domini) e Di NoonFrame (le email agli utenti
-// dell'app e quelle automatiche, le parti di app.js che c'erano prima; i creator non ci sono più).
+// poche alla volta, divise per app: dentro NoonFrame ci sono anche le email agli utenti dell'app, la serie automatica e le bozze,
+// le parti di app.js che c'erano prima; i creator non ci sono più), Caselle (Gmail, Hostinger, Aruba, altri provider con IMAP
+// e SMTP, Microsoft), Firma (con il logo, come in Astral Page) e Qualità invio (consegne, rimbalzi, disiscritti, DNS dei domini).
 // Tutto passa dalla funzione Supabase «posta» (permesso «posta», lo da' solo il proprietario): password e codici delle caselle
 // restano cifrati nel database e non arrivano mai qui. I testi delle email si mostrano sempre con el() (nodi di testo), mai innerHTML.
 // Si appoggia ad app.js (el, sql, S, CAN, rc, head, toast, explain, when, sb, NFC, EXT...) e resta dentro questa funzione.
@@ -12,12 +12,14 @@
   'use strict';
 
   const P = S.posta = { tab: 'posta', view: 'arrivo', box: '', q: '', all: null, threads: null, more: false, tk: '', sel: null, thread: null,
-    camps: null, qual: null, qdays: 30, oq: '', sigBox: '', sig: {}, aud: null, drafts: {}, flash: null, ui: null };
+    camps: null, capp: '*', qual: null, qdays: 30, oq: '', sigBox: '', sig: {}, aud: null, drafts: {}, flash: null, ui: null };
   SUB.Email = 'Le tue caselle in un posto solo: la posta, le campagne, la firma e se le email arrivano davvero.';
 
-  const TABS = [['posta', 'Posta', 'posta'], ['campagne', 'Campagne', 'posta'], ['caselle', 'Caselle', 'posta'], ['firma', 'Firma', 'posta'], ['qualita', 'Qualità invio', 'posta'], ['noonframe', 'Di NoonFrame', 'creators']];
-  const tabs = () => TABS.filter((t) => CAN(t[2]));
-  const curTab = () => { const t = tabs(); return t.some((x) => x[0] === P.tab) ? P.tab : ((t[0] || [])[0] || 'noonframe'); };
+  // Campagne si vede anche con il solo permesso «creators» (le email di NoonFrame), il resto solo con «posta»
+  const TABS = [['posta', 'Posta'], ['campagne', 'Campagne'], ['caselle', 'Caselle'], ['firma', 'Firma'], ['qualita', 'Qualità invio']];
+  const tabOk = (k) => CAN('posta') || (k === 'campagne' && CAN('creators'));
+  const tabs = () => TABS.filter((t) => tabOk(t[0]));
+  const curTab = () => { const t = tabs(); return t.some((x) => x[0] === P.tab) ? P.tab : ((t[0] || [])[0] || 'campagne'); };
   const KIND = { gmail: 'Gmail', hostinger: 'Hostinger', aruba: 'Aruba', microsoft: 'Microsoft', altro: 'Altro provider' };
   const BOX_ST = { attiva: ['Attiva', 'done'], in_pausa: ['In pausa', 'no'], errore: ['Da sistemare', 'bad'] };
   const CAMP_ST = { bozza: ['Bozza', 'no'], attiva: ['In corso', 'queued'], in_pausa: ['In pausa', 'wait'], finita: ['Finita', 'done'] };
@@ -81,13 +83,19 @@
     P.sig[P.sigBox] = { sig: r.sig || {}, logo: r.logo || null };
   }
   async function fetchTab(t, force) {
-    if (t === 'noonframe') { if (force || !S.cr) S.cr = await sql('creators'); return; }
+    if (t === 'campagne') {
+      const jobs = [];
+      if (CAN('posta')) jobs.push(loadAll(), call('campaigns').then((r) => { P.camps = r.campaigns; }));
+      if (CAN('creators') && capp() === 'noonframe' && (force || !S.cr)) jobs.push(sql('creators').then((r) => { S.cr = r; }));
+      if (!S.apps && !(S.st && S.st.apps)) jobs.push(sql('apps').then((r) => { S.apps = r; }, () => {}));   // nomi e colori delle app
+      await Promise.all(jobs);
+      return;
+    }
     if (t === 'posta') {
       if (force) { try { await Promise.race([call('sync', { box: P.box || null }), sleep(20000)]); } catch (e) { /* si mostra lo stesso quello che c'e' */ } }
       await Promise.all([loadAll(), loadThreads()]);
       if (P.sel && force) await loadThread(P.sel.box, P.sel.key).catch(() => {});
-    } else if (t === 'campagne') await Promise.all([loadAll(), call('campaigns').then((r) => { P.camps = r.campaigns; })]);
-    else if (t === 'caselle') await loadAll();
+    } else if (t === 'caselle') await loadAll();
     else if (t === 'firma') { if (force || !P.all) await loadAll(); await loadSig(force); }
     else if (t === 'qualita') { const [q] = await Promise.all([call('quality', { days: P.qdays, q: P.oq }), P.all ? null : loadAll()]); P.qual = q; }
   }
@@ -112,9 +120,8 @@
     const t = P.tab = curTab();
     const right = [];
     if (t === 'posta' && boxes().length) right.push(btn('Aggiorna', syncNow, 'pst-sync', { title: 'Legge subito la posta nuova dalle caselle' }), btn('Scrivi', () => compose(), 'primary'));
-    if (t === 'campagne' && boxes().length) right.push(btn('＋ Nuova campagna', () => campEditor(null), 'primary'));
+    if (t === 'campagne' && CAN('posta') && boxes().length) right.push(btn('＋ Nuova campagna', () => campEditor(null, false, appOfChip(capp())), 'primary'));
     if (t === 'caselle') right.push(btn('Collega una casella', () => connectModal(), 'primary'));
-    if (t === 'noonframe' && S.cr) right.push(btn('＋ Nuova bozza', () => templateModal(null, m), 'primary'));
     const h = head('Email', ...right);
     const T = tabs();
     if (T.length > 1) h.append(el('div', { class: 'pst-tabrow' }, el('div', { class: 'seg pst-tabs', role: 'tablist', 'aria-label': 'Parti della sezione Email' }, ...T.map(([k, l]) => {
@@ -123,7 +130,7 @@
     }))));
     const err = S.err ? el('div', { class: 'err' }, S.err) : null;
     if (t !== 'posta') P.ui = null;
-    const body = t === 'posta' ? postaBody(err) : t === 'campagne' ? campagneBody(err) : t === 'caselle' ? caselleBody(err) : t === 'firma' ? firmaBody(err) : t === 'qualita' ? qualitaBody(err) : nfBody(m, err);
+    const body = t === 'posta' ? postaBody(err) : t === 'campagne' ? campagneBody(m, err) : t === 'caselle' ? caselleBody(err) : t === 'firma' ? firmaBody(err) : qualitaBody(err);
     rc(m, h, body);
   }
   const pad = (...kids) => el('div', { class: 'body mail-body pst-pad' }, ...kids);
@@ -655,29 +662,93 @@
           el('figcaption', { class: 'muted' }, 'Anteprima: così la vede chi riceve l\'email.'))));
   }
 
-  // ---------------------------------------------------------------- Campagne
-  function campagneBody(err) {
-    if (!P.camps || !P.all) return pad(err, err ? null : loading());
-    if (!boxes().length) return pad(err, noBoxes('Le campagne partono da una tua casella, a tuo nome: prima collegane una.'));
-    if (!P.camps.length) return pad(err, el('div', { class: 'pst-hero' }, el('b', null, 'La tua prima campagna'),
-      el('p', null, 'Scrivi un\'email, scegli a chi mandarla (una lista o gli utenti di NoonFrame) e parte da sola dalla tua casella, poche alla volta, con il nome di ognuno e il link per disiscriversi.'),
-      btn('＋ Nuova campagna', () => campEditor(null), 'primary')));
-    return pad(err, el('div', { class: 'pst-camps' }, ...P.camps.map((c) => {
-      const [st, cls] = CAMP_ST[c.status] || [c.status, 'no'];
-      const tot = +c.total || 0;
-      const w = tot ? Math.min(100, Math.round(((tot - (+c.queued || 0)) / tot) * 100)) : 0;
-      const stats = c.status === 'bozza' ? [el('span', { class: 'muted pst-camp-m' }, tot ? n0(tot) + (tot === 1 ? ' persona' : ' persone') + ' · non ancora partita' : 'Bozza da completare')]
-        : [el('span', { class: 'pst-bar', 'aria-hidden': 'true' }, el('i', { style: 'width:' + w + '%' })),
-          el('span', { class: 'pst-camp-m' }, el('span', null, el('b', null, n0(c.sent)), ' inviate di ' + n0(tot)),
-            el('span', null, el('b', null, n0(c.replied)), ' risposte' + (+c.sent ? ' (' + pct(c.replied, c.sent) + ')' : '')),
-            +c.refused ? el('span', { class: 'pst-bad' }, n0(c.refused) + ' non consegnate') : null,
-            +c.errors ? el('span', { class: 'pst-bad' }, n0(c.errors) + ' errori') : null,
-            +c.skipped ? el('span', { class: 'muted' }, n0(c.skipped) + ' saltate') : null,
-            el('span', { class: 'muted' }, c.status === 'finita' ? 'finita ' + when(c.finished_at) : c.started_at ? 'partita ' + when(c.started_at) : ''))];
-      return el('button', { class: 'pst-camp', type: 'button', onclick: () => openCamp(c) },
-        el('div', { class: 'pst-camp-h' }, el('b', null, c.name), el('span', { class: 'pill ' + cls }, st), el('span', { class: 'grow' }), el('span', { class: 'muted' }, c.box_email || 'Nessuna casella')),
-        c.subject ? el('span', { class: 'pst-camp-s' }, c.subject) : null, ...stats);
+  // ---------------------------------------------------------------- Campagne, divise per app
+  // In alto le app: Tutte, NoonFrame, le altre app nostre e Yunoly (le campagne non legate a un'app). Dentro NoonFrame ci sono
+  // anche le sue email da team@noonframe.com: a gruppi di utenti dell'app, la serie automatica e le bozze (permesso «creators»).
+  // Chiavi dei filtri: '*' tutte, '' senza app, altrimenti l'id dell'app (admin_api.apps).
+  const HIDE_APPS = ['strikt'];   // come HIDDEN_APPS in studio.js: CaliCam non si vede
+  const appList = () => (Array.isArray(S.apps) ? S.apps : (S.st && S.st.apps) || []).filter((a) => a && a.id && !HIDE_APPS.includes(a.id));
+  const appName = (id) => (!id ? COMPANY.name : (appList().find((a) => a.id === id) || {}).name || (id === 'noonframe' ? 'NoonFrame' : id));
+  function appMk(id) {
+    if (!id || id === 'noonframe') return el('span', { class: 'app-mk icon sm', 'aria-hidden': 'true' }, el('img', { src: id ? 'apps/noonframe.png' : 'icons/icon-192.png', alt: '' }));
+    const a = appList().find((x) => x.id === id) || { name: id };
+    return el('span', { class: 'app-mk sm', style: '--ac:' + (a.color || 'var(--text3)'), 'aria-hidden': 'true' }, String(a.name || '?').trim().charAt(0).toUpperCase());
+  }
+  const appChips = () => [['*', 'Tutte'], ['noonframe', appName('noonframe')], ...appList().filter((a) => a.id !== 'noonframe').map((a) => [a.id, a.name || a.id]), ['', COMPANY.name]];
+  const capp = () => (!CAN('posta') ? 'noonframe' : appChips().some((c) => c[0] === P.capp) ? P.capp : '*');
+  const campIn = (k) => (c) => k === '*' || (k ? c.app === k : !c.app);
+  const appOfChip = (k) => (k && k !== '*' ? k : null);
+  function pickApp(k) {
+    if (P.capp === k) return;
+    P.capp = k; S.err = null; paintNow();
+    if (k === 'noonframe' && CAN('creators') && !S.cr) sql('creators').then((r) => { S.cr = r; paintNow(); }, (e) => { S.err = explain(e); paintNow(); });
+  }
+  const appTag = (id) => el('span', { class: 'pst-camp-app' }, appMk(id || ''), appName(id));
+
+  function campagneBody(m, err) {
+    const a = capp(), own = CAN('posta'), nf = CAN('creators');
+    const parts = [];
+    if (own) parts.push(el('div', { class: 'pst-apps', role: 'group', 'aria-label': 'Campagne di quale app' }, ...appChips().map(([k, l]) => {
+      const n = P.camps ? P.camps.filter(campIn(k)).length : 0;
+      return el('button', { type: 'button', class: 'pst-app', 'aria-pressed': String(a === k), onclick: () => pickApp(k) },
+        k === '*' ? null : appMk(k), el('span', null, l), n ? el('span', { class: 'pst-app-n' }, n0(n)) : null);
     })));
+    if (own && a === '*' && nf) parts.push(nfLink());
+    if (own) parts.push(campList(a, a === 'noonframe' && nf));
+    if (a === 'noonframe' && nf) parts.push(...nfParts(m));
+    return pad(err, ...parts);
+  }
+  // le campagne che partono dalle caselle collegate
+  function campList(a, grouped) {
+    if (!P.camps || !P.all) return S.err ? null : loading();
+    const L = P.camps.filter(campIn(a));
+    const head1 = grouped ? el('div', { class: 'pst-group' }, el('b', null, 'Dalle tue caselle'), el('span', null, 'Partono a tuo nome, poche alla volta.')) : null;
+    const fresh = () => campEditor(null, false, appOfChip(a));
+    if (!boxes().length) {
+      if (grouped) return el('section', { class: 'pst-sec' }, head1, el('p', { class: 'muted pst-lead' }, 'Prima collega una casella: le campagne partono da lì. ',
+        el('a', { href: '#', onclick: (e) => { e.preventDefault(); P.tab = 'caselle'; paintNow(); connectModal(); } }, 'Collega una casella')));
+      return noBoxes('Le campagne partono da una tua casella, a tuo nome: prima collegane una.');
+    }
+    if (!L.length && a === '*') return el('div', { class: 'pst-hero' }, el('b', null, 'La tua prima campagna'),
+      el('p', null, 'Scrivi un\'email, scegli a chi mandarla (una lista o gli utenti di NoonFrame) e parte da sola dalla tua casella, poche alla volta, con il nome di ognuno e il link per disiscriversi.'),
+      btn('＋ Nuova campagna', fresh, 'primary'));
+    if (!L.length) return el('section', { class: 'pst-sec' }, head1, el('div', { class: 'pst-empty' },
+      el('span', { class: 'muted' }, 'Ancora nessuna campagna di ' + appName(appOfChip(a)) + '.'), btn('＋ Nuova campagna', fresh, 'sm')));
+    return el('section', { class: 'pst-sec' }, head1, el('div', { class: 'pst-camps' }, ...L.map((c) => campCard(c, a === '*'))));
+  }
+  function campCard(c, tag) {
+    const [st, cls] = CAMP_ST[c.status] || [c.status, 'no'];
+    const tot = +c.total || 0;
+    const w = tot ? Math.min(100, Math.round(((tot - (+c.queued || 0)) / tot) * 100)) : 0;
+    const stats = c.status === 'bozza' ? [el('span', { class: 'muted pst-camp-m' }, tot ? n0(tot) + (tot === 1 ? ' persona' : ' persone') + ' · non ancora partita' : 'Bozza da completare')]
+      : [el('span', { class: 'pst-bar', 'aria-hidden': 'true' }, el('i', { style: 'width:' + w + '%' })),
+        el('span', { class: 'pst-camp-m' }, el('span', null, el('b', null, n0(c.sent)), ' inviate di ' + n0(tot)),
+          el('span', null, el('b', null, n0(c.replied)), ' risposte' + (+c.sent ? ' (' + pct(c.replied, c.sent) + ')' : '')),
+          +c.refused ? el('span', { class: 'pst-bad' }, n0(c.refused) + ' non consegnate') : null,
+          +c.errors ? el('span', { class: 'pst-bad' }, n0(c.errors) + ' errori') : null,
+          +c.skipped ? el('span', { class: 'muted' }, n0(c.skipped) + ' saltate') : null,
+          el('span', { class: 'muted' }, c.status === 'finita' ? 'finita ' + when(c.finished_at) : c.started_at ? 'partita ' + when(c.started_at) : ''))];
+    return el('button', { class: 'pst-camp', type: 'button', onclick: () => openCamp(c) },
+      el('div', { class: 'pst-camp-h' }, el('b', null, c.name), el('span', { class: 'pill ' + cls }, st), el('span', { class: 'grow' }), tag ? appTag(c.app) : null, el('span', { class: 'muted' }, c.box_email || 'Nessuna casella')),
+      c.subject ? el('span', { class: 'pst-camp-s' }, c.subject) : null, ...stats);
+  }
+  // in «Tutte»: la scorciatoia per le email di NoonFrame
+  const nfLink = () => el('button', { type: 'button', class: 'pst-nfl', onclick: () => pickApp('noonframe') },
+    appMk('noonframe'), el('span', { class: 'pst-nfl-t' }, el('b', null, 'Email di NoonFrame agli utenti'), el('span', null, 'Serie automatica dopo l\'iscrizione, email a gruppi di utenti e bozze, da team@noonframe.com')),
+    el('span', { class: 'pst-nfl-go', 'aria-hidden': 'true' }, '›'));
+  // dentro NoonFrame: le email da team@noonframe.com (le parti di prima, in app.js)
+  function nfParts(m) {
+    const C = S.cr;
+    const head2 = el('div', { class: 'pst-group' }, el('b', null, 'Da team@noonframe.com'), el('span', null, 'Agli utenti dell\'app: a gruppi quando vuoi tu, e la serie automatica dopo l\'iscrizione.'));
+    if (!C) return [head2, S.err ? null : loading()];
+    const canSend = CAN('creators_send');
+    const tpls = (C.templates || []).filter((t) => tplKind(t) === 'email');
+    return [head2, usersMailBox(m, C, canSend, C.queue || {}), dripBox(m, C, canSend),
+      el('section', { class: 'mail-sec' }, el('div', { class: 'row' }, el('h2', { class: 'grow' }, 'Bozze'), btn('＋ Nuova bozza', () => templateModal(null, m), 'sm')),
+        el('p', { class: 'muted pst-lead' }, 'Valgono sia per le email a gruppi sia per la serie automatica. Usa {nome} dove va il nome della persona.'),
+        el('div', { class: 'tpl-grid' }, ...(tpls.length ? tpls.map((t) => el('button', { class: 'tpl-card', type: 'button', onclick: () => templateModal(t, m) },
+          el('b', null, t.name), el('span', { class: 'tpl-sub' }, fillName(t.subject, 'Mario')), el('span', { class: 'tpl-body' }, fillName(t.body, 'Mario').slice(0, 160)),
+          el('small', { class: 'muted' }, 'Modificata ' + when(t.updated_at || t.created_at)))) : [el('div', { class: 'empty' }, el('b', null, 'Nessuna bozza'), el('p', null, 'Scrivi la prima: usa {nome} dove va il nome della persona.'))])))];
   }
   async function openCamp(c) {
     try { const r = await call('campaign', { id: c.id }); if (r.campaign.status === 'bozza') campEditor(r); else campDetail(r); }
@@ -740,7 +811,7 @@
     P.aud = { at: Date.now(), n }; return n;
   }
 
-  function campEditor(R, copy) {
+  function campEditor(R, copy, appPre) {
     const c0 = R ? R.campaign : null;
     let cid = c0 && !copy ? c0.id : null;
     const ok = boxes();
@@ -750,6 +821,12 @@
     const firstOk = (ok.find((b) => b.status === 'attiva') || (ok.length === 1 ? ok[0] : null) || {}).id || '';
     const from = el('select', { 'aria-label': 'Da quale casella' }, el('option', { value: '' }, '— scegli la casella —'), ...ok.map((b) => el('option', { value: b.id, selected: ((c0 && c0.mailbox_id) || firstOk) === b.id ? true : null },b.from_name + ' · ' + b.email + (b.status === 'errore' ? ' (da ricollegare)' : b.status === 'in_pausa' ? ' (in pausa)' : ''))));
     const boxNote = el('small', { class: 'pst-help' });
+    // di quale app (gli utenti di NoonFrame sono sempre una campagna di NoonFrame)
+    const app0 = c0 ? (c0.app || '') : (appPre || '');
+    const appOpts = [['', COMPANY.name + ' · nessuna app'], ...[...new Set(['noonframe', ...appList().map((a) => a.id)])].map((id) => [id, appName(id)])];
+    if (app0 && !appOpts.some((o) => o[0] === app0)) appOpts.push([app0, appName(app0)]);
+    const appSel = el('select', { 'aria-label': 'Di quale app' }, ...appOpts.map(([v, l]) => el('option', { value: v, selected: v === app0 ? true : null }, l)));
+    const appNote = el('small', { class: 'pst-help' });
     // a chi
     let mode = c0 && c0.audience && c0.audience.kind === 'utenti' ? 'utenti' : 'lista';
     let seg = c0 && c0.audience && c0.audience.seg ? c0.audience.seg : '30';
@@ -778,6 +855,9 @@
     const paintMode = () => {
       rc(modeSeg, ...[['lista', 'Una lista o un CSV'], ['utenti', 'Utenti di NoonFrame']].map(([k, l]) => el('button', { type: 'button', 'aria-pressed': String(mode === k), onclick: () => { mode = k; paintMode(); paintPv(); paintGo(); } }, l)));
       listPane.hidden = mode !== 'lista'; usersPane.hidden = mode !== 'utenti';
+      if (mode === 'utenti') appSel.value = 'noonframe';
+      appSel.disabled = mode === 'utenti';
+      appNote.textContent = mode === 'utenti' ? 'Va agli utenti di NoonFrame, quindi è di NoonFrame.' : 'La trovi sotto questa app in Campagne.';
       if (mode === 'utenti' && !counts) audCounts().then((n) => { counts = n; paintSegs(); paintGo(); });
     };
     const reparse = () => { L = parseList(area.value); touched = true; paintList2(); paintPv(); paintGo(); };
@@ -821,7 +901,7 @@
         if (!text.value.trim() || text.value.trim() === 'Ciao {nome},') return fail('Scrivi il testo dell\'email.', text);
         if (mode === 'lista' && !(touched ? L.rows.length : (L.rows.length || savedTotal))) return fail('Incolla almeno un\'email nella lista.', area);
       }
-      const body = { name: name.value.trim(), mailbox_id: from.value || null, subject: subj.value, body: text.value };
+      const body = { name: name.value.trim(), mailbox_id: from.value || null, subject: subj.value, body: text.value, app: mode === 'utenti' ? 'noonframe' : appSel.value || null };
       if (cid) body.id = cid;
       if (mode === 'utenti') body.audience = { kind: 'utenti', seg };
       else if (touched && L.rows.length) body.audience = { kind: 'lista', rows: L.rows };
@@ -859,7 +939,8 @@
     m.box.append(
       el('div', { class: 'pst-ed' },
         el('div', { class: 'pst-ed-l' },
-          el('div', { class: 'fgrid two' }, fld('Nome della campagna', name, 'Lo vedi solo tu.'), fld('Da quale casella', from)), boxNote,
+          el('div', { class: 'fgrid two' }, fld('Nome della campagna', name, 'Lo vedi solo tu.'), (() => { const f = fld('Di quale app', appSel); f.append(appNote); return f; })()),
+          fld('Da quale casella', from), boxNote,
           el('div', { class: 'pst-step' }, el('h3', null, 'A chi'), modeSeg, listPane, usersPane),
           el('div', { class: 'pst-step' }, el('h3', null, 'Cosa'), fld('Oggetto', subj), fld('Testo', text), nomeChip)),
         el('div', { class: 'pst-ed-r' }, el('h3', null, 'Anteprima'), pv,
@@ -901,7 +982,7 @@
     if (c.status !== 'attiva') act.push(btn('Elimina', async (e) => { if (!armed(e, 'Conferma: elimina')) return; try { await call('campaign_remove', { id: c.id }); m.close(); toast('Campagna eliminata'); reloadCamps(); } catch (x) { toast(explain(x)); } }, 'ghost pst-danger'));
     const kpi = (v, l, sub, hot) => el('div', { class: 'kpi' + (hot ? ' hot' : '') }, el('b', null, v), el('span', null, l), sub ? el('small', null, sub) : null);
     m.box.append(
-      el('div', { class: 'row' }, el('span', { class: 'pill ' + cls }, st), el('span', { class: 'muted' }, 'Da ' + (c.box_email || 'nessuna casella') + (c.started_at ? ' · partita ' + when(c.started_at) : '') + (c.finished_at ? ' · finita ' + when(c.finished_at) : ''))),
+      el('div', { class: 'row' }, el('span', { class: 'pill ' + cls }, st), appTag(c.app), el('span', { class: 'muted' }, 'Da ' + (c.box_email || 'nessuna casella') + (c.started_at ? ' · partita ' + when(c.started_at) : '') + (c.finished_at ? ' · finita ' + when(c.finished_at) : ''))),
       c.status === 'attiva' && !c.box_email ? el('div', { class: 'pst-note bad' }, 'La casella di questa campagna è stata scollegata: non parte più niente.') : null,
       el('div', { class: 'pst-kpis' }, kpi(n0(sent) + ' / ' + n0(R.total), 'inviate'), kpi(n0(replied), 'risposte', sent ? pct(replied, sent) : ''), kpi(n0(bounced), 'non consegnate', sent ? pct(bounced, sent) : '', bounced && sent && bounced / sent > 0.05),
         kpi(n0(queued), 'in coda'), errs ? kpi(n0(errs), 'errori', null, true) : null, skipped ? kpi(n0(skipped), 'saltate', 'disiscritti') : null),
@@ -989,21 +1070,6 @@
         el('div', { class: 'pst-kpis' }, kpi(n0(NF.sent), 'consegnate al servizio'), kpi(n0(NF.failed), 'non riuscite', null, +NF.failed ? 'hot' : ''), kpi(n0(NF.pending), 'in coda adesso'))));
   }
 
-  // ---------------------------------------------------------------- Di NoonFrame (le parti di prima: email agli utenti dell'app e automatiche)
-  function nfBody(m, err) {
-    const C = S.cr;
-    if (!C) return pad(err, err ? null : loading());
-    const canSend = CAN('creators_send');
-    const tpls = (C.templates || []).filter((t) => tplKind(t) === 'email');
-    return pad(err,
-      el('p', { class: 'muted pst-lead' }, 'Le email che partono da team@noonframe.com: a gruppi di utenti dell\'app e quelle automatiche dopo l\'iscrizione. Le bozze valgono per tutte e due.'),
-      usersMailBox(m, C, canSend, C.queue || {}), dripBox(m, C, canSend),
-      el('section', { class: 'mail-sec' }, el('h2', null, 'Bozze'),
-        el('div', { class: 'tpl-grid' }, ...(tpls.length ? tpls.map((t) => el('button', { class: 'tpl-card', type: 'button', onclick: () => templateModal(t, m) },
-          el('b', null, t.name), el('span', { class: 'tpl-sub' }, fillName(t.subject, 'Mario')), el('span', { class: 'tpl-body' }, fillName(t.body, 'Mario').slice(0, 160)),
-          el('small', { class: 'muted' }, 'Modificata ' + when(t.updated_at || t.created_at)))) : [el('div', { class: 'empty' }, el('b', null, 'Nessuna bozza'), el('p', null, 'Scrivi la prima: usa {nome} dove va il nome della persona.'))]))));
-  }
-
   // ---------------------------------------------------------------- registrazione
   // posta nuova mentre la scheda Posta e' aperta: un controllo al minuto (la funzione legge le caselle ogni 2 minuti)
   setInterval(() => {
@@ -1024,7 +1090,7 @@
     allowed: () => CAN('posta') || CAN('creators'),
     load: async (v, force) => {
       const t = P.tab = curTab();
-      if (t !== 'noonframe') {
+      if (CAN('posta')) {
         if (!P.all) { const c = await cached('all'); if (c && !P.all) { P.all = c.v; paintBadge(); paintNow(); } }
         if (t === 'posta' && !P.threads && P.view === 'arrivo' && !P.box && !P.q) { const c = await cached('threads'); if (c && !P.threads) { P.threads = c.v.threads; P.more = c.v.more; P.tk = tkey(); paintNow(); } }
       }

@@ -143,7 +143,29 @@
 .pst-esig-legal a, .pst-esig-legal u { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
 .pst-sig-none { margin: 12px 0 0; font-size: 12.5px; }
 
-/* ---- Campagne */
+/* ---- Campagne: in alto le app, poi le campagne di quella app */
+.pst-apps { flex: none; display: flex; gap: 6px; max-width: 100%; overflow-x: auto; scrollbar-width: none; padding-bottom: 2px; }
+.pst-apps::-webkit-scrollbar { display: none; }
+.pst-app { flex: none; display: inline-flex; align-items: center; gap: 7px; height: 34px; padding: 0 13px; border: 1px solid var(--line); border-radius: 999px; background: var(--bg); color: var(--text2); font: inherit; font-size: 13.5px; font-weight: 500; cursor: pointer; }
+.pst-app:hover { border-color: var(--line3); color: var(--text); }
+.pst-app[aria-pressed="true"] { border-color: var(--text); background: var(--text); color: var(--bg); }
+.pst-app .app-mk { margin-left: -5px; }
+.pst-app-n { font-size: 12px; color: var(--text3); font-variant-numeric: tabular-nums; }
+.pst-app[aria-pressed="true"] .pst-app-n { color: inherit; opacity: .7; }
+.pst-sec { display: grid; gap: 10px; }
+.pst-group { display: grid; gap: 2px; padding-top: 6px; }
+.pst-group b { font-size: 11px; font-weight: 600; letter-spacing: .07em; text-transform: uppercase; color: var(--text3); }
+.pst-group span { font-size: 13px; color: var(--text2); }
+.pst-empty { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; padding: 18px; border: 1px dashed var(--line3); border-radius: 16px; font-size: 13.5px; }
+.pst-camp-app { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--text2); white-space: nowrap; }
+.pst-camp-app .app-mk.sm { width: 16px; height: 16px; border-radius: 5px; font-size: 9px; }
+.pst-nfl { display: flex; align-items: center; gap: 12px; width: 100%; min-width: 0; padding: 14px 18px; border: 1px solid var(--line); border-radius: 16px; background: var(--bg2); color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+.pst-nfl:hover { border-color: var(--line3); }
+.pst-nfl .app-mk.sm { width: 30px; height: 30px; border-radius: 8px; }
+.pst-nfl-t { display: grid; gap: 2px; min-width: 0; flex: 1; }
+.pst-nfl-t b { font-size: 14.5px; font-weight: 600; }
+.pst-nfl-t span { font-size: 13px; color: var(--text2); }
+.pst-nfl-go { font-size: 22px; line-height: 1; color: var(--text3); }
 .pst-camps { display: grid; gap: 10px; }
 .pst-camp { display: grid; gap: 6px; width: 100%; min-width: 0; padding: 16px 18px; border: 1px solid var(--line); border-radius: 16px; background: var(--bg); color: var(--text); font: inherit; text-align: left; cursor: pointer; }
 .pst-camp:hover { border-color: var(--line3); }

@@ -222,11 +222,12 @@ button.avatar:hover { opacity: .88; }
   box-shadow: 0 0 0 2px var(--search-bg); }
 .ntf-c[hidden] { display: none; }
 
-/* ---- menu a sinistra (computer). Gruppi sempre aperti, titoli tutti uguali, in fondo lo stato dei servizi e «Riduci» */
+/* ---- menu a sinistra (computer). In alto Home, Email e Lead; poi i gruppi NoonFrame, Le tue app e Soldi, sempre aperti;
+   in fondo Team e permessi, lo stato dei servizi (sostituisce la voce «Stato») e «Riduci» */
 .nav { grid-column: 1; grid-row: 2; background: var(--bg); border-right: 1px solid var(--line); padding: 14px 12px 0; gap: 1px; overflow-x: hidden; overflow-y: auto; scrollbar-width: none; }
 .nav::-webkit-scrollbar { display: none; }
 .nav .brand, .nav-foot { display: none; }
-.nav-i { position: relative; flex: none; min-height: 38px; padding: 0 10px; border-radius: 10px; gap: 12px; font-weight: 500; font-size: 14px; color: var(--text2); white-space: nowrap; transition: background .12s, color .12s; }
+.nav-i { position: relative; flex: none; min-height: 36px; padding: 0 10px; border-radius: 10px; gap: 12px; font-weight: 500; font-size: 14px; color: var(--text2); white-space: nowrap; transition: background .12s, color .12s; }
 .nav-i svg { width: 18px; height: 18px; color: var(--text3); transition: color .12s; }
 .nav-i:hover { background: var(--hover); color: var(--text); }
 .nav-i:hover svg { color: var(--text); }
@@ -238,7 +239,7 @@ button.avatar:hover { opacity: .88; }
 .nav-i .badge[hidden] { display: none; }
 .nav-i[aria-current="page"] .badge { background: var(--bg); }
 .nav-i .badge.bad { background: var(--bug-soft); color: var(--bug); }
-.nav-h { display: flex; align-items: center; gap: 8px; flex: none; margin: 22px 10px 6px; padding: 0; border-top: 0; font-size: 11px; font-weight: 600; letter-spacing: .07em; text-transform: uppercase;
+.nav-h { display: flex; align-items: center; gap: 8px; flex: none; margin: 20px 10px 4px; padding: 0; border-top: 0; font-size: 12.5px; font-weight: 600; letter-spacing: 0; text-transform: none;
   color: var(--text3); white-space: nowrap; cursor: default; user-select: none; }
 .nav-h:hover { color: var(--text3); }
 .nav-h::after { content: none; display: none; }
@@ -265,6 +266,10 @@ button.avatar:hover { opacity: .88; }
 .nav-tip[hidden] { display: none; }
 @media (min-width: 901px) {
   .app { transition: grid-template-columns .2s cubic-bezier(.2,0,0,1); }
+  /* «Team e permessi» scende in fondo, sopra lo stato dei servizi; titolo «Team e sistema» e voce «Stato» restano per il foglio del telefono */
+  .nav-h[data-g="team"], .nav-i[data-view="status"] { display: none; }
+  .nav-i[data-view="team"] { margin-top: auto; margin-bottom: 8px; }
+  .nav:has(.nav-i[data-view="team"]:not([hidden])) .nav-end { margin-top: 0; }
   /* menu ridotto alle icone: le etichette compaiono passandoci sopra (.nav-tip) */
   body.rail .app { grid-template-columns: 68px minmax(0, 1fr); }
   body.rail .nav { padding-left: 10px; padding-right: 10px; }
