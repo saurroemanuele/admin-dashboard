@@ -141,7 +141,7 @@
       if (S.view !== 'agents') return;
       if (document.hidden) { schedule(); return; }
       await loadState(false); paint(); schedule();
-    }, busy ? 8000 : 40000);
+    }, A.off ? 300000 : busy ? 8000 : 40000);   // server non ancora acceso: si riprova ogni 5 minuti (e con Aggiorna)
   }
 
   // ---------------------------------------------------------------- testo degli agenti: paragrafi, elenchi, grassetto, link (tutto come testo)
