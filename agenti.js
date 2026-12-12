@@ -4,7 +4,7 @@
 // Testi degli agenti e degli utenti: sempre con el() (nodi di testo), link solo http/https.
 (function () {
   'use strict';
-  const AG_V = 3;   // si alza quando cambia ufficio3d.js (il modulo si carica con ?v=)
+  const AG_V = 4;   // si alza quando cambia ufficio3d.js (il modulo si carica con ?v=)
   const DEPTS = [
     { id: 'coordinatore', office: 'yunoly', tag: 'Report e smistamento dei lavori', name: 'Coordinatore', short: 'Coordinatore', color: '#3987E5', role: 'Fa da tramite tra te e tutti i reparti: legge tutto, novità comprese, smista i lavori e ogni mattina ti manda il report.', freq: 'Report ogni mattina alle 8', model: 'Opus 5.5 per il report, Sonnet 5.5 in chat' },
     { id: 'legale', office: 'yunoly', tag: 'Termini, privacy, licenze, AI Act', name: 'Legale', short: 'Legale', color: '#9085E9', role: 'Termini e privacy, licenze dei modelli nuovi, email di marketing, AI Act. Sempre aggiornato: legge ogni novità della piattaforma e cerca le novità di legge.', freq: 'Lunedì e giovedì alle 7.40, e appena arrivano novità', model: 'Opus 5.5 per i giri e i verdetti, Sonnet 5.5 in chat' },
@@ -17,6 +17,10 @@
     { id: 'email', office: 'yunoly', tag: 'Campagne e caselle', name: 'Email marketing', short: 'Email', color: '#9AA0A8', role: 'In arrivo: campagne e caselle dalla sezione Email.', freq: '', model: '', soon: true },
   ];
   const DEPT = Object.fromEntries(DEPTS.map((d) => [d.id, d]));
+  // @ in chat: gli stessi nomi che capisce il server (funzione agenti, mentions)
+  const AT_ALIAS = { privacy: 'gdpr', legal: 'legale', security: 'sicurezza', feedback: 'segnalazioni', modelli: 'scout', coordinatrice: 'coordinatore', coord: 'coordinatore', mkt: 'marketing', integratore: 'integrazione' };
+  const atId = (w) => { w = String(w || '').toLowerCase(); return w === 'tutti' || w === 'all' ? 'tutti' : DEPT[w] && !DEPT[w].soon ? w : AT_ALIAS[w] || null; };
+  const norm = (t) => String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
   const ST = {
     spento: ['Spento', 'no'], ok: ['Tutto ok', 'done'], lavora: ['Al lavoro', 'queued'], attenzione: ['Da vedere', 'new'], problema: ['Problema', 'bad'],
   };
@@ -26,7 +30,7 @@
   const TABS = [['chat', 'Chat'], ['todo', 'Da vedere'], ['reparti', 'Reparti'], ['modelli', 'Modelli nuovi'], ['attivita', 'Attività']];
   SUB.Agenti = 'Il tuo team di agenti AI su NoonFrame. Tocca una scrivania per parlare con un reparto, il tavolo al centro per parlare con tutti.';
 
-  const A = S.ag = { st: null, off: false, offWhy: '', tab: 'chat', thread: 'generale', msgs: {}, more: {}, draft: {}, sending: '', conv: false, seenH: null, seenM: {}, menu: false, openDept: '' };
+  const A = S.ag = { st: null, off: false, offWhy: '', tab: 'chat', thread: 'generale', msgs: {}, more: {}, draft: {}, sending: '', conv: false, seenH: null, seenM: {}, menu: false, openDept: '', room: 'tutto' };
   let office = null, officeErr = '', officeLoading = null, root = null, pollT = 0, convFor = '', convHost = null, headEl = null;
   // sul computer la chat sta sempre a destra (colonna fissa); sul telefono e' una scheda
   const desk = () => !MOBILE.matches, chatShown = () => desk() || A.tab === 'chat';
@@ -121,14 +125,25 @@
     officeLoading = import('/ufficio3d.js?v=' + AG_V).then((mod) => {
       officeLoading = null;
       if (S.view !== 'agents') return;
-      office = mod.mount(officeHost, { depts: DEPTS, onPick: pick });
+      A.room = 'tutto';
+      office = mod.mount(officeHost, { depts: DEPTS, onPick: pick, onRoom: (r) => { A.room = r; paintRooms(); } });
       office.update(statusMap());
-      paintOfficeMsg();
+      paintOfficeMsg(); paintRooms();
     }).catch((e) => { console.error(e); officeLoading = null; officeErr = 'L\'ufficio 3D non si è caricato: ricarica la pagina.'; paintOfficeMsg(); });
   }
   function stopOffice() {
     if (office) { try { office.destroy(); } catch (e) { /* */ } office = null; }
     clearTimeout(pollT); pollT = 0;
+  }
+  // pulsanti per andare da un ufficio all'altro (Tutto, Yunoly, NoonFrame e le prossime app)
+  const ROOM_ICON = { yunoly: '/yunoly-logo.png', noonframe: '/apps/noonframe.png' };
+  function paintRooms() {
+    const box = root && root.querySelector('.ag3-rooms'); if (!box) return;
+    if (!office || !office.rooms) { box.hidden = true; return; }
+    const cur = A.room || 'tutto';
+    rc(box, [{ id: 'tutto', name: 'Tutto' }, ...office.rooms].map((r) => el('button', { type: 'button', class: 'ag3-room' + (cur === r.id ? ' on' : ''), 'aria-pressed': String(cur === r.id), title: r.id === 'tutto' ? 'Vedi tutti gli uffici' : 'Vai nell\'ufficio ' + r.name,
+      onclick: () => { if (office) office.goTo(r.id); } }, ROOM_ICON[r.id] ? el('img', { src: ROOM_ICON[r.id], alt: '', width: 16, height: 16 }) : null, r.name)));
+    box.hidden = false;
   }
   function paintOfficeMsg() {
     const m = root && root.querySelector('.ag3-msg'); if (!m) return;
@@ -157,12 +172,13 @@
   // ---------------------------------------------------------------- testo degli agenti: paragrafi, elenchi, grassetto, link (tutto come testo)
   const safeUrl = (u) => { try { const x = new URL(u); return /^https?:$/.test(x.protocol) ? x.href : ''; } catch (e) { return ''; } };
   function inline(s) {
-    const out = []; const re = /(\*\*[^*]+\*\*|`[^`]+`|https?:\/\/[^\s)]+)/g; let i = 0, m;
+    const out = []; const re = /(\*\*[^*]+\*\*|`[^`]+`|https?:\/\/[^\s)]+|(?<![\w.@])@[A-Za-zàèéìòù]+)/g; let i = 0, m;
     while ((m = re.exec(s))) {
       if (m.index > i) out.push(s.slice(i, m.index));
       const t = m[0];
       if (t.startsWith('**')) out.push(el('b', null, t.slice(2, -2)));
       else if (t.startsWith('`')) out.push(el('code', null, t.slice(1, -1)));
+      else if (t.startsWith('@')) { const id = atId(t.slice(1)); out.push(id ? atChip(id) : t); }
       else { const h = safeUrl(t.replace(/[.,;:]+$/, '')); out.push(h ? el('a', { href: h, target: '_blank', rel: 'noopener noreferrer' }, t) : t); }
       i = m.index + t.length;
     }
@@ -197,23 +213,68 @@
   const av = (id) => { const d = DEPT[id]; return el('span', { class: 'ag-av', style: '--dc:' + (d ? d.color : 'var(--text3)') }, d ? d.short.charAt(0) : (id === 'tu' ? (ME && (ME.name || ME.email) || 'T').charAt(0).toUpperCase() : 'S')); };
   const who = (id) => id === 'tu' ? 'Tu' : id === 'sistema' ? 'Sistema' : DEPT[id] ? DEPT[id].name : id;
 
+  // ---------------------------------------------------------------- @ nei messaggi: etichetta colorata, toccandola la scheda del reparto
+  function atChip(id) {
+    if (id === 'tutti') return el('span', { class: 'ag-at ag-at-all', title: 'Tutti i reparti' }, '@tutti');
+    const d = DEPT[id];
+    return el('button', { class: 'ag-at', type: 'button', style: '--dc:' + d.color, title: d.name, onclick: (e) => { e.stopPropagation(); atCard(id, e.currentTarget); } }, '@' + d.short);
+  }
+  let cardEl = null;
+  function closeCard() { if (cardEl) { cardEl.remove(); cardEl = null; } }
+  function atCard(id, anchor) {
+    const same = cardEl && cardEl.dataset.id === id && cardEl._from === anchor; closeCard(); if (same) return;
+    const d = DEPT[id], a = agentOf(id);
+    cardEl = el('div', { class: 'ag-atc', role: 'dialog', 'aria-label': d.name, 'data-id': id },
+      el('div', { class: 'ag-atc-h' }, avS(id), el('div', null, el('b', null, d.name), el('small', null, subLine(id)))),
+      el('p', null, d.role),
+      a && a.last_run ? el('p', { class: 'ag-atc-l' }, 'Ultimo giro ' + when(a.last_run.at) + (a.last_run.summary ? ': ' + plain(a.last_run.summary).slice(0, 140) : '')) : null,
+      el('div', { class: 'ag-atc-a' },
+        A.thread !== id ? el('button', { class: 'btn sm primary', type: 'button', onclick: () => { closeCard(); openThread(id); } }, 'Apri la chat') : null,
+        A.thread !== id && A.thread !== 'generale' ? el('button', { class: 'btn sm', type: 'button', onclick: () => { closeCard(); insertAt(id); } }, 'Chiamalo qui') : null,
+        A.thread === 'generale' ? el('button', { class: 'btn sm', type: 'button', onclick: () => { closeCard(); insertAt(id); } }, 'Scrivigli qui') : null));
+    cardEl._from = anchor;
+    document.body.append(cardEl); placeCard();
+    const f = cardEl.querySelector('button'); if (f) f.focus({ preventScroll: true });
+  }
+  // la scheda sta sotto la @ (sopra se sotto non c'e' posto); scorrendo la segue, si chiude quando la @ esce dallo schermo
+  function placeCard() {
+    if (!cardEl) return;
+    const a = cardEl._from; if (!a || !a.isConnected) { closeCard(); return; }
+    const r = a.getBoundingClientRect(), w = cardEl.offsetWidth, h = cardEl.offsetHeight;
+    if (r.bottom < 0 || r.top > innerHeight || !r.width) { closeCard(); return; }
+    const x = Math.max(8, Math.min(r.left, innerWidth - w - 8)), below = r.bottom + 6 + h < innerHeight - 8;
+    cardEl.style.left = x + 'px'; cardEl.style.top = (below ? r.bottom + 6 : Math.max(8, r.top - h - 6)) + 'px';
+  }
+  document.addEventListener('pointerdown', (e) => { if (cardEl && !e.target.closest('.ag-atc') && !e.target.closest('.ag-at')) closeCard(); }, true);
+  document.addEventListener('keydown', (e) => { if (cardEl && e.key === 'Escape') { e.stopPropagation(); closeCard(); } }, true);
+  document.addEventListener('scroll', (e) => { if (cardEl && !(e.target.closest && e.target.closest('.ag-atc'))) placeCard(); }, true);
+  window.addEventListener('resize', () => placeCard());
+  // mette "@reparto " nel campo della chat aperta, dove c'e' il cursore
+  function insertAt(id) {
+    const ta = root && root.querySelector((desk() ? '.ag-side' : '.ag-pane') + ' .ag-conv .ag-ta'); if (!ta) return;
+    const c = ta.selectionStart != null && document.activeElement === ta ? ta.selectionStart : ta.value.length, v = ta.value;
+    const pre = v.slice(0, c), ins = (pre && !/\s$/.test(pre) ? ' ' : '') + '@' + id + ' ';
+    ta.value = pre + ins + v.slice(c); ta.focus(); const p = c + ins.length; ta.setSelectionRange(p, p);
+    ta.dispatchEvent(new Event('input'));
+  }
+
   // ---------------------------------------------------------------- pagina
   function build(main) {
     root = el('div', { class: 'ag-body body', 'data-ag': '' }, el('div', { class: 'ag-left' },
       el('div', { class: 'ag-banner', hidden: true }),
       el('section', { class: 'ag-office', 'aria-label': 'Ufficio 3D' }, officeHost,
         el('div', { class: 'ag3-msg' }, 'Sto preparando l\'ufficio…'),
+        el('nav', { class: 'ag3-rooms', 'aria-label': 'Uffici', hidden: true }),
         el('div', { class: 'ag3-ui' },
-          el('span', { class: 'ag3-hint' }, MOBILE.matches ? 'Scorri di lato per girare · tocca una scrivania' : 'Trascina per girare · rotellina per lo zoom · tocca una scrivania'),
+          el('span', { class: 'ag3-hint' }, 'Trascina per girare · tasto destro per spostarti · doppio clic per entrare'),
           el('span', { class: 'ag3-btns' },
-            el('button', { class: 'btn sm', type: 'button', onclick: () => office && office.reset() }, 'Centra'),
             el('button', { class: 'btn sm ag3-full', type: 'button', 'aria-pressed': 'false', onclick: () => toggleFull() }, 'Schermo intero')))),
       el('div', { class: 'ag-tabs' }), el('div', { class: 'ag-pane' })),
       el('aside', { class: 'ag-side', 'aria-label': 'Chat con i reparti' }));
     headEl = el('div', { class: 'head ag-head' }, el('div', { class: 'ttl' }, el('h1', null, 'Agenti'), el('p', null, SUB.Agenti)), el('div', { class: 'ag-hr' }));
     rc(main, headEl, root); placeHead();
     convFor = ''; convHost = null;
-    paintOfficeMsg();
+    paintOfficeMsg(); paintRooms();
     startOffice();
   }
   // sul computer il titolo sta nella colonna di sinistra, cosi' la chat a destra usa tutta l'altezza
@@ -223,7 +284,6 @@
     on = on == null ? !box.classList.contains('full') : on;
     box.classList.toggle('full', on); document.body.classList.toggle('ag-fullon', on);
     const b = box.querySelector('.ag3-full'); if (b) { b.textContent = on ? 'Chiudi' : 'Schermo intero'; b.setAttribute('aria-pressed', String(on)); }
-    if (office) setTimeout(() => office && office.reset(), 30);
   }
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && document.body.classList.contains('ag-fullon')) toggleFull(false); });
   function placeHead() {
@@ -356,15 +416,88 @@
     paintConvHead(); paintMsgs();
   }
   function convShell(id) {
-    const ta = el('textarea', { class: 'ag-ta', rows: 1, maxlength: 4000, 'aria-label': 'Messaggio',
+    const ta = el('textarea', { class: 'ag-ta', rows: 1, maxlength: 4000, 'aria-label': 'Messaggio', 'aria-autocomplete': 'list', 'aria-controls': 'ag-atm', 'aria-expanded': 'false',
       placeholder: id === 'generale' ? 'Scrivi a tutti…' : 'Scrivi a ' + (DEPT[id] ? DEPT[id].name : id) + '…' });
     ta.value = A.draft[id] || '';
+    const hl = el('div', { class: 'ag-hl', 'aria-hidden': 'true' });
+    const pop = el('div', { class: 'ag-atm', id: 'ag-atm', role: 'listbox', 'aria-label': 'Reparti da chiamare', hidden: true });
+    const at = { open: false, start: 0, list: [], i: 0 };
     const grow = () => { ta.style.height = 'auto'; ta.style.height = Math.min(160, ta.scrollHeight) + 'px'; };
-    ta.addEventListener('input', () => { A.draft[id] = ta.value; grow(); });
-    ta.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey && !MOBILE.matches) { e.preventDefault(); send(id, ta); } });
-    setTimeout(grow, 0);
-    return el('div', { class: 'ag-conv' }, el('div', { class: 'ag-ch' }), el('div', { class: 'ag-msgs', 'aria-live': 'polite' }),
-      el('form', { class: 'ag-comp', onsubmit: (e) => { e.preventDefault(); send(id, ta); } }, ta, el('button', { class: 'btn primary ag-send', type: 'submit' }, 'Invia')));
+    const paintHl = () => { rc(hl, hlNodes(ta.value)); hl.scrollTop = ta.scrollTop; };
+    const close = () => { if (!at.open) return; at.open = false; pop.hidden = true; ta.setAttribute('aria-expanded', 'false'); ta.removeAttribute('aria-activedescendant'); };
+    // "@" seguita da lettere subito prima del cursore: si apre l'elenco dei reparti, filtrato mentre scrivi
+    const scan = () => {
+      const c = ta.selectionStart;
+      const m = c === ta.selectionEnd ? /(^|[\s(])@([A-Za-zàèéìòù]*)$/.exec(ta.value.slice(0, c)) : null;
+      if (!m) { close(); return; }
+      const list = atOptions(id, m[2]);
+      if (!list.length) { close(); return; }
+      const keep = at.open && at.list[at.i] ? list.findIndex((o) => o.id === at.list[at.i].id) : -1;
+      at.start = c - m[2].length - 1; at.list = list; at.i = keep >= 0 ? keep : 0; at.open = true; paintPop();
+    };
+    const choose = (k) => {
+      const o = at.list[k]; if (!o) return;
+      const v = ta.value, c = ta.selectionStart, ins = '@' + o.id + ' ';
+      ta.value = v.slice(0, at.start) + ins + v.slice(c).replace(/^ +/, '');
+      const p = at.start + ins.length; ta.setSelectionRange(p, p);
+      A.draft[id] = ta.value; close(); grow(); paintHl(); ta.focus();
+    };
+    const paintPop = () => {
+      rc(pop, el('div', { class: 'ag-atm-h' }, id === 'generale' ? 'Chiama un reparto' : 'Chiama un altro reparto in questa chat'),
+        at.list.map((o, k) => el('div', { class: 'ag-atm-i' + (k === at.i ? ' on' : ''), role: 'option', id: 'ag-at-' + o.id, 'aria-selected': String(k === at.i),
+          onpointerdown: (e) => { e.preventDefault(); choose(k); },
+          onpointermove: () => { if (at.i !== k) { at.i = k; paintPop(); } } },
+          o.id === 'tutti' ? el('span', { class: 'ag-avw' }, el('span', { class: 'ag-av ag-av-g' }, '@')) : avS(o.id),
+          el('span', { class: 'ag-atm-t' }, el('b', null, o.name, el('small', null, '@' + o.id)), el('small', null, o.sub)),
+          o.state ? el('span', { class: 'ag-atm-s' }, o.state) : null)));
+      pop.hidden = false; ta.setAttribute('aria-expanded', 'true'); ta.setAttribute('aria-activedescendant', 'ag-at-' + at.list[at.i].id);
+      const on = pop.querySelector('.on'); if (on && on.scrollIntoView) on.scrollIntoView({ block: 'nearest' });
+    };
+    ta.addEventListener('input', () => { A.draft[id] = ta.value; grow(); paintHl(); scan(); });
+    ta.addEventListener('keydown', (e) => {
+      if (e.isComposing) return;
+      if (at.open) {
+        if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); at.i = (at.i + (e.key === 'ArrowDown' ? 1 : -1) + at.list.length) % at.list.length; paintPop(); return; }
+        if (e.key === 'Enter' || e.key === 'Tab') { e.preventDefault(); choose(at.i); return; }
+        if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(); return; }
+      }
+      if (e.key === 'Enter' && !e.shiftKey && !MOBILE.matches) { e.preventDefault(); send(id, ta); }
+    });
+    ta.addEventListener('keyup', (e) => { if (['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) scan(); });
+    ta.addEventListener('click', scan);
+    ta.addEventListener('blur', () => setTimeout(close, 120));
+    ta.addEventListener('scroll', () => { hl.scrollTop = ta.scrollTop; });
+    const atBtn = el('button', { class: 'ag-atb', type: 'button', title: 'Chiama un reparto', 'aria-label': 'Chiama un reparto con la @',
+      onpointerdown: (e) => e.preventDefault(),
+      onclick: () => { const c = document.activeElement === ta ? ta.selectionStart : ta.value.length, v = ta.value, pre = v.slice(0, c), ins = (pre && !/\s$/.test(pre) ? ' ' : '') + '@';
+        ta.value = pre + ins + v.slice(c); ta.focus(); const p = c + ins.length; ta.setSelectionRange(p, p); ta.dispatchEvent(new Event('input')); } }, '@');
+    setTimeout(() => { grow(); paintHl(); }, 0);
+    return el('div', { class: 'ag-conv' }, el('div', { class: 'ag-ch' }), el('div', { class: 'ag-msgs', 'aria-live': 'polite' }), pop,
+      el('form', { class: 'ag-comp', onsubmit: (e) => { e.preventDefault(); close(); send(id, ta); } }, atBtn, el('div', { class: 'ag-tw' }, hl, ta), el('button', { class: 'btn primary ag-send', type: 'submit' }, 'Invia')));
+  }
+  // reparti per l'elenco della @: quelli che rispondono, filtrati per nome, soprannome o id
+  function atOptions(thread, q) {
+    const paused = !!(A.st && A.st.paused);
+    const list = DEPTS.filter((d) => !d.soon && d.id !== thread).map((d) => {
+      const s = statusOf(d.id);
+      return { id: d.id, name: d.name, sub: d.tag, state: s === 'spento' ? 'Spento' : paused ? 'In pausa' : s === 'lavora' ? 'Al lavoro' : '',
+        keys: [d.id, d.name, d.short, ...Object.keys(AT_ALIAS).filter((k) => AT_ALIAS[k] === d.id)].map(norm) };
+    });
+    if (thread === 'generale') list.push({ id: 'tutti', name: 'Tutti i reparti', sub: 'Rispondono tutti, in breve', state: '', keys: ['tutti', 'all'] });
+    q = norm(q); if (!q) return list;
+    const score = (o) => o.keys.some((k) => k.startsWith(q)) ? 0 : o.keys.some((k) => k.split(/\s+/).some((w) => w.startsWith(q))) ? 1 : o.keys.some((k) => k.includes(q)) ? 2 : 9;
+    return list.map((o) => [score(o), o]).filter((x) => x[0] < 9).sort((a, b) => a[0] - b[0]).map((x) => x[1]);
+  }
+  // sotto il campo: le @ riconosciute evidenziate nel colore del reparto (il testo vero resta nel campo)
+  function hlNodes(v) {
+    const out = [], re = /(^|[^\w.@])(@[A-Za-zàèéìòù]+)/g; let i = 0, m;
+    while ((m = re.exec(v))) {
+      const id = atId(m[2].slice(1)); if (!id) continue;
+      const st = m.index + m[1].length; if (st > i) out.push(v.slice(i, st));
+      out.push(el('mark', { style: DEPT[id] ? '--dc:' + DEPT[id].color : null }, m[2])); i = st + m[2].length;
+    }
+    out.push(v.slice(i) + '​');
+    return out;
   }
   function paintConvHead() {
     const h = root && root.querySelector('.ag-ch'); if (!h) return;
@@ -390,7 +523,7 @@
     if (A.off) kids.push(el('div', { class: 'ag-empty' }, 'Quando il server degli agenti è acceso, qui parli con ' + (id === 'generale' ? 'tutti i reparti.' : DEPT[id].name + '.')));
     else if (!list) kids.push(el('div', { class: 'ag-empty' }, 'Carico i messaggi…'));
     else if (!list.length) kids.push(el('div', { class: 'ag-empty' }, el('p', null, id === 'generale' ? 'Nessun messaggio ancora. Prova a chiedere:' : 'Nessun messaggio con ' + DEPT[id].name + '. Prova a chiedere:'),
-      el('div', { class: 'ag-sugg' }, suggestions(id).map((q) => el('button', { class: 'btn sm', type: 'button', onclick: () => { const ta = root.querySelector('.ag-ta'); ta.value = q; A.draft[id] = q; send(id, ta); } }, q)))));
+      el('div', { class: 'ag-sugg' }, suggestions(id).map((q) => el('button', { class: 'btn sm', type: 'button', onclick: () => { const ta = root.querySelector((desk() ? '.ag-side' : '.ag-pane') + ' .ag-conv .ag-ta'); if (!ta) return; ta.value = q; A.draft[id] = q; send(id, ta); } }, q)))));
     else {
       if (A.more[id]) kids.push(el('button', { class: 'btn sm ghost ag-older', type: 'button', onclick: () => older(id) }, 'Messaggi precedenti'));
       let lastDay = '';
@@ -405,22 +538,31 @@
         kids.push(msgEl(m, newDay || !same(prev, m), !next || nextDay !== day || !same(m, next)));
       });
     }
-    if (A.sending === id) kids.push(el('div', { class: 'ag-m ag-typing first last' }, id === 'generale' ? el('span', { class: 'ag-av ag-av-g' }, 'G') : av(id),
-      el('div', { class: 'ag-bub' }, el('small', null, (id === 'generale' ? 'Il team' : DEPT[id].name) + ' sta scrivendo'), el('span', { class: 'ag-dots' }, el('i'), el('i'), el('i')))));
+    if (A.sending === id) kids.push(el('div', { class: 'ag-m ag-a ag-typing first last' }, id === 'generale' ? el('span', { class: 'ag-av ag-av-g' }, 'G') : av(id),
+      el('div', { class: 'ag-mb' }, el('div', { class: 'ag-mh' }, el('b', null, typingWho(id)), el('small', null, 'sta scrivendo')), el('span', { class: 'ag-dots' }, el('i'), el('i'), el('i')))));
     rc(box, kids);
     if (atBottom || A.sending === id || !box.dataset.done) { box.scrollTop = box.scrollHeight; box.dataset.done = '1'; }
     if (list) markRead(id);
   }
+  // chi sta scrivendo: il reparto della chat, piu' quelli chiamati con @ nell'ultimo messaggio
+  function typingWho(id) {
+    const l = (A.msgs[id] || []).slice(-1)[0], called = l && l.author === 'tu' ? (l.body.match(/(?<![\w.@])@[A-Za-zàèéìòù]+/g) || []).map((w) => atId(w.slice(1))).filter((x) => x && x !== 'tutti' && x !== id && DEPT[x]) : [];
+    const names = [...new Set(called)].map((x) => DEPT[x].short);
+    if (id === 'generale') return names.length ? names.join(', ') : l && /@(tutti|all)\b/i.test(l.body) ? 'Il team' : 'Coordinatore';
+    return [...names, DEPT[id].short].join(', ');
+  }
   function msgEl(m, first, last) {
     if (m.author === 'sistema') return el('div', { class: 'ag-sys' }, el('span', null, plain(m.body)), el('small', null, hhmm(m.at)));
-    const mine = m.author === 'tu';
     const item = m.item ? itemCard(m.item, true) : null;
-    const face = mine ? null : last ? av(m.author) : el('span', { class: 'ag-av-sp' });
-    return el('div', { class: 'ag-m' + (mine ? ' me' : '') + (first ? ' first' : '') + (last ? ' last' : '') }, face,
-      el('div', { class: 'ag-bub' + (m.failed ? ' failed' : '') },
-        !mine && first && A.thread === 'generale' ? el('small', { class: 'ag-who', style: DEPT[m.author] ? '--dc:' + DEPT[m.author].color : null }, who(m.author)) : null,
-        el('div', { class: 'ag-txt' }, md(m.body)), item,
+    if (m.author === 'tu') return el('div', { class: 'ag-m me' + (first ? ' first' : '') + (last ? ' last' : '') },
+      el('div', { class: 'ag-bub' + (m.failed ? ' failed' : '') }, el('div', { class: 'ag-txt' }, md(m.body)), item,
         m.failed ? el('small', { class: 'ag-time' }, 'Non inviato') : last ? el('small', { class: 'ag-time' }, hhmm(m.at)) : null));
+    const d = DEPT[m.author];
+    return el('div', { class: 'ag-m ag-a' + (first ? ' first' : '') + (last ? ' last' : ''), title: first ? null : hhmm(m.at) },
+      first ? av(m.author) : el('span', { class: 'ag-av-sp' }),
+      el('div', { class: 'ag-mb' },
+        first ? el('div', { class: 'ag-mh' }, d ? el('button', { class: 'ag-mn', type: 'button', style: '--dc:' + d.color, onclick: (e) => atCard(m.author, e.currentTarget) }, who(m.author)) : el('b', null, who(m.author)), el('small', null, hhmm(m.at))) : null,
+        el('div', { class: 'ag-txt' }, md(m.body)), item));
   }
   function suggestions(id) {
     return ({
@@ -444,7 +586,7 @@
     if (!text || A.sending) return;
     if (A.off) { toast('Il server degli agenti non è ancora acceso.'); return; }
     const tmp = { id: 'tmp' + Date.now(), author: 'tu', body: text, at: new Date().toISOString() };
-    A.msgs[id] = [...(A.msgs[id] || []), tmp]; A.sending = id; A.draft[id] = ''; ta.value = ''; ta.style.height = 'auto';
+    A.msgs[id] = [...(A.msgs[id] || []), tmp]; A.sending = id; A.draft[id] = ''; ta.value = ''; ta.dispatchEvent(new Event('input'));
     paintMsgs(); paintConvHead(); schedule();
     try {
       const r = await call('send', { thread: id, text });
@@ -452,7 +594,7 @@
       for (const m of (r && r.messages) || []) if (m.author !== 'tu' && office) office.say(id === 'generale' && !DEPT[m.author] ? 'generale' : (DEPT[m.author] ? m.author : id), plain(m.body));
       if (id === 'generale' && office) office.update(Object.assign(statusMap(), { generale: { pulse: true, unread: 0 } }));
     } catch (e) {
-      tmp.failed = true; A.draft[id] = text; if (!ta.value) ta.value = text;
+      tmp.failed = true; A.draft[id] = text; if (!ta.value) { ta.value = text; ta.dispatchEvent(new Event('input')); }
       toast(why(e));
     }
     A.sending = '';

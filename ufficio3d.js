@@ -28,6 +28,9 @@ const ROOM = {
   next: { x0: -12.4, x1: -8, z0: -2.2, z1: 3.9 },
 };
 const BOUNDS = { x0: -12.6, x1: 17.2, z0: -5.2, z1: 5.2, y1: 2.9 };
+// uffici con un pulsante nel pannello (una app nuova: la sua stanza in ROOM e il nome qui); y1 = altezza da tenere nell'inquadratura
+const ROOM_NAMES = { yunoly: 'Yunoly', noonframe: 'NoonFrame' };
+const ROOM_H = { yunoly: 2.9, noonframe: 2.9, next: 1.3 };
 // scrivanie: posizione (x, z) e verso (ry). La persona siede sul lato +z locale e guarda verso -z (il monitor).
 const LAYOUT = {
   coordinatore: { x: 1.95, z: -3.45, ry: PI },
@@ -93,8 +96,8 @@ export function mount(host, opts) {
   renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap;
   renderer.toneMapping = THREE.NeutralToneMapping; renderer.toneMappingExposure = 1.0;
   renderer.domElement.className = 'ag3-cv';
-  renderer.domElement.setAttribute('aria-label', 'Ufficio degli agenti in 3D: al centro la sede Yunoly, a destra NoonFrame. Trascina per girare, tocca una scrivania per aprire la chat del reparto');
-  renderer.domElement.setAttribute('role', 'img');
+  renderer.domElement.setAttribute('aria-label', 'Ufficio degli agenti in 3D: al centro la sede Yunoly, a destra NoonFrame. Trascina per girare, frecce o tasto destro per spostarti, + e - per lo zoom, tocca una scrivania per aprire la chat del reparto');
+  renderer.domElement.setAttribute('role', 'application');
   host.append(renderer.domElement);
   const labels = document.createElement('div'); labels.className = 'ag3-labs'; host.append(labels);
 
@@ -512,69 +515,152 @@ export function mount(host, opts) {
   onTheme(() => { Object.values(desks).forEach((k) => { k.screenMat.color.setHex(P.screenOff); }); });
   if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { if (alive) { redrawOnFont.forEach((f) => f()); wake(); } });
 
-  // ---------------------------------------------------------------- camera: si gira trascinando, pinch o rotellina per lo zoom
+  // ---------------------------------------------------------------- camera
+  // trascinare = girare; tasto destro, Maiusc+trascina o due dita = spostarsi; rotellina o pinch = zoom verso il punto indicato;
+  // doppio clic su un ufficio = entrarci (di nuovo = vedere tutto); i pulsanti del pannello chiamano goTo()
   const center = new THREE.Vector3((BOUNDS.x0 + BOUNDS.x1) / 2, 0.5, (BOUNDS.z0 + BOUNDS.z1) / 2);
   const target = center.clone();
   const cam = { az: 0.34, pol: 0.9, rad: 40, vAz: 0, vPol: 0 };
   const def = { az: cam.az, pol: cam.pol };
   let radFit = 40;
-  const corners = [];
-  for (const x of [BOUNDS.x0, BOUNDS.x1]) for (const z of [BOUNDS.z0, BOUNDS.z1]) for (const y of [-0.16, BOUNDS.y1]) corners.push(new THREE.Vector3(x, y, z));
-  const v3 = new THREE.Vector3();
+  const boxCorners = (B, y1) => { const out = []; for (const x of [B.x0, B.x1]) for (const z of [B.z0, B.z1]) for (const y of [-0.16, y1]) out.push(new THREE.Vector3(x, y, z)); return out; };
+  const corners = boxCorners(BOUNDS, BOUNDS.y1);
+  const v3 = new THREE.Vector3(), gp = new THREE.Vector3();
   function placeCamAt(az, pol, rad, tg) {
     const s = Math.sin(pol);
     camera.position.set(tg.x + rad * s * Math.sin(az), tg.y + rad * Math.cos(pol), tg.z + rad * s * Math.cos(az));
     camera.lookAt(tg); camera.updateMatrixWorld();
   }
-  // la distanza giusta perche' tutto il campus entri nel riquadro (si cerca per bisezione)
-  function fitRadius() {
-    let lo = 4, hi = 160;
+  // la distanza giusta perche' un riquadro (tutto il campus o un ufficio) entri nell'inquadratura (si cerca per bisezione)
+  function fitRadius(cs = corners, tg = center, az = def.az, pol = def.pol, top = 0.9, bot = -0.9) {
+    let lo = 2, hi = 160;
     for (let n = 0; n < 24; n++) {
-      const mid = (lo + hi) / 2; placeCamAt(def.az, def.pol, mid, center);
-      const ok = corners.every((c) => { v3.copy(c).project(camera); return Math.abs(v3.x) <= 0.97 && Math.abs(v3.y) <= 0.9 && v3.z < 1; });
+      const mid = (lo + hi) / 2; placeCamAt(az, pol, mid, tg);
+      const ok = cs.every((c) => { v3.copy(c).project(camera); return Math.abs(v3.x) <= 0.97 && v3.y <= top && v3.y >= bot && v3.z < 1; });
       if (ok) hi = mid; else lo = mid;
     }
     return hi;
+  }
+  // un ufficio: entra nella fascia libera sotto i pulsanti degli uffici (in alto a sinistra) e ci sta al centro
+  function frameRoom(id, az, pol) {
+    const R = ROOM[id], cs = boxCorners(R, ROOM_H[id] || 2.9), h = host.clientHeight || 1;
+    const top = 1 - 2 * (phone ? 46 : 54) / h, bot = -0.88;
+    const tg = new THREE.Vector3((R.x0 + R.x1) / 2, 0.5, (R.z0 + R.z1) / 2);
+    let rad = fitRadius(cs, tg, az, pol, top, bot);
+    for (let n = 0; n < 2; n++) {
+      placeCamAt(az, pol, rad, tg);
+      let lo = 1, hi = -1; for (const c of cs) { v3.copy(c).project(camera); lo = Math.min(lo, v3.y); hi = Math.max(hi, v3.y); }
+      const dy = ((lo + hi) / 2 - (top + bot) / 2) * h / 2;   // pixel di cui abbassare la stanza
+      const fz = 2 * rad * Math.tan(camera.fov * PI / 360) / h / Math.max(0.35, Math.cos(pol));
+      tg.x -= dy * fz * Math.sin(az); tg.z -= dy * fz * Math.cos(az);
+      rad = fitRadius(cs, tg, az, pol, top, bot);
+    }
+    return { tg, rad };
+  }
+  const clampRad = (r) => clamp(r, radFit * 0.16, radFit * 1.2);
+  function clampTarget() { target.x = clamp(target.x, BOUNDS.x0 - 1, BOUNDS.x1 + 1); target.z = clamp(target.z, BOUNDS.z0 - 1.5, BOUNDS.z1 + 1.5); }
+  let tween = null, roomNow = 'tutto', roomFit = null;   // roomFit: l'ufficio inquadrato da un pulsante (si rifà se il riquadro cambia misura)
+  function roomAt(x, z) { for (const [id, R] of Object.entries(ROOM)) if (x >= R.x0 - 0.4 && x <= R.x1 + 0.4 && z >= R.z0 - 0.4 && z <= R.z1 + 0.4) return id; return null; }
+  function setRoom(id) { if (id === roomNow) return; roomNow = id; if (opts.onRoom) opts.onRoom(id); }
+  function noteRoom() { setRoom(cam.rad > radFit * 0.72 ? 'tutto' : roomAt(target.x, target.z) || 'tutto'); }
+  function goTo(id, instant) {
+    const R = id !== 'tutto' ? ROOM[id] : null;
+    const az = R ? cam.az : def.az, pol = R ? clamp(cam.pol, 0.62, 1.02) : def.pol;
+    const fr = R ? frameRoom(id, az, pol) : null;
+    const tg = fr ? fr.tg : center.clone(), rad = fr ? fr.rad : radFit;
+    roomFit = R ? id : null; cam.vAz = cam.vPol = 0;
+    const toAz = az + Math.round((cam.az - az) / (2 * PI)) * 2 * PI;   // la strada piu' corta, anche dopo tanti giri
+    if (instant || reduce) { cam.az = toAz; cam.pol = pol; cam.rad = rad; target.copy(tg); tween = null; placeCam(); }
+    else tween = { t0: performance.now(), dur: 800, a: { az: cam.az, pol: cam.pol, rad: cam.rad, x: target.x, z: target.z }, b: { az: toAz, pol, rad, x: tg.x, z: tg.z } };
+    setRoom(id); wake();
   }
   function fit() {
     const w = host.clientWidth || 1, h = host.clientHeight || 1;
     camera.aspect = w / h; camera.updateProjectionMatrix();
     const was = radFit; radFit = fitRadius();
-    cam.rad = Math.abs(cam.rad - was) < 0.01 ? radFit : clamp(cam.rad, radFit * 0.35, radFit * 1.2);
     renderer.setSize(w, h, false);
+    if (roomFit) { goTo(roomFit, true); return; }
+    cam.rad = Math.abs(cam.rad - was) < 0.01 ? radFit : clampRad(cam.rad);
   }
   function placeCam() { placeCamAt(cam.az, cam.pol, cam.rad, target); }
-  const ptrs = new Map(); let lastPinch = 0, moved = 0, downAt = 0, lastTap = 0;
+  // punto del pavimento sotto il puntatore (all'altezza del centro della vista)
+  function groundAt(cx, cy, out) {
+    const r = cv.getBoundingClientRect(); ndc.set(((cx - r.left) / r.width) * 2 - 1, -((cy - r.top) / r.height) * 2 + 1);
+    ray.setFromCamera(ndc, camera); const o = ray.ray.origin, d = ray.ray.direction;
+    if (d.y > -1e-3) return null;
+    const t = (target.y - o.y) / d.y; return out.set(o.x + d.x * t, target.y, o.z + d.z * t);
+  }
+  function zoomAt(f, cx, cy) {
+    const old = cam.rad, nr = clampRad(old * f); if (Math.abs(nr - old) < 1e-6) return;
+    const p = cx != null ? groundAt(cx, cy, gp) : null;
+    cam.rad = nr; tween = null; roomFit = null;
+    if (f > 1 && nr > radFit * 0.8) { target.x += (center.x - target.x) * 0.25; target.z += (center.z - target.z) * 0.25; }   // allontanandosi si torna verso il centro
+    else if (p) { const k = 1 - nr / old; target.x += (p.x - target.x) * k; target.z += (p.z - target.z) * k; }
+    clampTarget(); noteRoom(); wake();
+  }
+  // spostarsi: il pavimento segue il puntatore
+  function panBy(dx, dy) {
+    const upp = 2 * cam.rad * Math.tan(camera.fov * PI / 360) / (host.clientHeight || 1);   // metri per pixel alla distanza del centro
+    const fz = upp / Math.max(0.35, Math.cos(cam.pol)), ca = Math.cos(cam.az), sa = Math.sin(cam.az);
+    target.x += -dx * upp * ca - dy * fz * sa;
+    target.z += dx * upp * sa - dy * fz * ca;
+    clampTarget(); tween = null; roomFit = null;
+  }
+  const ptrs = new Map(); let lastPinch = 0, lastMid = null, moved = 0, downAt = 0, lastTap = 0, mode = 'orbit';
   const cv = renderer.domElement;
-  function onDown(e) { cv.setPointerCapture(e.pointerId); ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY }); moved = 0; downAt = performance.now(); cam.vAz = cam.vPol = 0; wake(); }
+  cv.tabIndex = 0;
+  cv.addEventListener('contextmenu', (e) => e.preventDefault());
+  function onDown(e) {
+    cv.setPointerCapture(e.pointerId); ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    moved = 0; downAt = performance.now(); cam.vAz = cam.vPol = 0; tween = null; lastPinch = 0; lastMid = null;
+    if (ptrs.size === 1) mode = e.button === 2 || e.button === 1 || e.shiftKey || e.ctrlKey || e.metaKey ? 'pan' : 'orbit';
+    cv.classList.toggle('pan', mode === 'pan' && ptrs.size === 1);
+    wake();
+  }
   function onMove(e) {
     if (!ptrs.has(e.pointerId)) { hover(e); return; }
     const pr = ptrs.get(e.pointerId), dx = e.clientX - pr.x, dy = e.clientY - pr.y;
     pr.x = e.clientX; pr.y = e.clientY; moved += Math.abs(dx) + Math.abs(dy);
     if (ptrs.size === 1) {
-      cam.vAz = -dx * 0.005; cam.vPol = -dy * 0.0032;
-      cam.az += cam.vAz; cam.pol = clamp(cam.pol + cam.vPol, 0.45, 1.2);
-    } else if (ptrs.size === 2) {
-      const [a, b] = [...ptrs.values()]; const dist = Math.hypot(a.x - b.x, a.y - b.y);
-      if (lastPinch) cam.rad = clamp(cam.rad * (lastPinch / dist), radFit * 0.35, radFit * 1.2);
-      lastPinch = dist;
+      if (mode === 'pan') { panBy(dx, dy); if (moved > 8) noteRoom(); }
+      else { cam.vAz = -dx * 0.005; cam.vPol = -dy * 0.0032; cam.az += cam.vAz; cam.pol = clamp(cam.pol + cam.vPol, 0.45, 1.2); roomFit = null; }
+    } else if (ptrs.size === 2) {   // due dita: pinch per lo zoom e trascinamento per spostarsi
+      const [a, b] = [...ptrs.values()], dist = Math.hypot(a.x - b.x, a.y - b.y), mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2;
+      if (lastPinch) zoomAt(lastPinch / dist, mx, my);
+      if (lastMid) panBy(mx - lastMid.x, my - lastMid.y);
+      lastPinch = dist; lastMid = { x: mx, y: my }; mode = 'multi';
     }
     wake();
   }
   function onUp(e) {
-    const wasTap = ptrs.size === 1 && moved < 8 && performance.now() - downAt < 450;
-    ptrs.delete(e.pointerId); if (ptrs.size < 2) lastPinch = 0;
+    const wasTap = ptrs.size === 1 && mode === 'orbit' && moved < 8 && performance.now() - downAt < 450 && e.button === 0;
+    ptrs.delete(e.pointerId); if (ptrs.size < 2) { lastPinch = 0; lastMid = null; }
+    if (!ptrs.size) { cv.classList.remove('pan'); if (mode !== 'orbit') noteRoom(); }
     if (wasTap) {
       const now = performance.now();
-      if (now - lastTap < 320) { reset(); lastTap = 0; return; }
+      if (now - lastTap < 320) {   // doppio tocco: dentro l'ufficio indicato, oppure di nuovo tutto
+        lastTap = 0; const p = groundAt(e.clientX, e.clientY, gp), r = p && roomAt(p.x, p.z);
+        goTo(r && r !== roomFit ? r : 'tutto'); return;
+      }
       lastTap = now; pick(e);
     }
   }
-  function onWheel(e) { e.preventDefault(); cam.rad = clamp(cam.rad * (1 + clamp(e.deltaY, -100, 100) * 0.0012), radFit * 0.35, radFit * 1.2); wake(); }
+  function onWheel(e) { e.preventDefault(); zoomAt(1 + clamp(e.deltaY, -100, 100) * 0.0012, e.clientX, e.clientY); }
+  // tastiera (con l'ufficio selezionato): frecce o WASD per spostarsi, + e - per lo zoom, 0 per vedere tutto
+  function onKey(e) {
+    if (e.altKey || e.ctrlKey || e.metaKey) return;
+    const k = e.key.toLowerCase(), step = 46;
+    const mv = { arrowleft: [-step, 0], a: [-step, 0], arrowright: [step, 0], d: [step, 0], arrowup: [0, -step], w: [0, -step], arrowdown: [0, step], s: [0, step] }[k];
+    if (mv) { e.preventDefault(); panBy(-mv[0], -mv[1]); noteRoom(); wake(); return; }
+    if (k === '+' || k === '=') { e.preventDefault(); zoomAt(0.85); return; }
+    if (k === '-' || k === '_') { e.preventDefault(); zoomAt(1.18); return; }
+    if (k === '0' || k === 'home') { e.preventDefault(); goTo('tutto'); }
+  }
   cv.addEventListener('pointerdown', onDown); cv.addEventListener('pointermove', onMove);
-  cv.addEventListener('pointerup', onUp); cv.addEventListener('pointercancel', (e) => { ptrs.delete(e.pointerId); lastPinch = 0; });
+  cv.addEventListener('pointerup', onUp); cv.addEventListener('pointercancel', (e) => { ptrs.delete(e.pointerId); lastPinch = 0; lastMid = null; if (!ptrs.size) cv.classList.remove('pan'); });
   cv.addEventListener('pointerleave', () => { if (!ptrs.size) setHover(null); });
   cv.addEventListener('wheel', onWheel, { passive: false });
+  cv.addEventListener('keydown', onKey);
 
   const ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
   function hitAt(e) {
@@ -636,7 +722,7 @@ export function mount(host, opts) {
     else if (desks[id]) desks[id].msgUntil = until;
     wake();
   }
-  function reset() { cam.az = def.az; cam.pol = def.pol; cam.rad = radFit; cam.vAz = cam.vPol = 0; target.copy(center); wake(); }
+  function reset() { goTo('tutto'); }
   // scrivania scelta: la targhetta resta evidenziata un attimo, la camera non gira (girare tutto a ogni tocco confonde)
   function focus(id) { focusId = id; focusUntil = performance.now() + 2200; wake(); }
 
@@ -655,35 +741,44 @@ export function mount(host, opts) {
     const w = host.clientWidth, h = host.clientHeight, now = performance.now(), items = [];
     const add = (lab, vec, id, msg) => {
       v3.copy(vec).project(camera);
-      const off = v3.z > 1 || v3.x < -1.1 || v3.x > 1.1 || v3.y < -1.15 || v3.y > 1.15;
+      const off = v3.z > 1 || v3.x < -1.02 || v3.x > 1.02 || v3.y < -1.05 || v3.y > 1.05;   // fuori inquadratura: niente targhetta sul bordo
       lab.hidden = off; if (off) return;
       const hot = hovered === id || (focusId === id && now < focusUntil);
       lab.classList.toggle('hot', hot); lab.classList.toggle('msg', now < msg);
-      items.push({ lab, id, hot, x: (v3.x * 0.5 + 0.5) * w, y: (-v3.y * 0.5 + 0.5) * h, z: v3.z });
+      // dentro un ufficio, i reparti degli altri uffici restano un pallino
+      const away = !hot && roomNow !== 'tutto' && ROOM_NAMES[roomNow] && (id === 'generale' ? 'yunoly' : (desks[id] && desks[id].d.office) || 'yunoly') !== roomNow;
+      items.push({ lab, id, hot, away, x: (v3.x * 0.5 + 0.5) * w, y: (-v3.y * 0.5 + 0.5) * h, z: v3.z });
     };
     for (const k of Object.values(desks)) { anchor.set(0, k.soon ? 1.25 : 1.78, k.soon ? 0 : 0.82); k.g.localToWorld(anchor); add(k.lab, anchor, k.d.id, k.msgUntil); }
     anchor.set(MEET.x, 1.75, MEET.z); add(meetLab, anchor, 'generale', meetMsgUntil);
     items.sort((a, b) => (b.hot - a.hot) || (a.z - b.z));   // prima quelle evidenziate, poi le piu' vicine
     const placed = [];
     for (const it of items) {
-      it.lab.classList.remove('mini');
+      it.lab.classList.toggle('mini', !!it.away);
       let [lw, lh] = size(it.lab, it.lab.className + it.lab.textContent);
-      const hits = () => placed.some((p) => Math.abs(p.x - it.x) < (p.lw + lw) / 2 + 3 && Math.abs(p.y - it.y) < (p.lh + lh) / 2 + 2);
-      if (!it.hot && hits()) { it.lab.classList.add('mini'); [lw, lh] = size(it.lab, it.lab.className + it.lab.textContent); }
-      placed.push({ x: it.x, y: it.y, lw, lh });
-      const lx = clamp(it.x, lw / 2 + 4, w - lw / 2 - 4), ly = Math.max(lh + 4, it.y);   // sempre dentro il riquadro
+      // sempre dentro il riquadro; le sovrapposizioni si controllano sulla posizione finale
+      const at = () => [clamp(it.x, lw / 2 + 4, w - lw / 2 - 4), Math.max(lh + 4, it.y)];
+      let [lx, ly] = at();
+      const hits = () => placed.some((p) => Math.abs(p.x - lx) < (p.lw + lw) / 2 + 3 && Math.abs(p.y - (ly - lh / 2)) < (p.lh + lh) / 2 + 2);
+      if (!it.hot && !it.away && hits()) { it.lab.classList.add('mini'); [lw, lh] = size(it.lab, it.lab.className + it.lab.textContent); [lx, ly] = at(); }
+      placed.push({ x: lx, y: ly - lh / 2, lw, lh });
       it.lab.style.transform = 'translate(-50%, -100%) translate(' + lx.toFixed(1) + 'px,' + ly.toFixed(1) + 'px)';
       it.lab.style.zIndex = it.hot ? 3 : it.lab.classList.contains('mini') ? 1 : 2;
     }
   }
   function frame(t) {
     raf = 0; if (!alive) return;
-    const busy = t < awakeUntil || ptrs.size > 0 || flights.length > 0;
+    const busy = t < awakeUntil || ptrs.size > 0 || flights.length > 0 || !!tween;
     const anim = !reduce;
     if (!busy && !anim) { placeCam(); renderer.render(scene, camera); positionLabels(); return; }
     if (!busy && t - last < 33) { raf = requestAnimationFrame(frame); return; }   // a riposo: 30 fps
     last = t;
-    if (!ptrs.size && (Math.abs(cam.vAz) > 1e-4 || Math.abs(cam.vPol) > 1e-4)) {   // inerzia dopo il trascinamento
+    if (tween) {   // volo verso un ufficio
+      const k = Math.min(1, (t - tween.t0) / tween.dur), e = ease(k), a = tween.a, b = tween.b;
+      cam.az = a.az + (b.az - a.az) * e; cam.pol = a.pol + (b.pol - a.pol) * e; cam.rad = a.rad + (b.rad - a.rad) * e;
+      target.x = a.x + (b.x - a.x) * e; target.z = a.z + (b.z - a.z) * e;
+      if (k >= 1) tween = null;
+    } else if (!ptrs.size && (Math.abs(cam.vAz) > 1e-4 || Math.abs(cam.vPol) > 1e-4)) {   // inerzia dopo il trascinamento
       cam.az += cam.vAz; cam.pol = clamp(cam.pol + cam.vPol, 0.45, 1.2); cam.vAz *= 0.92; cam.vPol *= 0.88;
     }
     placeCam();
@@ -741,5 +836,6 @@ export function mount(host, opts) {
     renderer.dispose(); renderer.forceContextLoss && renderer.forceContextLoss();
     cv.remove(); labels.remove();
   }
-  return { update, say, flyDoc, reset, focus, destroy };
+  const rooms = Object.keys(ROOM_NAMES).map((id) => ({ id, name: ROOM_NAMES[id] }));
+  return { update, say, flyDoc, reset, focus, goTo, rooms, destroy };
 }
