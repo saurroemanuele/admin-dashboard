@@ -268,9 +268,9 @@
   async function loadApps(force) { if (force || !S.apps) S.apps = await sql('apps'); return S.apps; }
   async function navApps(force) {
     try { await loadApps(force); } catch (e) { return; }
-    const sec = document.querySelector('.nav-g[data-g="prodotto"]'); if (!sec) return;
+    const sec = document.querySelector('.nav-g[data-g="app"]'); if (!sec) return;
     document.querySelectorAll('.nav-app').forEach((b) => b.remove());
-    // in fondo al reparto Prodotto le altre app nostre non nascoste (NoonFrame e' l'app di tutto il menu; da dicembre 2026 niente app partner)
+    // nel riquadro «Le tue app» le altre app nostre non nascoste (NoonFrame ha il suo riquadro; da dicembre 2026 niente app partner)
     for (const a of shown(S.apps).filter((x) => x.source !== 'interno')) {
       sec.append(el('button', { class: 'nav-i nav-app', type: 'button', 'data-view': 'app:' + a.id, 'data-perm': 'launch', onclick: () => go('app:' + a.id) }, appMark(a, 'sm'), a.name));
     }
@@ -805,8 +805,10 @@
     if (!sh) { sh = el('div', { class: 'msheet', id: 'msheet', role: 'dialog', 'aria-label': 'Menu' }); document.body.append(sh); }
     if (!ME) return;
     const groups = []; let g = { hd: null, rows: [] };
-    for (const x of document.querySelectorAll('#nav .nav-h, #nav .nav-i')) {   // i reparti (.nav-g) e le loro voci, in ordine
-      if (x.classList.contains('nav-h')) { if (g.rows.length) groups.push(g); g = { hd: x, rows: [] }; continue; }
+    // un gruppo per riquadro (.nav-g, titolo .nav-t: Yunoly, NoonFrame, Le tue app); i reparti dentro un'app (.nav-h) restano nello stesso gruppo
+    for (const x of document.querySelectorAll('#nav .nav-t, #nav .nav-h, #nav .nav-i')) {
+      if (x.classList.contains('nav-h') && x.parentElement.querySelector(':scope > .nav-t')) continue;
+      if (x.classList.contains('nav-t') || x.classList.contains('nav-h')) { if (g.rows.length) groups.push(g); g = { hd: x, rows: [] }; continue; }
       const v = x.dataset.view; if (x.hidden || !v || v === 'home' || !allowed(v)) continue;
       const bd = x.querySelector('.badge'), n = bd && !bd.hidden ? bd.textContent : '';
       const ic = x.querySelector('svg, .app-mk');

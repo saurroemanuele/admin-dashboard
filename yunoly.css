@@ -222,8 +222,8 @@ button.avatar:hover { opacity: .88; }
   box-shadow: 0 0 0 2px var(--search-bg); }
 .ntf-c[hidden] { display: none; }
 
-/* ---- menu a sinistra (computer), diviso per reparti (dic 2026): Home in alto, poi un riquadro per reparto (Marketing, Clienti,
-   Prodotto, Vendite, Costi, Azienda) su fondo grigio chiaro; in fondo lo stato dei servizi (sostituisce la voce «Stato») e «Riduci» */
+/* ---- menu a sinistra (computer), dic 2026: Home e Agenti in alto, poi un riquadro per l'azienda (Yunoly) e uno per ogni app
+   (NoonFrame, con i suoi reparti Clienti, Prodotto e Soldi) su fondo grigio chiaro; in fondo lo stato dei servizi e «Riduci» */
 .nav { grid-column: 1; grid-row: 2; background: var(--bg2); border-right: 1px solid var(--line); padding: 14px 12px 0; gap: 10px; overflow-x: hidden; overflow-y: auto; scrollbar-width: none; }
 .nav::-webkit-scrollbar { display: none; }
 .nav .brand, .nav-foot { display: none; }
@@ -239,11 +239,16 @@ button.avatar:hover { opacity: .88; }
 .nav-i .badge[hidden] { display: none; }
 .nav-i[aria-current="page"] .badge { background: var(--bg); }
 .nav-i .badge.bad { background: var(--bug-soft); color: var(--bug); }
-.nav-h { display: flex; align-items: center; gap: 8px; flex: none; margin: 4px 10px 4px; padding: 0; border-top: 0; font-size: 11px; font-weight: 600; letter-spacing: .07em; text-transform: uppercase;
+.nav-h { display: flex; align-items: center; gap: 8px; flex: none; margin: 10px 10px 3px; padding: 0; border-top: 0; font-size: 11px; font-weight: 600; letter-spacing: .07em; text-transform: uppercase;
   color: var(--text3); white-space: nowrap; cursor: default; user-select: none; }
 /* un reparto: riquadro bianco con il bordo sottile; sparisce se non hai nessuna delle sue sezioni (app.js nasconde il titolo) */
 .nav-g { flex: none; display: flex; flex-direction: column; gap: 1px; padding: 6px; border: 1px solid var(--line); border-radius: 14px; background: var(--bg); }
-.nav-g:has(> .nav-h[hidden]) { display: none; }
+.nav-g:not(:has(> .nav-i:not([hidden]))) { display: none; }
+/* titolo del riquadro (l'azienda o un'app, con il logo); i reparti dentro un'app sono le etichette .nav-h */
+.nav-t { display: flex; align-items: center; gap: 9px; flex: none; margin: 4px 8px 4px; font-size: 13.5px; font-weight: 600; color: var(--text); white-space: nowrap; user-select: none; }
+.nav-t img { width: 20px; height: 20px; border-radius: 6px; flex: none; }
+html[data-theme="dark"] .nav-t img { box-shadow: 0 0 0 1px var(--line); }
+.nav-t + .nav-h { margin-top: 6px; }
 .nav > .nav-i:not([aria-current="page"]):hover { background: var(--bg); }
 .nav-h:hover { color: var(--text3); }
 .nav-h::after { content: none; display: none; }
@@ -269,9 +274,9 @@ button.avatar:hover { opacity: .88; }
 .nav-tip[hidden] { display: none; }
 @media (min-width: 901px) {
   .app { transition: grid-template-columns .2s cubic-bezier(.2,0,0,1); }
-  /* «Stato» resta per il foglio del telefono: sul computer c'e' la riga in fondo; senza «Team e permessi» il reparto Azienda sparisce */
+  /* «Stato» resta per il foglio del telefono: sul computer c'e' la riga in fondo; con il solo Stato il riquadro Yunoly sparisce */
   .nav-i[data-view="status"] { display: none; }
-  .nav-g[data-g="azienda"]:not(:has(.nav-i[data-view="team"]:not([hidden]))) { display: none; }
+  .nav-g[data-g="yunoly"]:not(:has(> .nav-i:not([hidden]):not([data-view="status"]))) { display: none; }
   /* menu ridotto alle icone: le etichette compaiono passandoci sopra (.nav-tip) */
   body.rail .app { grid-template-columns: 68px minmax(0, 1fr); }
   body.rail .nav { padding-left: 10px; padding-right: 10px; }
@@ -279,7 +284,8 @@ button.avatar:hover { opacity: .88; }
   body.rail .nav-i .badge { position: absolute; top: 6px; right: 9px; min-width: 0; width: 8px; height: 8px; padding: 0; font-size: 0; background: var(--accent); box-shadow: 0 0 0 2px var(--bg); }
   body.rail .nav-i .badge.bad { background: var(--bug); }
   body.rail .nav-g { padding: 4px; border-radius: 12px; }
-  body.rail .nav-g > .nav-h { display: none; }
+  body.rail .nav-g > .nav-t, body.rail .nav-t + .nav-h { display: none; }
+  body.rail .nav-g > .nav-h:not([hidden]) { height: 1px; margin: 5px 6px; font-size: 0; gap: 0; background: var(--line); }
   body.rail .nav-h-ic { display: none; }
   body.rail .nav-end { flex-direction: column; margin-left: -10px; margin-right: -10px; padding: 8px 10px 12px; gap: 2px; }
   body.rail .nav-st { flex: none; width: 100%; justify-content: center; padding: 0; }
