@@ -575,7 +575,7 @@
   let verNew = '', verAt = 0, hiddenAt = 0;
   async function verCheck() {
     if (!MY_VER) return '';
-    if (verNew || Date.now() - verAt < 30000) return verNew;
+    if (verNew || Date.now() - verAt < 5 * 60e3) return verNew;   // al massimo un controllo ogni 5 minuti
     verAt = Date.now();
     try {
       const r = await fetch('/?nv=' + Date.now(), { cache: 'no-store', credentials: 'omit' });
@@ -609,7 +609,7 @@
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'hidden') { hiddenAt = Date.now(); return; }
     const back = hiddenAt && Date.now() - hiddenAt > 1500; hiddenAt = 0;
-    if (back) { verAt = 0; verMaybe(true); }   // tornato sull'app (o sulla scheda): controlla subito
+    if (back) verMaybe(true);   // tornato sull'app (o sulla scheda): controlla, se non l'ha fatto negli ultimi 5 minuti
   });
   addEventListener('pageshow', (e) => { if (e.persisted) { verAt = 0; verMaybe(true); } });
   setInterval(() => { if (document.visibilityState === 'visible') verMaybe(false); }, 5 * 60e3);
@@ -1396,12 +1396,15 @@
   EXT.push({
     match: (v) => v === 'home', allowed: () => true,
     load: async (v, force) => {
-      if (force || !S.st) S.st = await sql('studio');
-      // i lead nuovi per le notifiche e i numeri del periodo: se non si leggono, la Home va lo stesso
-      if (CAN('yunoly_leads') && (force || !S.yl)) { try { S.yl = await sql('yunoly_leads'); } catch (e) { /* */ } }
+      // tutto insieme, non uno dopo l'altro; i lead (notifiche) e i numeri del periodo, se non si leggono, non fermano la Home
       S.tper = S.tper || 'today';
-      if (allowed('today') && (force || !S.today)) { try { S.today = await sql('today', { period: S.tper }); S.todayErr = null; } catch (e) { S.todayErr = explain(e); } }
+      const jobs = [
+        force || !S.st ? sql('studio').then((r) => { S.st = r; }) : null,
+        CAN('yunoly_leads') && (force || !S.yl) ? sql('yunoly_leads').then((r) => { S.yl = r; }, () => { /* */ }) : null,
+        allowed('today') && (force || !S.today) ? sql('today', { period: S.tper }).then((r) => { S.today = r; S.todayErr = null; }, (e) => { S.todayErr = explain(e); }) : null,
+      ];
       if (CAN('money') && (force || !S.fin)) { if (force) S.fin = null; finLoad(); }
+      await Promise.all(jobs.filter(Boolean));
     },
     render: renderHome,
     onEnter: () => { if (PREFS.start && allowed(PREFS.start)) S.view = PREFS.start; setupFold(); setupShell(); navApps(true); paintMeBtn(); setTimeout(maybeFirstInstall, 1200); },

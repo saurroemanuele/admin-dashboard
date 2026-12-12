@@ -30,10 +30,57 @@ const SB_URL = 'https://jhoidpugjjvvkjccyrxg.supabase.co';
 const SB_KEY = 'sb_publishable_vam6nGEE5qCrRCXknhoWqQ_GvrpnvzR';   // chiave pubblica: da sola non apre nessun dato
 const sb = window.supabase.createClient(SB_URL, SB_KEY, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: 'pkce' } });
 let READY = false;
+// ------------------------------------------------------------------ cache dei dati (dic 2026, su richiesta di Emanuele)
+// Prima ogni apertura e ogni 2 minuti ricaricava tutto da Supabase e da Stripe: lento. Ora le letture restano sul dispositivo
+// (IndexedDB "nf-admin-cache", una chiave per account): si mostrano subito e, se hanno piu' di 30 minuti, si aggiornano in
+// sottofondo. "Aggiorna i dati", il trascina in basso e i salvataggi vanno sempre al server; ogni modifica svuota la cache.
+// La cache si cancella quando esci, quando la sessione non c'e' piu' e quando l'account non e' nel team.
+const CACHE_TTL = 30 * 60e3;
+let CACHE_NS = '', FRESH = 0, cacheStale = false, cacheOldest = 0, dataAt = 0;
+const NFC = (() => {
+  let dbp = null;
+  const db = () => dbp || (dbp = new Promise((res, rej) => {
+    const r = indexedDB.open('nf-admin-cache', 1);
+    r.onupgradeneeded = () => r.result.createObjectStore('kv');
+    r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error);
+  }));
+  const tx = async (mode, fn) => { const d = await db(); return new Promise((res, rej) => { const t = d.transaction('kv', mode); const q = fn(t.objectStore('kv')); t.oncomplete = () => res(q && q.result); t.onerror = () => rej(t.error); }); };
+  return {
+    get: (k) => tx('readonly', (st) => st.get(k)).catch(() => null),
+    set: (k, v) => tx('readwrite', (st) => st.put(v, k)).catch(() => { /* spazio finito: si va senza cache */ }),
+    clear: () => tx('readwrite', (st) => st.clear()).catch(() => { /* */ }),
+  };
+})();
+// letture da tenere in cache; le letture di dettaglio passano sempre dal server; tutto il resto e' una modifica (svuota la cache)
+const CACHE_READ = new Set(['me', 'overview', 'today', 'users', 'reports', 'status', 'money', 'releases', 'team', 'audit', 'creators', 'studio', 'apps', 'app', 'yunoly_leads', 'growth', 'funnel', 'drip', 'webtest']);
+const CACHE_PASS = new Set(['user_detail', 'report_detail', 'report_replies', 'users_audience', 'mail_preview']);
+function cacheKind(fn, arg) {
+  if (fn === 'catalog') return arg && arg.op === 'list' ? 'read' : 'write';
+  if (fn === 'credits') return arg && arg.op === 'get' ? 'pass' : 'write';
+  return CACHE_READ.has(fn) ? 'read' : CACHE_PASS.has(fn) ? 'pass' : 'write';
+}
+async function cacheGet(key) {   // dato salvato (anche se vecchio: in quel caso si aggiorna in sottofondo)
+  if (!key || FRESH) return null;
+  const c = await NFC.get(key);
+  if (!c || c.v === undefined) return null;
+  if (Date.now() - c.at >= CACHE_TTL) cacheStale = true;
+  cacheOldest = cacheOldest ? Math.min(cacheOldest, c.at) : c.at;
+  return c;
+}
 let ME = null;   // chi è entrato: nome, ruolo, permessi (decisi dal server, qui servono solo a nascondere)
 const CAN = (p) => !!ME && (ME.role === 'owner' || (ME.perms || []).includes(p));
 async function sql(fn, arg) {
   if (!READY) throw { code: 'auth' };
+  const kind = cacheKind(fn, arg);
+  const key = kind === 'read' && CACHE_NS ? CACHE_NS + '|' + fn + '|' + JSON.stringify(arg === undefined ? null : arg) : '';
+  const hit = await cacheGet(key); if (hit) return hit.v;
+  if (key && INFLIGHT.has(key)) return INFLIGHT.get(key);   // la stessa lettura e' gia' in corso (pagina disegnata due volte): una chiamata sola
+  if (!key) return sqlNet(fn, arg, kind, key);
+  const p = sqlNet(fn, arg, kind, key); INFLIGHT.set(key, p);
+  try { return await p; } finally { INFLIGHT.delete(key); }
+}
+const INFLIGHT = new Map();
+async function sqlNet(fn, arg, kind, key) {
   const a = (fn === 'user_detail' || fn === 'report_detail') ? { id: arg } : (arg === undefined ? null : arg);
   const { data, error } = await sb.rpc('admin_call', { fn, arg: a });
   if (error) {
@@ -44,6 +91,7 @@ async function sql(fn, arg) {
     if (/JWT|jwt/.test(m)) { READY = false; gate(); throw { code: 'auth' }; }
     throw { code: 'db', message: m };
   }
+  if (key) NFC.set(key, { at: Date.now(), v: data }); else if (kind === 'write') await NFC.clear();
   return data;
 }
 function explain(e) {
@@ -102,10 +150,12 @@ function go(view) {
   extHook('onGo', view);
 }
 document.querySelectorAll('.nav-i').forEach((b) => b.addEventListener('click', () => go(b.dataset.view)));
-$('#reload').addEventListener('click', () => { S.rdet = {}; load(S.view, true); });
+$('#reload').addEventListener('click', () => { S.rdet = {}; load(S.view, true); });   // forzato = sempre dal server, non dalla cache
 
 async function load(view, force) {
   if (!READY) return;
+  if (force) FRESH++;
+  cacheStale = false; cacheOldest = 0;
   try {
     if (view === 'overview' || (force && CAN('reports')) || !S.ov) { S.ov = await sql('overview'); }
     if (view === 'today' && (force || !S.today)) S.today = await sql('today', { period: S.tper || 'today' });
@@ -121,13 +171,17 @@ async function load(view, force) {
     if (view === 'team' && (force || !S.team)) { [S.team, S.audit] = await Promise.all([sql('team'), sql('audit', { limit: 120 })]); }
     { const x = extOf(view); if (x) await x.load(view, force); }
     if (force) { ME = { ...ME, ...(await sql('me')) }; paintMe(); }
-    S.err = null; lastLoad = new Date();
+    // quanto sono vecchi i dati a schermo: adesso se vengono dal server, l'eta' della cache se vengono da li'
+    dataAt = force ? Date.now() : cacheOldest ? (dataAt ? Math.min(dataAt, cacheOldest) : cacheOldest) : (dataAt || Date.now());
+    S.err = null; lastLoad = new Date(dataAt);
   } catch (e) { S.err = explain(e); }
+  if (!force && cacheStale && !S.err) setTimeout(() => load(view, true), 400);   // dati della cache con piu' di 30 minuti: si aggiornano
   const n = S.ov ? S.ov.reports_new : 0;
   const bd = $('#badge'); bd.hidden = !n; bd.textContent = n;
   $('#upd').textContent = lastLoad ? 'Aggiornato alle ' + lastLoad.toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' }) : '';
   extHook('onLoad', view);
-  if (S.view === view) render();
+  // dopo Aggiorna anche i riquadri che si caricano da soli (crescita, funnel...) vanno al server: FRESH scende solo dopo averli disegnati
+  try { if (S.view === view) render(); } finally { if (force) FRESH--; }
 }
 
 function render() {
@@ -1595,6 +1649,8 @@ const FIN_PM = { apple_pay: 'Apple Pay', google_pay: 'Google Pay', link: 'Link',
 const romeDay = (iso) => new Date(iso).toLocaleDateString('sv-SE', { timeZone: 'Europe/Rome' });
 const eur2 = (n) => (n < 0 ? '−' : '') + eur(Math.abs(+n || 0));
 async function loadFin(body) {
+  const key = CACHE_NS ? CACHE_NS + '|fin|' + JSON.stringify(body || {}) : '';
+  const hit = await cacheGet(key); if (hit) return hit.v;
   const { data, error } = await sb.functions.invoke('admin-finance', { body: body || {} });
   if (error) {
     let code = '';
@@ -1602,6 +1658,7 @@ async function loadFin(body) {
     throw { code: code === 'no_perm' ? 'no_perm' : code === 'mfa_required' ? 'mfa' : code === 'auth' ? 'auth' : 'db',
       message: code === 'stripe_missing' ? 'Stripe non è collegato.' : code === 'stripe_error' ? 'Stripe non risponde: riprova tra poco.' : 'Non riesco a leggere il fatturato.' };
   }
+  if (key) NFC.set(key, { at: Date.now(), v: data });
   return data;
 }
 function finSince(per) {
@@ -1889,6 +1946,7 @@ async function gate(note) {
   if (poll) { clearInterval(poll); poll = null; }
   const { data: { session } } = await sb.auth.getSession();
   if (!session) {
+    CACHE_NS = ''; NFC.clear();
     screen(el('h1', null, 'Accedi'), el('p', { class: 'muted' }, 'Per il team di ' + COMPANY.name + '. Entri con Google e un codice a 6 cifre.'),
       note ? el('p', { class: 'gate-err' }, note) : null,
       el('button', { class: 'btn primary', type: 'button', onclick: () => sb.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: location.origin + '/' } }) }, 'Accedi con Google'));
@@ -1898,12 +1956,14 @@ async function gate(note) {
   // prima del codice: questo account è nel team? (il server risponde solo sì o no)
   const { data: who, error: werr } = await sb.rpc('admin_whoami');
   if (werr || !who || !who.ok) {
+    if (!werr) { CACHE_NS = ''; NFC.clear(); }
     const em = (session.user && session.user.email) || 'questo account';
     screen(el('h1', null, 'Non sei nel team'), el('p', { class: 'muted' }, werr ? 'Non riesco a controllare l\'accesso. Riprova tra poco.' : em + ' non può entrare. Chiedi al proprietario di aggiungerti in "Team e permessi", poi riprova.'),
       el('button', { class: 'btn', type: 'button', onclick: () => location.reload() }, 'Riprova'),
       el('button', { class: 'btn ghost sm', type: 'button', onclick: async () => { await sb.auth.signOut(); gate(); } }, 'Esci e cambia account'));
     return;
   }
+  CACHE_NS = (session.user && session.user.id) || '';
   const { data: aal } = await sb.auth.mfa.getAuthenticatorAssuranceLevel();
   if (aal && aal.currentLevel === 'aal2') return enter();
   const { data: f } = await sb.auth.mfa.listFactors();
@@ -1939,9 +1999,9 @@ async function enter() {
   extHook('onEnter');
   $('#gate').hidden = true; $('.app').hidden = false;
   go(allowed(S.view) ? S.view : 'home');
-  load(S.view, true);
-  poll = setInterval(() => { if (document.visibilityState === 'visible') load(S.view, true); }, 120000);
+  poll = setInterval(() => { if (document.visibilityState === 'visible' && dataAt && Date.now() - dataAt > CACHE_TTL) load(S.view, true); }, 60000);
 }
-$('#logout').addEventListener('click', async () => { await sb.auth.signOut(); gate(); });
+$('#logout').addEventListener('click', async () => { CACHE_NS = ''; await NFC.clear(); await sb.auth.signOut(); gate(); });
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && READY && dataAt && Date.now() - dataAt > CACHE_TTL) load(S.view, true); });
 sb.auth.onAuthStateChange((ev) => { if (ev === 'SIGNED_OUT') { READY = false; } });
 window.addEventListener('DOMContentLoaded', () => gate());
