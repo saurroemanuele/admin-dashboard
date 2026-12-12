@@ -157,6 +157,14 @@ body { letter-spacing: -0.01em; }
   .tab-b { position: absolute; top: -4px; right: 1px; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 999px; background: var(--wait); color: #fff;
     font-size: 10.5px; font-weight: 700; line-height: 18px; text-align: center; box-shadow: 0 0 0 2px #fff; }
   .tab-b[hidden] { display: none; }
+  /* Fatturato: bottone tondo rialzato in mezzo */
+  .tab.tab-mid { color: var(--text2); }
+  .tab.tab-mid .tab-i { width: 54px; height: 54px; margin-top: -26px; border-radius: 50%; background: var(--accent); color: #fff;
+    box-shadow: 0 0 0 5px #fff, 0 10px 22px rgba(30,94,245,.32); transition: transform .12s, background .15s; }
+  .tab.tab-mid svg { width: 25px; height: 25px; }
+  .tab.tab-mid:active .tab-i { transform: scale(.94); }
+  .tab.tab-mid[aria-current="page"] { color: var(--accent); }
+  .tab.tab-mid[aria-current="page"] .tab-i { background: var(--accent-hi); }
 
   /* il menu diventa un foglio sopra le schede */
   .nav { position: fixed; z-index: 35; left: 10px; right: 10px; bottom: calc(70px + env(safe-area-inset-bottom)); max-height: calc(100dvh - 140px - env(safe-area-inset-top) - env(safe-area-inset-bottom));

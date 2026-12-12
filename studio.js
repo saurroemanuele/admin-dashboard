@@ -254,6 +254,14 @@
   // Sul computer resta il menu a sinistra. Sotto i 900 px lo stesso menu (#nav) diventa un foglio che si apre da "Menu".
   const MOBILE = matchMedia('(max-width: 900px)');
   const TABS = [['home', 'Panoramica'], ['today', 'Oggi'], ['users', 'Utenti'], ['reports', 'Segnalazioni']];
+  const MID = ['revenue', 'Fatturato'];   // bottone grande in mezzo, per chi vede i soldi
+  function tabList() {
+    const t = TABS.filter(([v]) => allowed(v));
+    if (!allowed(MID[0])) return t;
+    const r = t.filter(([v]) => v !== 'today');   // con Fatturato in mezzo restano due schede per lato: Oggi si apre dal menu e dalla Panoramica
+    r.splice(Math.min(2, r.length), 0, MID);
+    return r;
+  }
   // le icone delle schede sono le stesse del menu (SVG fisse di index.html)
   const tabIcon = (v) => { const s = document.querySelector('#nav .nav-i[data-view="' + v + '"] svg'); return s ? s.cloneNode(true) : null; };
   function menuIcon() {
@@ -268,7 +276,7 @@
   }
   function buildTabs() {
     const bar = $('#tabbar'); if (!bar) return;
-    rc(bar, ...TABS.filter(([v]) => allowed(v)).map(([v, l]) => el('button', { class: 'tab', type: 'button', 'data-tab': v, onclick: () => { setMenu(false); go(v); } },
+    rc(bar, ...tabList().map(([v, l]) => el('button', { class: v === MID[0] ? 'tab tab-mid' : 'tab', type: 'button', 'data-tab': v, onclick: () => { setMenu(false); go(v); } },
       el('span', { class: 'tab-i' }, tabIcon(v), v === 'reports' ? el('span', { class: 'tab-b', id: 'tabBadge', hidden: true }) : null), el('span', { class: 'tab-l' }, l))),
     el('button', { class: 'tab', type: 'button', id: 'tabMore', 'aria-expanded': 'false', 'aria-controls': 'nav', onclick: () => setMenu(!document.body.classList.contains('menu-open')) },
       el('span', { class: 'tab-i' }, menuIcon()), el('span', { class: 'tab-l' }, 'Menu')));
@@ -277,7 +285,7 @@
   function paintTabs() {
     const v = S.view;
     document.querySelectorAll('#tabbar .tab[data-tab]').forEach((b) => b.setAttribute('aria-current', b.dataset.tab === v ? 'page' : 'false'));
-    const m = $('#tabMore'); if (m) m.classList.toggle('on', !TABS.some(([t]) => t === v));   // aperta una sezione del menu: si accende "Menu"
+    const m = $('#tabMore'); if (m) m.classList.toggle('on', !document.querySelector('#tabbar .tab[data-tab="' + v + '"]'));   // aperta una sezione del menu: si accende "Menu"
     const n = S.ov ? +S.ov.reports_new || 0 : 0;
     const bd = $('#tabBadge'); if (bd) { bd.hidden = !n; bd.textContent = n > 99 ? '99+' : String(n); }
   }
