@@ -593,7 +593,7 @@
   let cmdkOpen = false;
   const norm = (s) => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
   function palette() {
-    if (cmdkOpen || !ME) return; cmdkOpen = true;
+    if (cmdkOpen || !ME || MOBILE.matches) return; cmdkOpen = true;   // sul telefono niente ricerca (dic 2026)
     closeAcct(); setNtf(false); setMenu(false);
     const canU = CAN('users');
     const input = el('input', { type: 'text', placeholder: canU ? 'Cerca una sezione, una persona o un\'azione' : 'Cerca una sezione o un\'azione', 'aria-label': 'Cerca',
@@ -677,7 +677,6 @@
     const upd = updText();
     rc(sh, el('div', { class: 'ms-grab', 'aria-hidden': 'true' }),
       el('button', { class: 'ms-me', type: 'button', onclick: profileModal }, avatarMe(), el('span', null, el('b', null, meName()), el('small', null, 'Il tuo profilo · ' + (ROLE_NAME[ME.role] || ME.role))), chev()),
-      el('button', { class: 'ms-search', type: 'button', onclick: palette }, I.search(), CAN('users') ? 'Cerca sezioni, persone, azioni' : 'Cerca sezioni e azioni'),
       ...groups.map((x) => el('section', { class: 'ms-g' }, title(x.hd), el('div', { class: 'ms-list' }, ...x.rows))),
       el('section', { class: 'ms-g' }, el('div', { class: 'ms-list' },
         el('button', { class: 'ms-row', type: 'button', onclick: tabEditor }, editIcon(), el('span', { class: 'ms-l' }, 'Personalizza la barra'), chev()),
@@ -695,7 +694,7 @@
     // barra in alto: marchio = Home, ricerca (anche con Ctrl K / ⌘ K), account dall'avatar
     const on = (q, fn) => { const x = $(q); if (x) x.addEventListener('click', fn); };
     on('#mbarHome', () => go('home'));
-    on('#mbarSearch', palette); on('#mbarSrch', palette);
+    on('#mbarSearch', palette);
     on('#meBtn', (e) => { e.stopPropagation(); if ($('#acct')) closeAcct(); else openAcct(); });
     if (/Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent)) { const k = $('#mbarKey'); if (k) k.textContent = '⌘ K'; }
     document.addEventListener('keydown', (e) => {
