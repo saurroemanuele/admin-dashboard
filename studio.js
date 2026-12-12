@@ -253,16 +253,67 @@
   // ---------------------------------------------------------------- telefono: barra in alto, schede in basso, menu che sale dal basso
   // Sul computer resta il menu a sinistra. Sotto i 900 px lo stesso menu (#nav) diventa un foglio che si apre da "Menu".
   const MOBILE = matchMedia('(max-width: 900px)');
-  // Home grande in mezzo; a sinistra Fatturato ed Email, a destra Segnalazioni, poi Menu. Chi non ha un permesso riceve
-  // la scheda dopo nella lista (Uso dell'app e Stato li vedono tutti), cosi' ai lati restano sempre due schede.
+  // Home grande in mezzo e Menu in fondo restano fissi; le altre tre schede le sceglie ognuno ("Personalizza la barra" nel Menu,
+  // oppure tenendo premuto sulla barra). La scelta resta su questo telefono (localStorage), il database non c'entra.
+  // Senza una scelta: Fatturato, Email, Segnalazioni; chi non ha un permesso riceve la sezione dopo nella lista.
   const HOME_T = ['home', 'Home'];
-  const POOL_T = [['revenue', 'Fatturato'], ['mail', 'Email'], ['reports', 'Segnalazioni'], ['users', 'Utenti'], ['today', 'Oggi'], ['overview', 'Uso'], ['status', 'Stato']];
-  function tabList() {
-    const ok = POOL_T.filter(([v]) => allowed(v));
-    const k = ok.length >= 3 ? 3 : 1, got = ok.slice(0, k);
-    if (k === 1) return [...got, HOME_T];
-    const ri = got.findIndex(([v]) => v === 'reports'), right = got.splice(ri >= 0 ? ri : 2, 1);
-    return [...got, HOME_T, ...right];
+  const TAB_KEY = 'nf.admin.tabs';
+  const DEF_T = ['revenue', 'mail', 'reports', 'users', 'today', 'overview', 'status'];
+  const SHORT_T = { overview: 'Uso', mail: 'Email', team: 'Team', shop: 'Crediti', apis: 'API', leads: 'Lead' };
+  const navText = (b) => (b ? [...b.childNodes].filter((n) => n.nodeType === 3).map((n) => n.textContent).join('').trim() : '');
+  function tabChoices() {   // le sezioni che questa persona puo' aprire, nell'ordine del menu
+    return [...document.querySelectorAll('#nav .nav-i[data-view]')].map((b) => b.dataset.view)
+      .filter((v, i, a) => v !== 'home' && !v.startsWith('app:') && a.indexOf(v) === i && allowed(v))
+      .map((v) => [v, SHORT_T[v] || navText(document.querySelector('#nav .nav-i[data-view="' + v + '"]'))]);
+  }
+  function myTabs() {
+    try { const a = JSON.parse(localStorage.getItem(TAB_KEY) || 'null'); return Array.isArray(a) ? a.filter((v) => typeof v === 'string').slice(0, 3) : null; } catch (e) { return null; }
+  }
+  function tabList(mine) {
+    const byId = new Map(tabChoices());
+    const own = [...new Set((mine || myTabs() || []).filter((v) => byId.has(v)))];
+    const pick = own.slice();
+    for (const v of [...DEF_T, ...byId.keys()]) { if (pick.length >= 3) break; if (byId.has(v) && !pick.includes(v)) pick.push(v); }
+    const got = pick.slice(0, pick.length >= 3 ? 3 : Math.min(1, pick.length));
+    if (!own.length && got.length === 3) { const ri = got.indexOf('reports'); if (ri >= 0 && ri !== 2) { got.splice(ri, 1); got.push('reports'); } }
+    const T = got.map((v) => [v, byId.get(v)]);
+    return T.length === 3 ? [T[0], T[1], HOME_T, T[2]] : [...T, HOME_T];
+  }
+  // la finestra per scegliere le schede: anteprima della barra in alto, sezioni da toccare sotto (1 e 2 a sinistra, 3 a destra)
+  function tabEditor() {
+    setMenu(false); setNtf(false);
+    const choices = tabChoices();
+    let sel = tabList().map(([v]) => v).filter((v) => v !== HOME_T[0]);
+    const prev = el('div', { class: 'tbe-prev', 'aria-hidden': 'true' });
+    const grid = el('div', { class: 'tbe-grid' });
+    const hint = el('p', { class: 'tbe-hint' });
+    const close = () => { bg.remove(); document.removeEventListener('keydown', esc); };
+    const esc = (e) => { if (e.key === 'Escape') close(); };
+    const paint = () => {
+      rc(prev, ...tabList(sel.length ? sel : null).map(([v, l]) => el('span', { class: 'tab' + (v === HOME_T[0] ? ' tab-mid' : '') }, el('span', { class: 'tab-i' }, tabIcon(v)), el('span', { class: 'tab-l' }, l))),
+        el('span', { class: 'tab' }, el('span', { class: 'tab-i' }, menuIcon()), el('span', { class: 'tab-l' }, 'Menu')));
+      rc(grid, ...choices.map(([v, l]) => { const i = sel.indexOf(v), full = sel.length >= 3 && i < 0;
+        return el('button', { class: 'tbe-it', type: 'button', 'aria-pressed': String(i >= 0), disabled: full, onclick: () => { if (i >= 0) sel.splice(i, 1); else sel.push(v); paint(); } },
+          el('span', { class: 'tbe-ic' }, tabIcon(v)), el('span', { class: 'tbe-l' }, l), el('span', { class: 'tbe-n' }, i >= 0 ? String(i + 1) : '')); }));
+      hint.textContent = sel.length < 3 ? (sel.length === 2 ? 'Scegline ancora una.' : 'Scegline ancora ' + (3 - sel.length) + '.') : 'Per cambiarne una, prima toccala per toglierla.';
+    };
+    const bg = el('div', { class: 'modal-bg', onclick: (e) => { if (e.target === bg) close(); } }, el('div', { class: 'modal shop-modal tbe', role: 'dialog', 'aria-label': 'Personalizza la barra' },
+      el('div', { class: 'row' }, el('h2', { class: 'grow' }, 'Personalizza la barra'), el('button', { class: 'btn sm ghost', type: 'button', onclick: close, 'aria-label': 'Chiudi' }, '✕')),
+      el('p', { class: 'muted', style: 'margin:0' }, 'Scegli 3 sezioni: le prime due vanno a sinistra della Home, la terza a destra. Vale solo su questo telefono.'),
+      prev, hint, grid,
+      el('div', { class: 'row tbe-acts' },
+        el('button', { class: 'btn ghost', type: 'button', onclick: () => { localStorage.removeItem(TAB_KEY); buildTabs(); close(); toast('Barra come all\'inizio'); } }, 'Ripristina'),
+        el('span', { class: 'grow' }),
+        el('button', { class: 'btn primary', type: 'button', onclick: () => { localStorage.setItem(TAB_KEY, JSON.stringify(sel)); buildTabs(); close(); toast('Barra salvata'); } }, 'Salva'))));
+    document.addEventListener('keydown', esc);
+    document.body.append(bg);
+    paint();
+  }
+  function editIcon() {
+    const s = svgEl('svg', { viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': '2', 'stroke-linecap': 'round' });
+    for (const d of ['M4 7h9', 'M17 7h3', 'M4 17h3', 'M11 17h9']) s.append(svgEl('path', { d }));
+    s.append(svgEl('circle', { cx: '15', cy: '7', r: '2' }), svgEl('circle', { cx: '9', cy: '17', r: '2' }));
+    return s;
   }
   // le icone delle schede sono le stesse del menu (SVG fisse di index.html)
   const tabIcon = (v) => { const s = document.querySelector('#nav .nav-i[data-view="' + v + '"] svg'); return s ? s.cloneNode(true) : null; };
@@ -330,6 +381,18 @@
     paintNtf();
     if (shellReady) return; shellReady = true;
     for (const b of ntfBtns()) b.addEventListener('click', (e) => { e.stopPropagation(); const box = $('#ntf'); setMenu(false); setNtf(!box || box.hidden); });
+    const foot = document.querySelector('#nav .nav-foot');
+    if (foot) foot.before(el('button', { class: 'nav-tbe', type: 'button', onclick: tabEditor }, editIcon(), 'Personalizza la barra'));
+    const bar = $('#tabbar');
+    if (bar) {   // tenendo premuto sulla barra si apre la stessa finestra
+      let t = 0, long = false, x0 = 0, y0 = 0;
+      const stop = () => { clearTimeout(t); t = 0; };
+      bar.addEventListener('pointerdown', (e) => { long = false; stop(); x0 = e.clientX; y0 = e.clientY; t = setTimeout(() => { long = true; t = 0; if (navigator.vibrate) navigator.vibrate(10); tabEditor(); }, 550); });
+      bar.addEventListener('pointermove', (e) => { if (Math.abs(e.clientX - x0) + Math.abs(e.clientY - y0) > 10) stop(); });
+      for (const ev of ['pointerup', 'pointerleave', 'pointercancel']) bar.addEventListener(ev, stop);
+      bar.addEventListener('click', (e) => { if (long) { e.stopPropagation(); e.preventDefault(); long = false; } }, true);
+      bar.addEventListener('contextmenu', (e) => e.preventDefault());
+    }
     document.addEventListener('click', (e) => { const box = $('#ntf'); if (box && !box.hidden && !box.contains(e.target)) setNtf(false); });
     document.addEventListener('keydown', (e) => { if (e.key === 'Escape') setNtf(false); });
     const bg = $('#navBg'); if (bg) bg.addEventListener('click', () => setMenu(false));
