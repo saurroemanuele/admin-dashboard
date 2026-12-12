@@ -1,6 +1,6 @@
 // ==================================================================
-// studio.js — le sezioni della società: Panoramica, una pagina per ogni app partner e i Lead dal sito,
-// più il guscio del pannello (menu a gruppi sul computer; barra in alto, schede in basso e menu a foglio sul telefono).
+// studio.js — le sezioni della società: Home, una pagina per ogni app partner e i Lead dal sito,
+// più il guscio del pannello (menu a gruppi sul computer; barra in alto con le notifiche, schede in basso e menu a foglio sul telefono).
 // Si appoggia ad app.js (el, sql, S, CAN, rc, head, toast, num, ...), caricato prima. Tutto resta dentro questa funzione,
 // così niente si scontra con i nomi di app.js. Le sezioni si registrano in EXT (vedi app.js).
 // Le Pagine satellite sono state tolte a dicembre 2026: tabelle e funzioni restano nel database (sat_*).
@@ -26,7 +26,7 @@
 
   S.appd = S.appd || {};
   Object.assign(SUB, {
-    Panoramica: 'Come va tutto in un colpo d\'occhio: cosa guardare, i numeri di NoonFrame e le altre app.',
+    Home: 'Entrate, vendite e persone in un posto solo.',
   });
 
   // ---------------------------------------------------------------- utilità
@@ -129,7 +129,7 @@
   // linea nel tempo: punti irregolari (foto dei numeri), area leggera, punto finale, obiettivo facoltativo
   function lineChart(pts, opt) { return responsive((W, wrap) => drawLine(W, wrap, pts, opt)); }
   function drawLine(W, wrap, pts, opt) {
-    const H = 230, P = { l: 56, r: 18, t: 14, b: 28 };
+    const H = opt.h || 230, P = { l: 56, r: 18, t: 14, b: 28 };
     const color = opt.color || 'var(--c1)';
     const vals = pts.map((p) => p.v);
     let max = Math.max(0, ...vals);
@@ -253,14 +253,16 @@
   // ---------------------------------------------------------------- telefono: barra in alto, schede in basso, menu che sale dal basso
   // Sul computer resta il menu a sinistra. Sotto i 900 px lo stesso menu (#nav) diventa un foglio che si apre da "Menu".
   const MOBILE = matchMedia('(max-width: 900px)');
-  const TABS = [['home', 'Panoramica'], ['today', 'Oggi'], ['users', 'Utenti'], ['reports', 'Segnalazioni']];
-  const MID = ['revenue', 'Fatturato'];   // bottone grande in mezzo, per chi vede i soldi
+  // Home grande in mezzo; a sinistra Fatturato ed Email, a destra Segnalazioni, poi Menu. Chi non ha un permesso riceve
+  // la scheda dopo nella lista (Uso dell'app e Stato li vedono tutti), cosi' ai lati restano sempre due schede.
+  const HOME_T = ['home', 'Home'];
+  const POOL_T = [['revenue', 'Fatturato'], ['mail', 'Email'], ['reports', 'Segnalazioni'], ['users', 'Utenti'], ['today', 'Oggi'], ['overview', 'Uso'], ['status', 'Stato']];
   function tabList() {
-    const t = TABS.filter(([v]) => allowed(v));
-    if (!allowed(MID[0])) return t;
-    const r = t.filter(([v]) => v !== 'today');   // con Fatturato in mezzo restano due schede per lato: Oggi si apre dal menu e dalla Panoramica
-    r.splice(Math.min(2, r.length), 0, MID);
-    return r;
+    const ok = POOL_T.filter(([v]) => allowed(v));
+    const k = ok.length >= 3 ? 3 : 1, got = ok.slice(0, k);
+    if (k === 1) return [...got, HOME_T];
+    const ri = got.findIndex(([v]) => v === 'reports'), right = got.splice(ri >= 0 ? ri : 2, 1);
+    return [...got, HOME_T, ...right];
   }
   // le icone delle schede sono le stesse del menu (SVG fisse di index.html)
   const tabIcon = (v) => { const s = document.querySelector('#nav .nav-i[data-view="' + v + '"] svg'); return s ? s.cloneNode(true) : null; };
@@ -276,7 +278,7 @@
   }
   function buildTabs() {
     const bar = $('#tabbar'); if (!bar) return;
-    rc(bar, ...tabList().map(([v, l]) => el('button', { class: v === MID[0] ? 'tab tab-mid' : 'tab', type: 'button', 'data-tab': v, onclick: () => { setMenu(false); go(v); } },
+    rc(bar, ...tabList().map(([v, l]) => el('button', { class: v === HOME_T[0] ? 'tab tab-mid' : 'tab', type: 'button', 'data-tab': v, onclick: () => { setMenu(false); go(v); } },
       el('span', { class: 'tab-i' }, tabIcon(v), v === 'reports' ? el('span', { class: 'tab-b', id: 'tabBadge', hidden: true }) : null), el('span', { class: 'tab-l' }, l))),
     el('button', { class: 'tab', type: 'button', id: 'tabMore', 'aria-expanded': 'false', 'aria-controls': 'nav', onclick: () => setMenu(!document.body.classList.contains('menu-open')) },
       el('span', { class: 'tab-i' }, menuIcon()), el('span', { class: 'tab-l' }, 'Menu')));
@@ -289,10 +291,47 @@
     const n = S.ov ? +S.ov.reports_new || 0 : 0;
     const bd = $('#tabBadge'); if (bd) { bd.hidden = !n; bd.textContent = n > 99 ? '99+' : String(n); }
   }
+  // notifiche: la campanella in alto (barra del telefono, marchio nel menu sul computer) apre l'elenco delle cose da guardare
+  function ntfItems() {
+    const out = [], ov = S.ov || {}, bad = (ME && +ME.issues) || 0;
+    if (bad) out.push({ tone: 'bad', text: bad === 1 ? 'Un servizio non funziona' : bad + ' servizi non funzionano', sub: 'Apri Stato per vedere cosa', view: 'status' });
+    if (CAN('reports') && +ov.reports_new) out.push({ tone: 'warn', text: +ov.reports_new === 1 ? '1 segnalazione da decidere' : num(ov.reports_new) + ' segnalazioni da decidere', sub: +ov.reports_queued ? num(ov.reports_queued) + ' già in coda per Claude' : null, view: 'reports' });
+    const leads = CAN('yunoly_leads') && S.yl ? (S.yl.leads || []).filter((l) => l.stato === 'nuovo').length : 0;
+    if (leads) out.push({ tone: 'info', text: leads === 1 ? '1 lead da gestire' : num(leads) + ' lead da gestire', sub: 'Dai form di yunoly.com', view: 'leads' });
+    return out;
+  }
+  const ntfBtns = () => ['#mbarNtf', '#navNtf'].map((q) => $(q)).filter(Boolean);
+  function paintNtf() {
+    const n = ntfItems().length;
+    for (const b of ntfBtns()) {
+      const c = b.querySelector('.ntf-c'); if (c) { c.hidden = !n; c.textContent = String(n); }
+      b.setAttribute('aria-label', n ? 'Notifiche: ' + n + ' da guardare' : 'Notifiche');
+    }
+    const box = $('#ntf'); if (box && !box.hidden) fillNtf(box);
+  }
+  function fillNtf(box) {
+    const items = ntfItems();
+    const row = (x) => el('button', { class: 'hm-at ' + x.tone, type: 'button', onclick: () => { setNtf(false); setMenu(false); go(x.view); } },
+      el('i', { 'aria-hidden': 'true' }), el('span', { class: 'grow' }, el('b', null, x.text), x.sub ? el('small', null, x.sub) : null), chev());
+    rc(box, el('div', { class: 'ntf-h' }, el('b', null, 'Notifiche'), (ME && +ME.issues) ? null : el('span', { class: 'ntf-ok' }, el('i'), 'Tutti i servizi funzionano')),
+      items.length ? el('div', { class: 'ntf-l' }, ...items.map(row)) : el('p', { class: 'ntf-none' }, 'Niente da guardare adesso.'));
+  }
+  function setNtf(open) {
+    let box = $('#ntf');
+    if (!box) { box = el('div', { class: 'ntf', id: 'ntf', role: 'dialog', 'aria-label': 'Notifiche', hidden: true }); document.body.append(box); }
+    if (open) fillNtf(box);
+    box.hidden = !open;
+    for (const b of ntfBtns()) b.setAttribute('aria-expanded', String(!!open));
+  }
+
   let shellReady = false;
   function setupShell() {
     buildTabs();
+    paintNtf();
     if (shellReady) return; shellReady = true;
+    for (const b of ntfBtns()) b.addEventListener('click', (e) => { e.stopPropagation(); const box = $('#ntf'); setMenu(false); setNtf(!box || box.hidden); });
+    document.addEventListener('click', (e) => { const box = $('#ntf'); if (box && !box.hidden && !box.contains(e.target)) setNtf(false); });
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape') setNtf(false); });
     const bg = $('#navBg'); if (bg) bg.addEventListener('click', () => setMenu(false));
     document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && document.body.classList.contains('menu-open')) setMenu(false); });
     const rl = $('#mbarReload');
@@ -300,42 +339,92 @@
     MOBILE.addEventListener('change', () => setMenu(false));
   }
 
-  // ---------------------------------------------------------------- Panoramica: saluto, cose da guardare, NoonFrame in grande, numeri di adesso
-  const greet = () => { const h = new Date().getHours(); return h >= 5 && h < 13 ? 'Buongiorno' : h >= 13 && h < 18 ? 'Buon pomeriggio' : 'Buonasera'; };
+  // ---------------------------------------------------------------- Home: Panoramica e Oggi insieme
+  // NoonFrame in grande, le vendite (nuovi abbonamenti, rinnovi, ricariche: da Stripe, come il Fatturato), le persone del periodo.
   function chev() {
     const s = svgEl('svg', { viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': '2', 'stroke-linecap': 'round', 'stroke-linejoin': 'round', class: 'chev', 'aria-hidden': 'true' });
     s.append(svgEl('path', { d: 'M9 6l6 6-6 6' })); return s;
   }
+  let finBusy = false;
+  async function finLoad() {   // i pagamenti da Stripe arrivano dopo il resto: la Home non li aspetta
+    if (finBusy) return; finBusy = true;
+    try { S.fin = await loadFin(); S.finErr = null; } catch (e) { S.finErr = explain(e); }
+    finBusy = false;
+    if (S.view === 'home') render();
+  }
+  async function setPer(k) {
+    S.tper = k; S.today = null; render();
+    if (allowed('today')) { try { S.today = await sql('today', { period: k }); } catch (e) { S.todayErr = explain(e); } }
+    if (S.view === 'home') render();
+  }
   function renderHome(main) {
-    const first = String((ME && ME.name) || '').trim().split(/\s+/)[0];
-    const day = new Date().toLocaleDateString('it-IT', { weekday: 'long', day: 'numeric', month: 'long' });
-    const add = CAN('apps') ? el('button', { class: 'btn', type: 'button', onclick: () => appModal(null) }, '+ App') : null;
+    S.tper = S.tper || 'today';
+    const seg = allowed('today') || CAN('money') ? el('div', { class: 'seg' }, ...TPER.map(([k, l]) => el('button', { type: 'button', 'aria-pressed': String(S.tper === k), onclick: () => setPer(k) }, l))) : null;
+    const add = CAN('apps') ? el('button', { class: 'btn hm-add', type: 'button', onclick: () => appModal(null) }, '+ App') : null;
     const body = el('div', { class: 'body' });
-    rc(main, el('div', { class: 'head hm-head' }, el('div', { class: 'ttl' }, el('h1', null, greet() + (first ? ', ' + first : '')), el('p', null, day.charAt(0).toUpperCase() + day.slice(1))), add), body);
+    const hd = head('Home', seg, add); hd.classList.add('hm-hd');   // sul telefono il titolo c'e' gia' nella scheda: resta solo il periodo
+    rc(main, hd, body);
     if (S.err) { rc(body, el('div', { class: 'err' }, S.err)); return; }
     const D = S.st; if (!D) { rc(body, el('div', { class: 'loading' }, 'Caricamento…')); return; }
     const apps = shown(D.apps);
     const own = apps.filter((a) => a.source === 'interno'), partners = apps.filter((a) => a.source !== 'interno');
     rc(body, el('div', { class: 'ov hm' },
-      attention(),
       D.see ? sumRow(apps) : null,
       ...own.map((a) => heroCard(a, D)),
-      nowTiles(),
+      salesSec(),
+      peopleSec(),
       partners.length ? el('section', { class: 'hm-sec' }, el('div', { class: 'hm-sec-h' }, el('h2', { class: 'td-h' }, 'App partner')), el('div', { class: 'st-apps' }, ...partners.map((a) => appCard(a, D)))) : null,
       D.see ? null : el('p', { class: 'st-note' }, 'I numeri delle app li vede chi ha il permesso "Numeri".')));
   }
-  // le cose da guardare adesso: servizi rotti, segnalazioni da decidere, lead nuovi. Se va tutto bene lo dice.
-  function attention() {
-    const items = [];
-    const it = (tone, text, view, sub) => el('button', { class: 'hm-at ' + tone, type: 'button', onclick: () => go(view) },
-      el('i', { 'aria-hidden': 'true' }), el('span', { class: 'grow' }, el('b', null, text), sub ? el('small', null, sub) : null), chev());
-    const ov = S.ov || {}, bad = (ME && +ME.issues) || 0;
-    if (bad) items.push(it('bad', bad === 1 ? 'Un servizio non funziona' : bad + ' servizi non funzionano', 'status', 'Apri Stato per vedere cosa'));
-    if (CAN('reports') && +ov.reports_new) items.push(it('warn', +ov.reports_new === 1 ? '1 segnalazione da decidere' : num(ov.reports_new) + ' segnalazioni da decidere', 'reports', +ov.reports_queued ? num(ov.reports_queued) + ' già in coda per Claude' : null));
-    const leads = CAN('yunoly_leads') && S.yl ? (S.yl.leads || []).filter((l) => l.stato === 'nuovo').length : 0;
-    if (leads) items.push(it('info', leads === 1 ? '1 lead da gestire' : num(leads) + ' lead da gestire', 'leads', 'Dai form di yunoly.com'));
-    if (!bad) items.push(it('ok', 'Tutti i servizi funzionano', 'status', items.length ? null : 'Niente di urgente da guardare'));
-    return el('div', { class: 'hm-ats' }, ...items);
+  const perLabel = () => ({ today: 'oggi', 7: 'negli ultimi 7 giorni', 30: 'negli ultimi 30 giorni' })[S.tper] || '';
+  const secHead = (title, link, view) => el('div', { class: 'hm-sec-h' }, el('h2', { class: 'td-h' }, title), view && allowed(view) ? el('button', { class: 'linkish', type: 'button', onclick: () => go(view) }, link) : null);
+  // vendite: ogni abbonamento pagato e' "nuovo" la prima volta per quella persona, poi "rinnovo"
+  const TAG = { new: 'Nuovo', renew: 'Rinnovo', pack: 'Ricarica', other: 'Altro' };
+  function salesOf(F) {
+    const seen = new Set();
+    return (F.rows || []).filter((r) => r.kind === 'sale').slice().sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : 0)).map((r) => {
+      let t = /crediti$/.test(r.what || '') ? 'pack' : 'other';
+      if (r.sub) { const k = r.uid || r.id; t = seen.has(k) ? 'renew' : 'new'; seen.add(k); }
+      return { ...r, t };
+    });
+  }
+  function salesSec() {
+    if (!CAN('money')) return null;
+    const F = S.fin;
+    if (!F) return el('section', { class: 'hm-sec' }, secHead('Vendite ' + perLabel()), el('div', { class: 'card hm-wait' }, S.finErr || 'Leggo i pagamenti da Stripe…'));
+    const all = salesOf(F), since = finSince(S.tper);
+    const per = all.filter((r) => romeDay(r.at) >= since);
+    const of = (t) => per.filter((r) => r.t === t), tot = (a) => a.reduce((x, r) => x + (+r.gross || 0), 0);
+    const P = new Map((F.people || []).map((p) => [p.id, p]));
+    const who = (r) => { const p = r.uid && P.get(r.uid); return p ? (p.name || p.email) : 'Sconosciuto'; };
+    const kpi = (cls, n, label, sum, none) => el('div', { class: 'kpi td-k hm-k ' + cls }, el('b', null, num(n)), el('span', null, label), el('small', null, n ? eur(sum) : none));
+    const last = all.slice(-6).reverse();
+    return el('section', { class: 'hm-sec' }, secHead('Vendite ' + perLabel(), 'Fatturato', 'revenue'),
+      el('div', { class: 'hm-cash' }, el('span', null, 'Incassato ' + perLabel()), el('b', null, eur(tot(per))), el('small', null, num(per.length) + (per.length === 1 ? ' pagamento' : ' pagamenti'))),
+      el('div', { class: 'kpis hm-kpis3' }, kpi('new', of('new').length, 'Nuovi abbonamenti', tot(of('new')), 'nessuno'), kpi('renew', of('renew').length, 'Rinnovi', tot(of('renew')), 'nessuno'), kpi('pack', of('pack').length, 'Ricariche', tot(of('pack')), 'nessuna')),
+      last.length ? el('div', { class: 'card hm-sales' }, el('h3', null, 'Ultime vendite'),
+        ...last.map((r) => el(r.uid && CAN('users') ? 'button' : 'div', { class: 'hm-sale', type: r.uid && CAN('users') ? 'button' : null, onclick: r.uid && CAN('users') ? () => openUser(r.uid) : null },
+          el('span', { class: 'hm-tag ' + r.t }, TAG[r.t]),
+          el('span', { class: 'hm-sale-w' }, el('b', null, who(r)), el('small', null, (r.what || '').split(' · ')[0] + ' · ' + when(r.at) + (r.refunded ? ' · rimborsato' : ''))),
+          el('b', { class: 'hm-sale-e' + (r.refunded ? ' off' : '') }, eur(r.gross))))) : null);
+  }
+  // persone e uso nel periodo (dalla lettura di "Oggi"); senza quel permesso, i numeri di adesso
+  function peopleSec() {
+    const T = S.today;
+    if (!allowed('today')) return nowTiles();
+    if (!T) return el('section', { class: 'hm-sec' }, secHead('Persone ' + perLabel()), el('div', { class: 'card hm-wait' }, S.todayErr || 'Caricamento…'));
+    const prev = (TPER.find((x) => x[0] === S.tper) || TPER[0])[2];
+    const cmp = (now, before) => { const d = (+now || 0) - (+before || 0); return el('small', { class: 'td-cmp ' + (d > 0 ? 'td-up' : d < 0 ? 'td-dn' : '') }, (d > 0 ? '+' : '') + num(d) + ' rispetto a ' + prev); };
+    const tile = (v, label, sub, view) => { const can = view && allowed(view);
+      return el(can ? 'button' : 'div', { class: 'kpi td-k' + (can ? ' td-go' : ''), type: can ? 'button' : null, onclick: can ? () => go(view) : null }, el('b', null, num(v)), el('span', null, label), sub || null); };
+    return el('section', { class: 'hm-sec' }, secHead('Persone ' + perLabel(), 'Tutti i dettagli', 'today'),
+      el('div', { class: 'kpis' },
+        tile(T.signups, 'Nuovi iscritti', cmp(T.signups, T.signups_prev), 'users'),
+        tile(T.active, 'Hanno usato l\'app', cmp(T.active, T.active_prev)),
+        tile(T.visits, 'Visite al sito', T.live_now ? el('small', { class: 'td-live' }, el('i'), num(T.live_now) + ' sul sito adesso') : cmp(T.visits, T.visits_prev)),
+        tile(T.exports, 'Video esportati', el('small', null, num((+T.clips_app || 0) + (+T.clips_web || 0)) + ' ricerche di clip')),
+        tile(T.credits_used, 'Crediti AI usati', el('small', null, 'su ' + num(T.users_total) + ' utenti in tutto'), 'money'),
+        tile(T.reports_new, 'Segnalazioni nuove', el('small', null, T.reports_todo ? num(T.reports_todo) + ' da decidere' : 'nessuna da decidere'), 'reports')));
   }
   // somma delle app: solo quando ce n'e' piu' di una con i numeri
   function sumRow(apps) {
@@ -348,8 +437,7 @@
   // la scheda grande di NoonFrame: entrate al mese con l'andamento, abbonati, utenti e prossimo obiettivo
   function heroCard(a, D) {
     const k = a.k, pv = a.prev || {};
-    const toToday = allowed('today') ? el('button', { class: 'btn sm', type: 'button', onclick: () => go('today') }, 'Numeri di oggi', chev()) : null;
-    const top = el('div', { class: 'hm-hero-h' }, appMark(a, 'lg'), el('div', { class: 'grow' }, el('b', null, a.name), a.tagline ? el('small', null, a.tagline) : null), toToday);
+    const top = el('div', { class: 'hm-hero-h' }, appMark(a, 'lg'), el('div', { class: 'grow' }, el('b', null, a.name), a.tagline ? el('small', null, a.tagline) : null));
     if (!D.see || !k) return el('section', { class: 'card hm-hero', style: '--ac:' + a.color }, top,
       el('p', { class: 'muted', style: 'margin:0' }, D.see ? 'Ancora nessun numero.' : 'I numeri li vede chi ha il permesso "Numeri".'));
     const series = (a.series || []).filter((r) => r.mrr != null).map((r) => ({ d: String(r.d).slice(0, 10), v: +r.mrr }));
@@ -359,7 +447,7 @@
     return el('section', { class: 'card hm-hero', style: '--ac:' + a.color },
       top,
       el('div', { class: 'hm-mrr' }, el('span', null, 'Entrate al mese'), el('div', { class: 'hm-mrr-v' }, el('b', null, money(k.mrr)), deltaEl(dm, 'in 30 giorni'))),
-      series.length > 1 ? lineChart(series.slice(-90), { color: a.color, money: true, name: 'Entrate al mese', label: 'Entrate al mese di ' + a.name + ' giorno per giorno' }) : null,
+      series.length > 1 ? lineChart(series.slice(-90), { color: a.color, money: true, h: MOBILE.matches ? 150 : 230, name: 'Entrate al mese', label: 'Entrate al mese di ' + a.name + ' giorno per giorno' }) : null,
       el('div', { class: 'hm-stats' }, stat('subs', 'Abbonati'), stat('users', 'Utenti'), stat('new_users', 'Nuovi in 30 giorni'), stat('revenue', 'Incassi in 30 giorni')),
       g ? goalBar(g, k.mrr, a.color) : null,
       el('div', { class: 'st-foot' }, srcText(a, k)));
@@ -372,7 +460,7 @@
       return el(can ? 'button' : 'div', { class: 'kpi td-k' + (can ? ' td-go' : ''), type: can ? 'button' : null, onclick: can ? () => go(view) : null }, el('b', null, num(v)), el('span', null, label), sub ? el('small', null, sub) : null);
     };
     return el('section', { class: 'hm-sec' },
-      el('div', { class: 'hm-sec-h' }, el('h2', { class: 'td-h' }, 'NoonFrame adesso'), allowed('today') ? el('button', { class: 'linkish', type: 'button', onclick: () => go('today') }, 'Tutti i numeri di oggi') : null),
+      el('div', { class: 'hm-sec-h' }, el('h2', { class: 'td-h' }, 'NoonFrame adesso')),
       el('div', { class: 'kpis' },
         tile(o.new_today, 'Nuovi iscritti oggi', num(o.new_7d) + ' negli ultimi 7 giorni', 'users'),
         tile(o.active_1d, 'Attivi nelle ultime 24 ore', num(o.active_7d) + ' negli ultimi 7 giorni', 'overview'),
@@ -654,7 +742,7 @@
     ];
     if (own) kids.push(fld('Quota', stake, 'La vedi solo tu'), el('div', { class: 'fld' }, el('span', null, 'Obiettivi di MRR'), goalsBox,
       el('button', { class: 'btn sm', type: 'button', style: 'align-self:flex-start', onclick: () => goalsBox.append(goalRow(null)) }, '+ Obiettivo'),
-      el('small', { class: 'muted' }, 'Compaiono come traguardi nella pagina dell\'app e nella Panoramica. Li vedi solo tu.')));
+      el('small', { class: 'muted' }, 'Compaiono come traguardi nella pagina dell\'app e nella Home. Li vedi solo tu.')));
     stModal(isNew ? 'Nuova app' : 'Modifica ' + app.name, kids, (close) => [
       !isNew && app.id !== 'noonframe' ? btnArm('Togli l\'app', 'Conferma: togli', async () => {
         await sql('app_save', { op: 'app_remove', id: app.id, title: app.name }); close(); toast('App tolta'); S.st = null; delete S.appd[app.id]; await navApps(true); go('home');
@@ -812,13 +900,16 @@
     match: (v) => v === 'home', allowed: () => true,
     load: async (v, force) => {
       if (force || !S.st) S.st = await sql('studio');
-      // i lead nuovi per "Da guardare": se non si leggono, la Panoramica va lo stesso
+      // i lead nuovi per le notifiche e i numeri del periodo: se non si leggono, la Home va lo stesso
       if (CAN('yunoly_leads') && (force || !S.yl)) { try { S.yl = await sql('yunoly_leads'); } catch (e) { /* */ } }
+      S.tper = S.tper || 'today';
+      if (allowed('today') && (force || !S.today)) { try { S.today = await sql('today', { period: S.tper }); S.todayErr = null; } catch (e) { S.todayErr = explain(e); } }
+      if (CAN('money') && (force || !S.fin)) { if (force) S.fin = null; finLoad(); }
     },
     render: renderHome,
     onEnter: () => { setupFold(); setupShell(); navApps(true); },
-    onGo: (v) => { openGroupOf(v); markCurrent(); setMenu(false); paintTabs(); if (MOBILE.matches) window.scrollTo(0, 0); },
-    onLoad: () => paintTabs(),
+    onGo: (v) => { openGroupOf(v); markCurrent(); setMenu(false); setNtf(false); paintTabs(); paintNtf(); if (MOBILE.matches) window.scrollTo(0, 0); },
+    onLoad: () => { paintTabs(); paintNtf(); },
   });
   EXT.push({
     match: (v) => v.startsWith('app:'), allowed: (v) => CAN('launch') && !HIDDEN_APPS.includes(String(v).slice(4)),

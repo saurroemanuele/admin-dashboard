@@ -91,8 +91,51 @@ body { letter-spacing: -0.01em; }
 .nav-acts { display: flex; gap: 6px; }
 
 /* ---- Panoramica */
-.hm-head h1 { font-size: 28px; letter-spacing: -0.035em; }
-.hm-head .ttl p { font-size: 13.5px; }
+/* ---- notifiche: campanella in alto, elenco che si apre sotto */
+.ntf-btn { position: relative; }
+.ntf-b { margin-left: auto; width: 34px; height: 34px; border-radius: 10px; border: 0; background: transparent; display: grid; place-items: center; color: #5b6478; cursor: pointer; transition: background .12s, color .12s; }
+.ntf-b:hover, .ntf-b[aria-expanded="true"] { background: rgba(11,15,25,.06); color: var(--text); }
+.ntf-btn svg { width: 19px; height: 19px; }
+.ntf-c { position: absolute; top: 2px; right: 1px; min-width: 16px; height: 16px; padding: 0 4px; border-radius: 999px; background: var(--wait); color: #fff;
+  font-size: 10px; font-weight: 700; line-height: 16px; text-align: center; box-shadow: 0 0 0 2px #f6f7fb; }
+.ntf-c[hidden] { display: none; }
+.ntf { position: fixed; z-index: 60; top: 62px; left: 16px; width: 380px; max-width: calc(100vw - 32px); max-height: min(70vh, 540px); overflow-y: auto; overscroll-behavior: contain;
+  padding: 14px; border-radius: 18px; background: #fff; border: 1px solid var(--line); box-shadow: 0 24px 60px rgba(8,22,70,.18); display: grid; gap: 10px; align-content: start;
+  animation: ntf-in .18s cubic-bezier(.2,.8,.2,1); }
+.ntf[hidden] { display: none; }
+.ntf-h { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 2px 2px 0; }
+.ntf-h b { font-size: 15px; font-weight: 700; letter-spacing: -0.01em; }
+.ntf-ok { display: inline-flex; align-items: center; gap: 6px; color: var(--text3); font-size: 12px; }
+.ntf-ok i { width: 7px; height: 7px; border-radius: 50%; background: var(--ok); }
+.ntf-l { display: grid; gap: 8px; }
+.ntf-none { margin: 2px 2px 4px; color: var(--text3); font-size: 13.5px; }
+@keyframes ntf-in { from { opacity: 0; transform: translateY(-6px); } }
+
+/* ---- Home: vendite (nuovi abbonamenti, rinnovi, ricariche) */
+.hm-wait { padding: 16px 18px; color: var(--text3); font-size: 13.5px; }
+.hm-cash { display: flex; align-items: baseline; flex-wrap: wrap; gap: 2px 12px; }
+.hm-cash span { flex-basis: 100%; color: var(--text2); font-size: 13px; font-weight: 550; }
+.hm-cash b { font-size: 34px; font-weight: 750; letter-spacing: -0.035em; line-height: 1.12; font-variant-numeric: tabular-nums; }
+.hm-cash small { color: var(--text3); font-size: 13px; }
+.hm-kpis3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.hm-k { position: relative; overflow: hidden; }
+.hm-k::before { content: ''; position: absolute; left: 0; top: 14px; bottom: 14px; width: 3px; border-radius: 0 3px 3px 0; background: var(--tone, var(--accent)); }
+.hm-k.new { --tone: var(--ok); } .hm-k.renew { --tone: var(--accent); } .hm-k.pack { --tone: var(--wait); }
+.hm-sales { padding: 4px 0; display: grid; }
+.hm-sales h3 { margin: 10px 18px 8px; font-size: 13px; font-weight: 650; color: var(--text2); }
+.hm-sale { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 12px; width: 100%; padding: 10px 18px;
+  border: 0; border-top: 1px solid var(--line); background: none; font: inherit; color: inherit; text-align: left; }
+button.hm-sale { cursor: pointer; } button.hm-sale:hover { background: var(--hover); }
+.hm-sale-w { min-width: 0; }
+.hm-sale-w b, .hm-sale-w small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hm-sale-w b { font-weight: 600; font-size: 14px; }
+.hm-sale-w small { color: var(--text3); font-size: 12.5px; }
+.hm-sale-e { font-weight: 650; font-variant-numeric: tabular-nums; }
+.hm-sale-e.off { color: var(--text3); text-decoration: line-through; }
+.hm-tag { min-width: 66px; text-align: center; font-size: 11.5px; font-weight: 650; padding: 3px 9px; border-radius: 999px; white-space: nowrap; background: var(--accent-soft); color: var(--accent-hi); }
+.hm-tag.new { background: var(--ok-soft); color: #0b7a47; }
+.hm-tag.pack { background: var(--wait-soft); color: #94580a; }
+.hm-tag.other { background: rgba(11,15,25,.06); color: var(--text2); }
 .hm { max-width: 1120px; }
 .hm-ats { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 10px; }
 .hm-at { --tone: var(--accent); --tone-soft: var(--accent-soft); display: flex; align-items: center; gap: 12px; text-align: left; padding: 13px 14px; border-radius: 14px;
@@ -139,8 +182,11 @@ body { letter-spacing: -0.01em; }
     background: rgba(255,255,255,.86); -webkit-backdrop-filter: saturate(180%) blur(18px); backdrop-filter: saturate(180%) blur(18px); border-bottom: 1px solid var(--line); }
   .mbar .brand-mk { width: 26px; height: 26px; }
   .mbar-n { font-size: 18px; font-weight: 700; letter-spacing: -0.03em; text-transform: lowercase; margin-right: auto; }
-  .mbar-b { width: 40px; height: 40px; margin-right: -8px; border-radius: 12px; border: 0; background: transparent; display: grid; place-items: center; color: var(--text2); }
-  .mbar-b:active { background: rgba(11,15,25,.06); }
+  .mbar-b { width: 40px; height: 40px; margin-right: 0; border-radius: 12px; border: 0; background: transparent; display: grid; place-items: center; color: var(--text2); }
+  .mbar-b:last-child { margin-right: -8px; }
+  .mbar-b:active, .mbar-b[aria-expanded="true"] { background: rgba(11,15,25,.06); }
+  .mbar .ntf-c { top: 5px; right: 5px; box-shadow: 0 0 0 2px #fff; }
+  .ntf { top: calc(60px + env(safe-area-inset-top)); left: 10px; right: 10px; width: auto; max-width: none; max-height: calc(100dvh - 150px - env(safe-area-inset-top) - env(safe-area-inset-bottom)); }
   .mbar-b svg { width: 21px; height: 21px; }
   .mbar-b.spin svg { animation: nf-spin .9s cubic-bezier(.4,0,.2,1); }
 
@@ -205,7 +251,13 @@ body { letter-spacing: -0.01em; }
   .drawer { padding-top: calc(18px + env(safe-area-inset-top)); padding-bottom: calc(28px + env(safe-area-inset-bottom)); border-left: 0; }
 
   /* Panoramica */
-  .hm-head .btn { display: none; }   /* "+ App" si aggiunge dal computer */
+  .hm-add { display: none; }   /* "+ App" si aggiunge dal computer */
+  .hm-hd { padding-top: 14px; }
+  .hm-hd .ttl { display: none; }
+  .hm-cash b { font-size: 30px; }
+  .hm-kpis3 { gap: 8px; }
+  .hm-kpis3 .kpi { padding-left: 14px; padding-right: 10px; }
+  .hm-sale { padding: 10px 14px; gap: 10px; }
   .hm-ats { grid-template-columns: 1fr; gap: 8px; }
   .hm-hero { padding: 16px; }
   .hm-hero-h .btn { display: none; }

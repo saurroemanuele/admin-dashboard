@@ -79,7 +79,7 @@ const S = { view: 'overview', tf: 'all', tp: '', ov: null, users: null, reports:
 let lastLoad = null;
 // sezioni tolte a dicembre 2026 (Messaggi, Beta tester, Sito, Lancio, Clip dal web, Social del team, Creator, Task, Persone): i loro dati restano nel database
 const VIEW_PERM = { today: 'launch', mail: 'creators', overview: '', apis: 'money', status: '', money: 'money', revenue: 'money', reports: 'reports', updates: '', users: 'users', shop: 'shop', team: 'team' };
-// sezioni aggiunte da altri file (studio.js: Panoramica, app del portafoglio, Lead dal sito). Ognuna: { match(view), allowed(view), load(view, force), render(main) }
+// sezioni aggiunte da altri file (studio.js: Home, app del portafoglio, Lead dal sito). Ognuna: { match(view), allowed(view), load(view, force), render(main) }
 const EXT = [];
 const extOf = (v) => EXT.find((x) => x.match(String(v || '')));
 function extHook(name, ...a) { for (const x of EXT) if (typeof x[name] === 'function') { try { x[name](...a); } catch (e) { console.error(e); } } }
@@ -1315,7 +1315,7 @@ function templateModal(t, main) {
 
 // ------------------------------------------------------------------ team e permessi
 const PERMS = [
-  ['launch', 'Numeri', 'Oggi, Panoramica e crescita: iscritti, uso dell\'app, abbonati'],
+  ['launch', 'Numeri', 'Home, Oggi e crescita: iscritti, uso dell\'app, abbonati'],
   ['tasks', 'Task', 'Vedere, creare e spostare le task del team'],
   ['creators', 'Creator: aggiungere e assegnare', 'Mettere nomi ed email dei creator, scrivere le bozze e assegnarle. Lo decide solo il proprietario'],
   ['founders', 'Founder: numeri del team', 'Vedere quanti creator trova ogni persona, email, risposte e task. Lo decide solo il proprietario'],
