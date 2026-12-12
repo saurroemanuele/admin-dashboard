@@ -244,7 +244,7 @@ button.avatar:hover { opacity: .88; }
 /* un reparto: riquadro bianco con il bordo sottile; sparisce se non hai nessuna delle sue sezioni (app.js nasconde il titolo) */
 .nav-g { flex: none; display: flex; flex-direction: column; gap: 1px; padding: 6px; border: 1px solid var(--line); border-radius: 14px; background: var(--bg); }
 .nav-g:has(> .nav-h[hidden]) { display: none; }
-.nav > .nav-i:hover { background: var(--bg); }
+.nav > .nav-i:not([aria-current="page"]):hover { background: var(--bg); }
 .nav-h:hover { color: var(--text3); }
 .nav-h::after { content: none; display: none; }
 .nav-h-ic { width: 16px; height: 16px; border-radius: 4px; flex: none; }
