@@ -77,8 +77,9 @@ function lightbox(u) { const lb = el('div', { class: 'lightbox', onclick: () => 
 // ------------------------------------------------------------------ navigazione
 const S = { view: 'overview', tf: 'all', tp: '', ov: null, users: null, reports: null, uq: '', uf: 'all', rtab: 'nuova', rq: '', rsel: null, rdet: {}, drafts: {} };
 let lastLoad = null;
-const VIEW_PERM = { today: 'launch', people: 'founders', creators: 'creators', mail: 'creators', overview: '', apis: 'money', status: '', messages: 'messages', money: 'money', revenue: 'money', webclip: 'money', launch: 'launch', site: 'launch', social: '', tasks: 'tasks', reports: 'reports', updates: '', users: 'users', shop: 'shop', beta: 'beta', team: 'team' };
-// sezioni aggiunte da altri file (studio.js: Panoramica, app del portafoglio, Pagine satellite). Ognuna: { match(view), allowed(view), load(view, force), render(main) }
+// sezioni tolte a dicembre 2026 (Messaggi, Beta tester, Sito, Lancio, Clip dal web, Social del team, Creator, Task, Persone): i loro dati restano nel database
+const VIEW_PERM = { today: 'launch', mail: 'creators', overview: '', apis: 'money', status: '', money: 'money', revenue: 'money', reports: 'reports', updates: '', users: 'users', shop: 'shop', team: 'team' };
+// sezioni aggiunte da altri file (studio.js: Panoramica, app del portafoglio, Lead dal sito). Ognuna: { match(view), allowed(view), load(view, force), render(main) }
 const EXT = [];
 const extOf = (v) => EXT.find((x) => x.match(String(v || '')));
 function extHook(name, ...a) { for (const x of EXT) if (typeof x[name] === 'function') { try { x[name](...a); } catch (e) { console.error(e); } } }
@@ -90,7 +91,6 @@ function paintMe() {
   document.querySelectorAll('.nav-h').forEach((hd) => { let x = hd.nextElementSibling, any = false; while (x && x.classList.contains('nav-i')) { if (!x.hidden) any = true; x = x.nextElementSibling; } hd.hidden = !any; });
   const me = $('#me'); if (me && ME) rc(me, el('b', null, ME.name || ME.email), el('small', null, ROLE_NAME[ME.role] || ME.role));
   const sb2 = $('#sbadge'); if (sb2 && ME) { sb2.hidden = !ME.issues; sb2.textContent = ME.issues || ''; sb2.title = 'Servizi che non funzionano'; }
-  const tb = $('#tbadge'); if (tb && ME) { tb.hidden = !ME.my_tasks; tb.textContent = ME.my_tasks || ''; tb.title = 'Task assegnate a te'; }
 }
 function go(view) {
   if (!allowed(view)) view = 'home';
@@ -111,20 +111,12 @@ async function load(view, force) {
     if (view === 'today' && (force || !S.today)) S.today = await sql('today', { period: S.tper || 'today' });
     if (view === 'users' && (force || !S.users)) S.users = await sql('users', { limit: 2000 });
     if (view === 'reports' && (force || !S.reports)) S.reports = await sql('reports', {});
-    if (view === 'beta' && (force || !S.beta)) S.beta = await sql('beta_list');
     if (view === 'shop' && (force || !S.shop)) S.shop = await sql('catalog', { op: 'list' });
-    if (view === 'launch' && (force || !S.launch)) S.launch = await sql('launch');
-    if (view === 'site' && (force || !S.site)) S.site = await sql('site', { days: S.sdays || 30 });
-    if (view === 'social' && (force || !S.soc)) S.soc = await sql('social', { days: S.socdays || 30 });
     if (view === 'status' && (force || !S.status)) S.status = await sql('status');
-    if (view === 'messages' && (force || !S.messages)) S.messages = await sql('messages');
     if (view === 'money' && (force || !S.money)) S.money = await sql('money', { days: S.mdays || 30 });
     if (view === 'revenue' && (force || !S.fin)) S.fin = await loadFin();
-    if (view === 'webclip' && (force || !S.wc)) S.wc = await sql('webclip', { days: S.wdays || 30 });
     if (view === 'apis' && (force || !S.keys)) S.keys = await loadKeys();
-    if (view === 'tasks' && (force || !S.tasks)) S.tasks = await sql('tasks');
-    if ((view === 'creators' || view === 'mail') && (force || !S.cr)) S.cr = await sql('creators');
-    if (view === 'people' && (force || !S.ppl)) S.ppl = await sql('people_stats');
+    if (view === 'mail' && (force || !S.cr)) S.cr = await sql('creators');
     if (view === 'updates' && (force || !S.rel)) S.rel = await sql('releases');
     if (view === 'team' && (force || !S.team)) { [S.team, S.audit] = await Promise.all([sql('team'), sql('audit', { limit: 120 })]); }
     { const x = extOf(view); if (x) await x.load(view, force); }
@@ -134,6 +126,7 @@ async function load(view, force) {
   const n = S.ov ? S.ov.reports_new : 0;
   const bd = $('#badge'); bd.hidden = !n; bd.textContent = n;
   $('#upd').textContent = lastLoad ? 'Aggiornato alle ' + lastLoad.toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' }) : '';
+  extHook('onLoad', view);
   if (S.view === view) render();
 }
 
@@ -143,21 +136,12 @@ function render() {
   if (S.view === 'overview') rc(main, head('Uso dell\'app'), el('div', { class: 'body' }, S.err ? el('div', { class: 'err' }, S.err) : null, S.ov ? overview(S.ov) : el('div', { class: 'loading' }, 'Caricamento…')));
   if (S.view === 'users') renderUsers(main);
   if (S.view === 'reports') renderReports(main);
-  if (S.view === 'beta') renderBeta(main);
   if (S.view === 'shop') renderShop(main);
-  if (S.view === 'launch') renderLaunch(main);
-  if (S.view === 'site') renderSite(main);
-  if (S.view === 'social') renderSocial(main);
-  if (S.view === 'tasks') renderTasks(main);
-  if (S.view === 'creators') renderCreators(main);
-  if (S.view === 'people') renderPeople(main);
   if (S.view === 'mail') renderMail(main);
   if (S.view === 'team') renderTeam(main);
   if (S.view === 'status') renderStatus(main);
-  if (S.view === 'messages') renderMessages(main);
   if (S.view === 'money') renderMoney(main);
   if (S.view === 'revenue') renderRevenue(main);
-  if (S.view === 'webclip') renderWebclip(main);
   if (S.view === 'apis') renderApis(main);
   if (S.view === 'updates') renderUpdates(main);
   { const x = extOf(S.view); if (x) x.render(main); }
@@ -167,21 +151,12 @@ const SUB = {
   'Uso dell\'app': 'Come usano l\'app gli utenti: iscritti, attivi e funzioni più usate negli ultimi 30 giorni.',
   Utenti: 'Tutti gli account NoonFrame. Clicca una persona per vedere dispositivi, uso e crediti.',
   Segnalazioni: 'Bug e idee mandati dall\'app. Le approvi, Claude le sistema in beta, tu le provi e le segni come fatte.',
-  'Beta tester': 'Chi può provare le versioni nuove prima di tutti.',
   'Crediti e offerte': 'Prezzi dei piani, ricariche e offerte lampo che vedono gli utenti nell\'app.',
-  'Social del team': 'Chi ha postato, quanto e con che risultati. Tutti vedono l\'andamento di tutti.',
-  Lancio: 'I numeri del lancio confrontati con gli obiettivi. Non contano le persone del team.',
-  Sito: 'Chi visita noonframe.com, da dove arriva e quanti scaricano. Conteggi anonimi, senza cookie.',
-  Task: 'Le cose da fare del team. Trascina una card per cambiarne lo stato.',
   'Team e permessi': 'Chi può entrare in questo pannello e cosa può fare.',
-  Persone: 'Solo per i founder: quanto lavora ogni persona del team, creator trovati, email, risposte e task.',
-  Creator: 'I creator trovati dal team. Con l\'email ricevono la bozza; senza email si scrivono su Instagram.',
   'Email e messaggi': 'Email agli utenti dell\'app e ai creator. Le bozze valgono per entrambi: le email partono da NoonFrame, i messaggi DM si copiano e incollano. {nome} si mette da solo, gli altri campi li completa chi assegna la bozza.',
   Stato: 'Se i servizi di NoonFrame funzionano. Se qualcosa diventa rosso, è da sistemare.',
-  Messaggi: 'Avvisi e novità che arrivano nella campanella dell\'app.',
-  'Clip dal web': 'Le clip create dal sito: quanti lavori, quanto costano davvero (AI e server) e quanto rendono. Da qui metti il tetto di spesa o le fermi.',
   Fatturato: 'I soldi veri da Stripe: quanto è entrato, chi ha pagato e cosa, quanto ci resta dopo commissioni, costi e spese.',
-  Soldi: 'Quanto costano davvero le AI e quanti crediti sono ancora in giro.',
+  'Costi AI': 'Quanto costano davvero le AI e quanti crediti sono ancora in giro.',
   Aggiornamenti: 'Tutte le versioni di NoonFrame: cosa c\'è in beta, cosa hanno gli utenti e cosa è cambiato ogni volta.',
   'API e fornitori': 'I servizi che pagano le AI dell\'app: se le chiavi ci sono, quanto credito resta e dove ricaricare.',
 };
@@ -210,11 +185,11 @@ function renderToday(main) {
     el('div', { class: 'kpis' },
       card('Nuovi iscritti', num(T.signups), cmp(T.signups, T.signups_prev), CAN('users') ? 'users' : null),
       card('Hanno usato l\'app', num(T.active), cmp(T.active, T.active_prev)),
-      card('Visite al sito', num(T.visits), T.live_now ? el('small', { class: 'td-live' }, el('i'), num(T.live_now) + ' sul sito adesso') : cmp(T.visits, T.visits_prev), 'site'),
-      card('Download e link chiesti', num(T.downloads), cmp(T.downloads, T.downloads_prev), 'site')),
+      card('Visite al sito', num(T.visits), T.live_now ? el('small', { class: 'td-live' }, el('i'), num(T.live_now) + ' sul sito adesso') : cmp(T.visits, T.visits_prev)),
+      card('Download e link chiesti', num(T.downloads), cmp(T.downloads, T.downloads_prev))),
     el('h2', { class: 'td-h' }, 'Uso e soldi'),
     el('div', { class: 'kpis' },
-      card('Ricerche di clip', num((+T.clips_app || 0) + (+T.clips_web || 0)), el('small', null, num(T.clips_app) + ' dall\'app · ' + num(T.clips_web) + ' dal sito (' + num(T.clips_web_done) + ' riuscite)'), CAN('money') ? 'webclip' : null),
+      card('Ricerche di clip', num((+T.clips_app || 0) + (+T.clips_web || 0)), el('small', null, num(T.clips_app) + ' dall\'app · ' + num(T.clips_web) + ' dal sito (' + num(T.clips_web_done) + ' riuscite)')),
       card('Video esportati', num(T.exports), el('small', null, 'dall\'app sul computer')),
       card('Crediti AI usati', num(T.credits_used), el('small', null, 'su ' + num(T.users_total) + ' utenti in tutto'), CAN('money') ? 'money' : null),
       card('Pagamenti', num(T.payments != null ? T.payments : T.purchases), T.payments != null
@@ -523,39 +498,6 @@ function renderUsers(main) {
         el('td', null, u.blocked ? el('span', { class: 'pill bad' }, 'Bloccato') : ''))))));
   }
   paintTable();
-}
-
-// ------------------------------------------------------------------ beta tester: solo queste email vedono le versioni beta nell'app
-function renderBeta(main) {
-  const email = el('input', { class: 'search', type: 'email', placeholder: 'email@esempio.com', 'aria-label': 'Email da aggiungere', autocomplete: 'off' });
-  const note = el('input', { class: 'search', type: 'text', placeholder: 'Nota (facoltativa)', 'aria-label': 'Nota', maxlength: '200' });
-  const add = el('button', { class: 'btn primary', type: 'submit' }, 'Aggiungi');
-  const form = el('form', { class: 'beta-add' }, email, note, add);
-  form.addEventListener('submit', async (e) => {
-    e.preventDefault();
-    const v = email.value.trim().toLowerCase();
-    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v)) { toast('Email non valida'); email.focus(); return; }
-    add.disabled = true;
-    try { S.beta = await sql('beta_set', { email: v, note: note.value.trim(), on: true }); toast('Aggiunto ai beta tester'); renderBeta(main); }
-    catch (err) { toast(explain(err)); add.disabled = false; }
-  });
-  const list = el('div', { class: 'tblwrap' });
-  rc(main, head('Beta tester'), el('div', { class: 'body beta-body' }, S.err ? el('div', { class: 'err' }, S.err) : null,
-    el('p', { class: 'beta-info' }, 'Solo questi account vedono "Versioni beta" in fondo alla home di NoonFrame. Se togli un\'email, la sua app torna da sola alle versioni stabili.'),
-    form, list));
-  if (!S.beta) { rc(list, el('div', { class: 'loading' }, 'Caricamento…')); return; }
-  if (!S.beta.length) { rc(list, el('div', { class: 'empty' }, 'Nessun beta tester.')); return; }
-  rc(list, el('table', { class: 'tbl' },
-    el('thead', null, el('tr', null, el('th', null, 'Email'), el('th', { class: 'hide-m' }, 'Nota'), el('th', null, 'Account'), el('th', { class: 'hide-m' }, 'Aggiunto'), el('th', null, ''))),
-    el('tbody', null, ...S.beta.map((b) => el('tr', null,
-      el('td', null, b.email), el('td', { class: 'hide-m' }, b.note || ''),
-      el('td', null, b.registered ? el('span', { class: 'pill done' }, 'Registrato') : el('span', { class: 'pill no' }, 'Non ancora')),
-      el('td', { class: 'hide-m' }, when(b.added_at)),
-      el('td', { style: 'text-align:right' }, el('button', { class: 'btn sm bad', type: 'button', onclick: async (e) => {
-        e.currentTarget.disabled = true;
-        try { S.beta = await sql('beta_set', { email: b.email, on: false }); toast('Rimosso dai beta tester'); renderBeta(main); }
-        catch (err) { toast(explain(err)); }
-      } }, 'Togli')))))));
 }
 
 // ------------------------------------------------------------------ crediti di un utente (nel pannello utente)
@@ -934,9 +876,9 @@ function renderReports(main) {
         r.done_note ? el('div', { class: 'box done' }, el('h3', null, stage(r) === 'prova' ? 'Pronta nella beta ' + r.done_version : r.done_version ? 'Fatto nella ' + r.done_version : 'Cosa è stato fatto'), el('p', null, r.done_note)) : null,
         (r.errors || []).length ? el('details', { class: 'box' }, el('summary', null, 'Errori (' + r.errors.length + ')'), el('pre', null, r.errors.join('\n\n'))) : null,
         r.log ? el('details', { class: 'box' }, el('summary', null, 'Log'), el('pre', null, r.log.split('\n').filter((l) => !/^\[(http|media)\]/.test(l)).slice(-80).join('\n'))) : null),
-      !CAN('reports_decide') ? (CAN('tasks') ? el('div', { class: 'act' }, el('div', { class: 'act-in' }, el('div', { class: 'row' }, taskFromReport(r)))) : null) :
+      !CAN('reports_decide') ? null :
       el('div', { class: 'act' }, el('div', { class: 'act-in' }, el('label', { class: 'note-l', for: 'rnote' }, stage(r) === 'prova' ? 'Cosa non va ancora? (serve solo se la rimandi a Claude)' : 'Nota per Claude (facoltativa)'), note, el('div', { class: 'row' },
-        ...actions(r, decide), el('span', { class: 'grow' }), CAN('tasks') ? taskFromReport(r) : null))));
+        ...actions(r, decide)))));
   }
   RENDER_DETAIL = paintDetail; LIST_ROWS = visible;
   paintList(); paintDetail();
@@ -1015,640 +957,13 @@ function renderUpdates(main) {
       rows.length > shown.length ? el('button', { class: 'btn up-more', type: 'button', onclick: () => { S.ulimit = (S.ulimit || 25) + 50; renderUpdates(main); } }, 'Mostra altre ' + Math.min(50, rows.length - shown.length) + ' versioni') : null))));
 }
 
-// ------------------------------------------------------------------ lancio: numeri dei primi giorni contro gli obiettivi
-const GOALS = [
-  ['downloads', 'Download', 'n'], ['accounts', 'Account creati', 'n'], ['activation', 'Attivazione', '%'],
-  ['d7', 'Tornano dopo 7 giorni', '%'], ['wau', 'Attivi in una settimana', 'n'], ['paid', 'Abbonati', 'n'],
-];
-const ST_LABEL = { early: 'Appena iniziato', ok: 'In linea', warn: 'Un po\' indietro', bad: 'Indietro', few: 'Pochi dati', done: 'Raggiunto', wait: 'Non ancora iniziato' };
+// ------------------------------------------------------------------ date e numeri brevi (servono a piu' sezioni)
 const shortDay = (d) => new Date(d).toLocaleDateString('it-IT', { day: 'numeric', month: 'short' });
-function renderLaunch(main) {
-  const L = S.launch;
-  const body = el('div', { class: 'body' });
-  rc(main, head('Lancio', L ? el('button', { class: 'btn', type: 'button', onclick: () => launchGoals(main) }, 'Obiettivi e data') : null), body);
-  if (S.err) { rc(body, el('div', { class: 'err' }, S.err)); return; }
-  if (!L) { rc(body, el('div', { class: 'loading' }, 'Caricamento…')); return; }
-  const t = L.targets || {};
-  const started = L.day_n > 0, dayN = Math.min(L.day_n, L.days), frac = Math.max(dayN, 1) / L.days, daysLeft = Math.max(1, L.days - dayN);
-  const dl = (L.dl.win || 0) + (L.dl.mac || 0);
-  const end = new Date(new Date(L.date).getTime() + (L.days - 1) * 864e5);
-  // conteggi: confronto con il ritmo che serve oggi per arrivare all'obiettivo alla fine
-  const pace = (v, target) => {
-    if (!target) return { st: null };
-    if (!started) return { st: 'wait' };
-    if (v >= target) return { st: 'done', hint: 'Obiettivo raggiunto' };
-    if (dayN < 3) return { st: 'early', hint: 'Il ritmo si vede dal terzo giorno', expected: target * frac };
-    const r = v / (target * frac);
-    return { st: r >= 0.95 ? 'ok' : r >= 0.6 ? 'warn' : 'bad', hint: 'Servono circa ' + num(Math.ceil((target - v) / daysLeft)) + ' al giorno', expected: target * frac };
-  };
-  const rate = (x, target) => {
-    const pct = x.of ? Math.round(x.ok / x.of * 100) : null;
-    if (!started) return { pct, st: 'wait' };
-    if (x.of < 10) return { pct, st: 'few', hint: x.of ? 'Diventa affidabile da 10 persone (ora ' + x.of + ')' : 'Ancora nessuno da misurare' };
-    return { pct, st: pct >= target ? 'ok' : pct >= target * 0.7 ? 'warn' : 'bad', hint: x.ok + ' su ' + x.of };
-  };
-  const card = (label, value, unit, target, p, detail) => {
-    const pctOfGoal = target ? Math.min(100, (unit === '%' ? (value || 0) : value) / target * 100) : 0;
-    return el('div', { class: 'goal ' + (p.st || '') },
-      el('div', { class: 'goal-top' }, el('span', null, label), p.st ? el('span', { class: 'gst ' + p.st }, ST_LABEL[p.st]) : null),
-      el('b', { class: 'goal-v' }, value == null ? '—' : num(value) + (unit === '%' ? '%' : '')),
-      el('div', { class: 'goal-bar', role: 'img', 'aria-label': Math.round(pctOfGoal) + '% dell\'obiettivo' }, el('i', { style: 'width:' + pctOfGoal + '%' }),
-        p.expected && unit !== '%' ? el('span', { class: 'tick', style: 'left:' + Math.min(100, p.expected / target * 100) + '%', title: 'Dove dovresti essere oggi' }) : null),
-      el('div', { class: 'goal-foot' }, el('span', null, 'Obiettivo ' + num(target) + (unit === '%' ? '%' : '')), el('span', null, p.hint || '')),
-      detail ? el('small', { class: 'goal-d' }, detail) : null);
-  };
-  const act = rate(L.activation, t.activation || 0), ret = rate(L.d7, t.d7 || 0);
-  const steps = [['Download', dl], ['Account creati', L.accounts], ['Hanno esportato un video', L.activation.ok], ['Abbonati', L.paid]];
-  rc(body, el('div', { class: 'ov' },
-    el('div', { class: 'lhead' },
-      el('div', null, el('b', null, started ? 'Giorno ' + dayN + ' di ' + L.days : 'Il lancio parte il ' + shortDay(L.date)),
-        el('span', { class: 'muted' }, ' · dal ' + shortDay(L.date) + ' al ' + shortDay(end))),
-      el('div', { class: 'lprog' }, el('i', { style: 'width:' + (started ? dayN / L.days * 100 : 0) + '%' }))),
-    el('div', { class: 'goals' },
-      card('Download', dl, 'n', t.downloads, pace(dl, t.downloads), 'Windows ' + num(L.dl.win) + ' · Mac ' + num(L.dl.mac)),
-      card('Account creati', L.accounts, 'n', t.accounts, pace(L.accounts, t.accounts), dl ? Math.round(L.accounts / dl * 100) + '% di chi scarica crea l\'account' : null),
-      card('Attivazione', act.pct, '%', t.activation, act, 'Nuovi account che esportano un video nella prima settimana'),
-      card('Tornano dopo 7 giorni', ret.pct, '%', t.d7, ret, 'Riaprono l\'app almeno una settimana dopo l\'iscrizione'),
-      card('Attivi in una settimana', L.wau, 'n', t.wau, pace(L.wau, t.wau), 'Persone che hanno usato l\'app negli ultimi 7 giorni'),
-      card('Abbonati', L.paid, 'n', t.paid, pace(L.paid, t.paid), L.mrr ? 'Circa ' + eur(L.mrr) + ' al mese (IVA inclusa)' : 'I pagamenti non sono ancora attivi')),
-    el('div', { class: 'cards' },
-      el('div', { class: 'card chart' }, el('h2', null, 'Giorno per giorno',
-        el('span', { class: 'leg' }, el('span', null, el('i', { style: 'background:var(--c2)' }), 'Download'), el('span', null, el('i', { style: 'background:var(--c1)' }), 'Account'), el('span', null, el('i', { style: 'background:var(--ok)' }), 'Attivi'))),
-        launchChart(L)),
-      el('div', { class: 'card' }, el('h2', null, 'Dal download all\'abbonamento'), funnel(steps))),
-    el('div', { class: 'cards' },
-      el('div', { class: 'card' }, el('h2', null, 'Segnalazioni dal lancio'), el('div', { class: 'minis' },
-        el('div', null, el('b', null, num(L.reports.all)), el('span', null, 'ricevute')), el('div', null, el('b', null, num(L.reports.bugs)), el('span', null, 'bug')),
-        el('div', null, el('b', { class: L.reports.open ? 'warn' : '' }, num(L.reports.open)), el('span', null, 'aperte')), el('div', null, el('b', null, num(L.reports.done)), el('span', null, 'risolte')))),
-      el('div', { class: 'card' }, el('h2', null, 'Nuovi computer per sistema'), barList(Object.entries(L.platforms || {}).map(([k, v]) => [PLAT[k] || k, v])))),
-    el('p', { class: 'muted fine' }, 'I download arrivano da GitHub ogni ora' + (L.dl.checked ? ' (ultimo controllo ' + when(L.dl.checked) + ')' : '') + '. '
-      + (L.dl.has_base ? '' : 'Prima del lancio non c\'era un conteggio, quindi includono anche i ' + num(L.dl.all_time) + ' download di prova fatti finora. ')
-      + 'Non raccogliamo niente di chi visita il sito.')));
-}
-// ------------------------------------------------------------------ social del team: chi posta, quanto, con che risultati (tutti vedono tutti)
-const SOC_PLAT = { tiktok: ['TikTok', '#FF3B6B'], instagram: ['Instagram', '#E1306C'], youtube: ['YouTube', '#FF4B4B'], x: ['X', '#C9D1DE'],
-  linkedin: ['LinkedIn', '#3B8FFF'], facebook: ['Facebook', '#4F86F7'], threads: ['Threads', '#B6BFCE'], twitch: ['Twitch', '#A970FF'] };
-const SOC_KIND = [['video', 'Video'], ['foto', 'Foto'], ['carosello', 'Carosello'], ['storia', 'Storia'], ['live', 'Live'], ['testo', 'Testo']];
 const dKey = (d) => d.toISOString().slice(0, 10);
 const addDays = (iso, n) => { const d = new Date(iso + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return dKey(d); };
-const weekStart = (iso) => { const d = new Date(iso + 'T12:00:00Z'); const wd = (d.getUTCDay() + 6) % 7; return addDays(iso, -wd); };
-const platTag = (p) => el('span', { class: 'soc-plat', style: '--pc:' + (SOC_PLAT[p] || ['', '#8893A8'])[1] }, (SOC_PLAT[p] || [p])[0]);
 const short = (n) => { n = +n || 0; return n >= 1e6 ? (Math.round(n / 1e5) / 10 + ' M').replace('.', ',') : n >= 1e4 ? Math.round(n / 1e3) + 'k' : num(n); };
-
-function socStats(D) {
-  const today = D.today, wk = weekStart(today), since = addDays(today, -(D.days - 1));
-  const accOf = Object.fromEntries(D.accounts.map((a) => [a.id, a]));
-  return D.members.map((m) => {
-    const accs = D.accounts.filter((a) => a.owner === m.email);
-    const posts = D.posts.filter((p) => p.owner === m.email && accOf[p.account_id]);
-    const byDay = {}; posts.forEach((p) => { byDay[p.day] = (byDay[p.day] || 0) + 1; });
-    let streak = 0, d = byDay[today] ? today : addDays(today, -1);
-    while (byDay[d]) { streak++; d = addDays(d, -1); }
-    const inPer = posts.filter((p) => p.day >= since);
-    const followers = accs.reduce((s, a) => s + (a.followers || 0), 0);
-    const fStart = accs.reduce((s, a) => s + (a.followers_start ?? a.followers ?? 0), 0);
-    return { m, accs, posts, byDay, streak, today: byDay[today] || 0, week: posts.filter((p) => p.day >= wk).length,
-      goal: accs.reduce((s, a) => s + (a.goal_week || 0), 0), period: inPer.length, views: inPer.reduce((s, p) => s + (+p.views || 0), 0),
-      followers, growth: followers - fStart, last: posts[0] ? posts[0].day : null };
-  });
-}
-
-function renderSocial(main) {
-  S.socdays = S.socdays || 30;
-  const seg = el('div', { class: 'seg' }, ...[[7, '7 giorni'], [30, '30 giorni'], [90, '90 giorni']].map(([d, l]) =>
-    el('button', { type: 'button', 'aria-pressed': String(S.socdays === d), onclick: async () => { S.socdays = d; S.soc = null; renderSocial(main); try { S.soc = await sql('social', { days: d }); S.err = null; } catch (e) { S.err = explain(e); } renderSocial(main); } }, l)));
-  const D0 = S.soc;
-  const addBtn = el('button', { class: 'btn primary', type: 'button', disabled: !D0 || !D0.accounts.some((a) => a.owner === D0.me || D0.can_all), onclick: () => socPostModal(null, main) }, '+ Segna un post');
-  const body = el('div', { class: 'body' });
-  rc(main, head('Social del team', seg, addBtn), body);
-  if (S.err) { rc(body, el('div', { class: 'err' }, S.err)); return; }
-  const D = S.soc; if (!D) { rc(body, el('div', { class: 'loading' }, 'Caricamento…')); return; }
-  const st = socStats(D);
-  const mine = st.find((x) => x.m.email === D.me);
-  const accOf = Object.fromEntries(D.accounts.map((a) => [a.id, a]));
-  const nameOf = (e) => { const m = D.members.find((x) => x.email === e); return (m && (m.name || m.email.split('@')[0])) || e.split('@')[0]; };
-  const tot = st.reduce((s, x) => ({ today: s.today + x.today, week: s.week + x.week, goal: s.goal + x.goal, period: s.period + x.period, views: s.views + x.views }), { today: 0, week: 0, goal: 0, period: 0, views: 0 });
-  const kpi = (v, label, sub, cls) => el('div', { class: 'kpi' + (cls ? ' ' + cls : '') }, el('b', null, v), el('span', null, label), sub ? el('small', null, sub) : null);
-  const postedToday = st.filter((x) => x.today).length, withAcc = st.filter((x) => x.accs.length).length;
-
-  // ---- la mia striscia: un clic per segnare che oggi ho postato
-  const myBox = el('div', { class: 'card soc-mine' },
-    el('h2', null, 'I tuoi account', el('button', { class: 'btn', type: 'button', onclick: () => socAccountModal(null, main) }, '+ Account')),
-    mine && mine.accs.length ? el('div', { class: 'soc-accs' }, ...mine.accs.map((a) => {
-      const n = D.posts.filter((p) => p.account_id === a.id && p.day === D.today).length;
-      return el('div', { class: 'soc-acc' },
-        el('div', { class: 'soc-acc-h' }, platTag(a.platform), el('b', null, '@' + a.handle),
-          el('button', { class: 'iconbtn', type: 'button', title: 'Modifica account', 'aria-label': 'Modifica account', onclick: () => socAccountModal(a, main) }, '⋯')),
-        el('div', { class: 'soc-acc-n' }, el('span', null, a.followers != null ? short(a.followers) + ' follower' : 'Follower non segnati'),
-          el('button', { class: 'linkbtn', type: 'button', onclick: () => socFollowers(a, main) }, 'Aggiorna')),
-        el('button', { class: 'btn ' + (n ? 'good' : 'primary') + ' soc-today', type: 'button', onclick: () => socPostModal({ account_id: a.id, day: D.today, kind: 'video' }, main, true) },
-          n ? '✓ Postato oggi' + (n > 1 ? ' · ' + n : '') + '  +1' : 'Ho postato oggi'));
-    })) : el('p', { class: 'muted', style: 'margin:0' }, 'Aggiungi i tuoi profili (TikTok, Instagram, YouTube…) e l\'obiettivo di post a settimana. Poi ogni giorno basta un clic.'));
-
-  // ---- classifica del team
-  const ranked = st.slice().sort((a, b) => (b.week / Math.max(1, b.goal)) - (a.week / Math.max(1, a.goal)) || b.period - a.period);
-  const heat = (x) => {
-    const days = [...Array(28)].map((_, i) => addDays(D.today, i - 27));
-    return el('div', { class: 'soc-heat', 'aria-label': 'Ultime 4 settimane' }, ...days.map((d) => {
-      const n = x.byDay[d] || 0;
-      return el('i', { class: 'h' + Math.min(3, n) + (d === D.today ? ' now' : ''), title: shortDay(d) + ': ' + (n ? n + (n === 1 ? ' post' : ' post') : 'niente') });
-    }));
-  };
-  const rows = ranked.map((x) => {
-    const pct = x.goal ? Math.min(100, Math.round(x.week / x.goal * 100)) : 0;
-    const state = x.today ? el('span', { class: 'pill done' }, 'Ha postato oggi') : x.accs.length ? el('span', { class: 'pill' }, 'Non ancora oggi') : el('span', { class: 'pill dim' }, 'Nessun account');
-    return el('div', { class: 'soc-row' + (x.m.email === D.me ? ' me' : ''), onclick: () => { S.socwho = S.socwho === x.m.email ? null : x.m.email; renderSocial(main); }, 'aria-pressed': String(S.socwho === x.m.email) },
-      el('div', { class: 'soc-who' }, el('span', { class: 'av' }, nameOf(x.m.email).charAt(0).toUpperCase()),
-        el('div', null, el('b', null, nameOf(x.m.email) + (x.m.email === D.me ? ' (tu)' : '')),
-          el('small', null, x.accs.length ? x.accs.map((a) => (SOC_PLAT[a.platform] || [a.platform])[0]).join(' · ') : 'Nessun profilo'))),
-      state,
-      el('div', { class: 'soc-goal', title: 'Post di questa settimana sull\'obiettivo' },
-        el('span', null, el('b', null, x.week), ' / ' + (x.goal || '—') + ' questa settimana'),
-        el('span', { class: 'track' }, el('i', { style: 'width:' + pct + '%', class: pct >= 100 ? 'full' : '' }))),
-      el('div', { class: 'soc-num' }, el('b', null, x.streak), el('small', null, x.streak === 1 ? 'giorno di fila' : 'giorni di fila')),
-      el('div', { class: 'soc-num' }, el('b', null, short(x.views)), el('small', null, 'views')),
-      el('div', { class: 'soc-num' }, el('b', { class: x.growth > 0 ? 'grow' : '' }, (x.growth > 0 ? '+' : '') + short(x.growth)), el('small', null, 'follower')),
-      heat(x));
-  });
-
-  // ---- post recenti (filtrabili per persona)
-  const feedAll = D.posts.filter((p) => accOf[p.account_id] && (!S.socwho || p.owner === S.socwho));
-  const feedList = feedAll.slice(0, S.socmore ? 200 : 15);
-  const canEdit = (p) => p.owner === D.me || D.can_all;
-  const feed = feedList.length ? el('table', { class: 'tbl soc-tbl' },
-    el('thead', null, el('tr', null, el('th', null, 'Chi'), el('th', null, 'Dove'), el('th', null, 'Quando'), el('th', null, 'Cosa'), el('th', { class: 'r' }, 'Views'), el('th', { class: 'r' }, 'Like'), el('th', { class: 'r' }, 'Commenti'))),
-    el('tbody', null, ...feedList.map((p) => {
-      const a = accOf[p.account_id];
-      return el('tr', { class: canEdit(p) ? '' : 'ro', onclick: canEdit(p) ? () => socPostModal(p, main) : null, title: canEdit(p) ? 'Modifica' : null },
-        el('td', null, nameOf(p.owner)), el('td', null, platTag(a.platform), ' @' + a.handle),
-        el('td', null, p.day === D.today ? 'Oggi' : p.day === addDays(D.today, -1) ? 'Ieri' : shortDay(p.day)),
-        el('td', { class: 'soc-what' }, el('span', { class: 'muted' }, (SOC_KIND.find((k) => k[0] === p.kind) || [0, p.kind])[1]), p.title ? ' · ' + p.title : '',
-          p.url ? el('a', { href: p.url, target: '_blank', rel: 'noopener noreferrer', onclick: (e) => e.stopPropagation(), class: 'soc-link' }, 'Apri') : null),
-        el('td', { class: 'num' }, p.views != null ? short(p.views) : '—'), el('td', { class: 'num' }, p.likes != null ? short(p.likes) : '—'), el('td', { class: 'num' }, p.comments != null ? short(p.comments) : '—'));
-    }))) : el('p', { class: 'muted', style: 'margin:0' }, S.socwho ? 'Nessun post di questa persona nel periodo.' : 'Ancora nessun post segnato.');
-
-  // ---- per piattaforma
-  const since = addDays(D.today, -(D.days - 1));
-  const byPlat = {}; D.posts.filter((p) => p.day >= since && accOf[p.account_id]).forEach((p) => { const k = accOf[p.account_id].platform; byPlat[k] = byPlat[k] || { n: 0, v: 0 }; byPlat[k].n++; byPlat[k].v += +p.views || 0; });
-  const platRows = Object.entries(byPlat).sort((a, b) => b[1].n - a[1].n);
-
-  rc(body, el('div', { class: 'ov' },
-    el('div', { class: 'kpis' },
-      kpi(postedToday + ' / ' + (withAcc || st.length), 'Hanno postato oggi', postedToday === withAcc && withAcc ? 'Tutti, ottimo' : 'Persone con almeno un post oggi', postedToday === withAcc && withAcc ? '' : 'hot'),
-      kpi(num(tot.week) + (tot.goal ? ' / ' + num(tot.goal) : ''), 'Post questa settimana', tot.goal ? Math.round(tot.week / tot.goal * 100) + '% dell\'obiettivo del team' : 'Nessun obiettivo impostato'),
-      kpi(num(tot.period), 'Post', 'negli ultimi ' + D.days + ' giorni'),
-      kpi(short(tot.views), 'Views', 'dei post degli ultimi ' + D.days + ' giorni')),
-    myBox,
-    el('div', { class: 'card' }, el('h2', null, 'Il team', el('small', { class: 'muted' }, S.socwho ? 'Filtro: ' + nameOf(S.socwho) + ' · clicca di nuovo per togliere' : 'Clicca una persona per vedere solo i suoi post')),
-      el('div', { class: 'soc-rows' }, ...rows)),
-    el('div', { class: 'cards' },
-      el('div', { class: 'card', style: 'min-width:0;overflow-x:auto' }, el('h2', null, 'Post recenti'), feed,
-        feedAll.length > feedList.length ? el('button', { class: 'btn', type: 'button', style: 'margin-top:10px', onclick: () => { S.socmore = true; renderSocial(main); } }, 'Mostra tutti (' + feedAll.length + ')') : null),
-      el('div', { class: 'card' }, el('h2', null, 'Per piattaforma'), platRows.length ? barList(platRows.map(([k, v]) => [(SOC_PLAT[k] || [k])[0] + ' · ' + short(v.v) + ' views', v.n])) : el('p', { class: 'muted', style: 'margin:0' }, 'Nessun dato'))),
-    el('p', { class: 'muted fine' }, 'Tutto il team vede l\'andamento di tutti; ognuno modifica solo i suoi post e i suoi account. Views, like e follower li segni tu: aggiornali quando vuoi dal post.')));
-}
-
-function socModalShell(title, kids, foot) {
-  const close = () => { bg.remove(); document.removeEventListener('keydown', esc); };
-  const esc = (e) => { if (e.key === 'Escape') close(); };
-  document.addEventListener('keydown', esc);
-  const bg = el('div', { class: 'modal-bg', onclick: (e) => { if (e.target === bg) close(); } },
-    el('div', { class: 'modal shop-modal soc-modal', role: 'dialog', 'aria-label': title }, el('h2', null, title), ...kids, el('div', { class: 'row', style: 'justify-content:flex-end;gap:8px;margin-top:6px' }, ...foot(close))));
-  document.body.append(bg);
-  return close;
-}
-const socField = (label, input, hint) => el('label', { class: 'fld' }, el('span', null, label), input, hint ? el('small', { class: 'muted' }, hint) : null);
-const intOrNull = (v) => { const s = String(v || '').replace(/[^0-9]/g, ''); return s === '' ? null : s; };
-
-function socPostModal(p, main, quick) {
-  const D = S.soc, isNew = !p || !p.id;
-  p = { account_id: '', day: D.today, kind: 'video', url: '', title: '', views: null, likes: null, comments: null, ...(p || {}) };
-  const accs = D.accounts.filter((a) => a.owner === D.me || (D.can_all && (isNew ? a.owner === D.me : a.owner === p.owner)));
-  if (!accs.length) { toast('Aggiungi prima un account'); return; }
-  const acc = el('select', { class: 'search' }, ...accs.map((a) => el('option', { value: a.id, selected: a.id === p.account_id }, (SOC_PLAT[a.platform] || [a.platform])[0] + ' · @' + a.handle)));
-  const day = el('input', { class: 'search', type: 'date', value: p.day, max: D.today });
-  const kind = el('select', { class: 'search' }, ...SOC_KIND.map(([v, l]) => el('option', { value: v, selected: p.kind === v }, l)));
-  const url = el('input', { class: 'search', type: 'url', placeholder: 'https://…', value: p.url || '', maxlength: '300' });
-  const title = el('input', { class: 'search', placeholder: 'Di cosa parla (facoltativo)', value: p.title || '', maxlength: '140' });
-  const metric = (v, ph) => el('input', { class: 'search', inputmode: 'numeric', placeholder: ph, value: v == null ? '' : String(v) });
-  const views = metric(p.views, '0'), likes = metric(p.likes, '0'), comments = metric(p.comments, '0');
-  let armed = false;
-  socModalShell(isNew ? (quick ? 'Ho postato oggi' : 'Segna un post') : 'Post', [
-    el('div', { class: 'soc-grid' }, socField('Account', acc), socField('Giorno', day), socField('Tipo', kind)),
-    socField('Link al post', url, 'Facoltativo: così il team lo apre al volo'),
-    socField('Titolo o argomento', title),
-    el('div', { class: 'soc-grid' }, socField('Views', views), socField('Like', likes), socField('Commenti', comments)),
-    isNew ? el('p', { class: 'muted', style: 'margin:0;font-size:12.5px' }, 'I numeri puoi lasciarli vuoti e aggiungerli tra qualche giorno, quando il post ha girato.') : null,
-  ], (close) => [
-    !isNew ? el('button', { class: 'btn bad', type: 'button', style: 'margin-right:auto', onclick: async (e) => {
-      if (!armed) { armed = true; e.currentTarget.textContent = 'Conferma: elimina'; return; }
-      e.currentTarget.disabled = true;
-      try { await sql('social_save', { op: 'post_remove', id: p.id }); S.soc.posts = S.soc.posts.filter((x) => x.id !== p.id); close(); toast('Post eliminato'); renderSocial(main); }
-      catch (er) { toast(explain(er)); e.currentTarget.disabled = false; }
-    } }, 'Elimina') : null,
-    el('button', { class: 'btn', type: 'button', onclick: close }, 'Annulla'),
-    el('button', { class: 'btn primary', type: 'button', onclick: async (e) => {
-      e.currentTarget.disabled = true;
-      try {
-        const r = await sql('social_save', { op: 'post', id: isNew ? null : p.id, account_id: acc.value, day: day.value, kind: kind.value, url: url.value.trim(), title: title.value.trim(),
-          views: intOrNull(views.value), likes: intOrNull(likes.value), comments: intOrNull(comments.value) });
-        S.soc.posts = [r, ...S.soc.posts.filter((x) => x.id !== r.id)].sort((a, b) => (b.day > a.day ? 1 : b.day < a.day ? -1 : (b.at > a.at ? 1 : -1)));
-        close(); toast(isNew ? 'Segnato, bravo!' : 'Post aggiornato'); renderSocial(main);
-      } catch (er) { toast(explain(er)); e.currentTarget.disabled = false; }
-    } }, isNew ? 'Segna' : 'Salva'),
-  ]);
-  (quick ? url : acc).focus();
-}
-
-function socAccountModal(a, main) {
-  const D = S.soc, isNew = !a;
-  a = a || { platform: 'tiktok', handle: '', url: '', goal_week: 3, owner: D.me };
-  const plat = el('select', { class: 'search' }, ...Object.entries(SOC_PLAT).map(([k, [l]]) => el('option', { value: k, selected: a.platform === k }, l)));
-  const handle = el('input', { class: 'search', placeholder: 'nomeprofilo', value: a.handle, maxlength: '60' });
-  const url = el('input', { class: 'search', type: 'url', placeholder: 'https://www.tiktok.com/@nomeprofilo', value: a.url || '', maxlength: '300' });
-  const goal = el('input', { class: 'search', type: 'number', min: '0', max: '50', value: String(a.goal_week ?? 3) });
-  const owner = D.can_all && isNew ? el('select', { class: 'search' }, ...D.members.map((m) => el('option', { value: m.email, selected: m.email === D.me }, m.name || m.email))) : null;
-  let armed = false;
-  socModalShell(isNew ? 'Nuovo account' : 'Account', [
-    owner ? socField('Di chi è', owner) : null,
-    el('div', { class: 'soc-grid' }, socField('Piattaforma', plat), socField('Nome profilo', handle, 'Senza la @')),
-    socField('Link al profilo', url, 'Facoltativo'),
-    socField('Post a settimana (obiettivo)', goal, 'Lo vede tutto il team, insieme a quanti ne hai fatti'),
-  ], (close) => [
-    !isNew ? el('button', { class: 'btn bad', type: 'button', style: 'margin-right:auto', onclick: async (e) => {
-      if (!armed) { armed = true; e.currentTarget.textContent = 'Conferma: togli'; return; }
-      e.currentTarget.disabled = true;
-      try { await sql('social_save', { op: 'account_remove', id: a.id }); S.soc.accounts = S.soc.accounts.filter((x) => x.id !== a.id); close(); toast('Account tolto'); renderSocial(main); }
-      catch (er) { toast(explain(er)); e.currentTarget.disabled = false; }
-    } }, 'Togli account') : null,
-    el('button', { class: 'btn', type: 'button', onclick: close }, 'Annulla'),
-    el('button', { class: 'btn primary', type: 'button', onclick: async (e) => {
-      e.currentTarget.disabled = true;
-      try {
-        const r = await sql('social_save', { op: 'account', id: isNew ? null : a.id, platform: plat.value, handle: handle.value.trim(), url: url.value.trim(), goal_week: goal.value, owner: owner ? owner.value : null });
-        const prev = S.soc.accounts.find((x) => x.id === r.id);
-        const row = { ...(prev || {}), id: r.id, owner: r.owner, platform: r.platform, handle: r.handle, url: r.url, goal_week: r.goal_week, followers: r.followers, followers_at: r.followers_at };
-        S.soc.accounts = prev ? S.soc.accounts.map((x) => (x.id === r.id ? row : x)) : [...S.soc.accounts, row];
-        close(); toast(isNew ? 'Account aggiunto' : 'Account aggiornato'); renderSocial(main);
-      } catch (er) { toast(explain(er)); e.currentTarget.disabled = false; }
-    } }, isNew ? 'Aggiungi' : 'Salva'),
-  ]);
-  handle.focus();
-}
-
-function socFollowers(a, main) {
-  const n = el('input', { class: 'search', inputmode: 'numeric', placeholder: 'es. 12500', value: a.followers == null ? '' : String(a.followers) });
-  socModalShell('Follower di @' + a.handle, [socField('Quanti follower ha adesso', n, 'Segnali ogni tanto: il team vede di quanto cresce ogni profilo')], (close) => [
-    el('button', { class: 'btn', type: 'button', onclick: close }, 'Annulla'),
-    el('button', { class: 'btn primary', type: 'button', onclick: async (e) => {
-      e.currentTarget.disabled = true;
-      try { const r = await sql('social_save', { op: 'followers', account_id: a.id, n: n.value }); Object.assign(S.soc.accounts.find((x) => x.id === a.id), { followers: r.followers, followers_at: r.followers_at }); close(); toast('Follower aggiornati'); renderSocial(main); }
-      catch (er) { toast(explain(er)); e.currentTarget.disabled = false; }
-    } }, 'Salva'),
-  ]);
-  n.focus(); n.select();
-}
-
-// ------------------------------------------------------------------ sito: visite anonime di noonframe.com
-const SRC_NAME = { diretto: 'Diretto o link senza provenienza', 'tiktok.com': 'TikTok', 'instagram.com': 'Instagram', 'l.instagram.com': 'Instagram', 'youtube.com': 'YouTube', 'm.youtube.com': 'YouTube',
-  'google.com': 'Google', 'google.it': 'Google', 'bing.com': 'Bing', 'twitch.tv': 'Twitch', 'kick.com': 'Kick', 'x.com': 'X', 't.co': 'X', 'facebook.com': 'Facebook', 'l.facebook.com': 'Facebook',
-  'm.facebook.com': 'Facebook', 'linkedin.com': 'LinkedIn', 'lnkd.in': 'LinkedIn', 'reddit.com': 'Reddit', 'discord.com': 'Discord', 'tiktok': 'TikTok', 'instagram': 'Instagram', 'youtube': 'YouTube' };
-const TAB_NAME = { clip: 'Clip AI', editor: 'Editor', grafica: 'Grafica', 'video-ai': 'Video AI' };
-const DEV_NAME = { desktop: 'Computer', mobile: 'Telefono', tablet: 'Tablet' };
-function renderSite(main) {
-  S.sdays = S.sdays || 30;
-  const seg = el('div', { class: 'seg' }, ...[[1, 'Oggi'], [7, '7 giorni'], [30, '30 giorni'], [90, '90 giorni']].map(([d, l]) =>
-    el('button', { type: 'button', 'aria-pressed': String(S.sdays === d), onclick: async () => { S.sdays = d; S.site = null; renderSite(main); try { S.site = await sql('site', { days: d }); S.err = null; } catch (e) { S.err = explain(e); } renderSite(main); } }, l)));
-  const body = el('div', { class: 'body' });
-  rc(main, head('Sito', seg), body);
-  if (S.err) { rc(body, el('div', { class: 'err' }, S.err)); return; }
-  const W = S.site; if (!W) { rc(body, el('div', { class: 'loading' }, 'Caricamento…')); return; }
-  const kpi = (v, label, sub, cls) => el('div', { class: 'kpi' + (cls ? ' ' + cls : '') }, el('b', null, v), el('span', null, label), sub ? el('small', null, sub) : null);
-  const clicked = W.funnel.clicked || 0;
-  const conv = W.visits ? Math.round(clicked / W.visits * 1000) / 10 : null;
-  const per = S.sdays === 1 ? 'oggi' : 'negli ultimi ' + S.sdays + ' giorni';
-  const steps = [['Visite', W.funnel.visits], ['Arrivano ai prezzi', W.funnel.price], ['Arrivano al download', W.funnel.download], ['Scaricano o chiedono il link', clicked]];
-  const srcRows = (list, col = 'Da dove') => list.length ? el('table', { class: 'tbl site-tbl' },
-    el('thead', null, el('tr', null, el('th', null, col), el('th', { class: 'r' }, 'Visite'), el('th', { class: 'r' }, 'Scaricano'), el('th', { class: 'r' }, '%'))),
-    el('tbody', null, ...list.map((x) => el('tr', null, el('td', null, SRC_NAME[x.k] || x.k), el('td', { class: 'r' }, num(x.n)), el('td', { class: 'r' }, num(x.dl)),
-      el('td', { class: 'r muted' }, x.n ? Math.round(x.dl / x.n * 100) + '%' : '—'))))) : el('p', { class: 'muted', style: 'margin:0' }, 'Nessun dato');
-  const obj = (o, names) => Object.entries(o || {}).sort((a, b) => b[1] - a[1]).map(([k, v]) => [(names && names[k]) || k, v]);
-  rc(body, el('div', { class: 'ov' },
-    el('div', { class: 'kpis' },
-      kpi(num(W.today), 'Visite oggi', 'Ieri ' + num(W.yesterday)),
-      kpi(num(W.visits), 'Visite', per),
-      kpi(num(clicked), 'Scaricano o chiedono il link', conv == null ? 'Ancora nessuna visita' : conv + '% delle visite · Windows ' + num(W.dl_win) + ' · Mac ' + num(W.dl_mac) + ' · email ' + num(W.mails)),
-      kpi(num(W.live), 'Sul sito adesso', 'Negli ultimi 30 minuti', W.live ? 'hot' : 'dim')),
-    linkRequests(W.requests),
-    S.sdays > 1 ? el('div', { class: 'cards' },
-      el('div', { class: 'card chart', style: 'grid-column:1/-1' }, el('h2', null, 'Giorno per giorno',
-        el('span', { class: 'leg' }, el('span', null, el('i', { style: 'background:#5598E7' }), 'Visite'), el('span', null, el('i', { style: 'background:#199E70' }), 'Click su Scarica'))),
-        siteChart(W.series))) : null,
-    el('div', { class: 'cards' },
-      el('div', { class: 'card' }, el('h2', null, 'Da dove arrivano'), srcRows(W.sources || [])),
-      el('div', { class: 'card' }, el('h2', null, 'Fin dove arrivano'), funnel(steps))),
-    el('div', { class: 'cards' },
-      el('div', { class: 'card' }, el('h2', null, 'Campagne'), (W.campaigns || []).length ? srcRows(W.campaigns, 'Campagna')
-        : el('p', { class: 'muted', style: 'margin:0' }, 'Nessuna campagna. Aggiungi ?utm_source=tiktok&utm_campaign=nome ai link che pubblichi per vederle qui separate.')),
-      el('div', { class: 'card' }, el('h2', null, 'Dispositivi'), barList(obj(W.devices, DEV_NAME)), el('h2', { style: 'margin-top:18px' }, 'Sistema'), barList(obj(W.os)))),
-    el('div', { class: 'cards' },
-      el('div', { class: 'card' }, el('h2', null, 'Lingua della pagina'), barList(obj(W.langs, { it: 'Italiano', en: 'Inglese' }))),
-      el('div', { class: 'card' }, el('h2', null, 'Schede guardate in "Cosa fa"'), barList(obj(W.tabs, TAB_NAME)))),
-    el('p', { class: 'muted fine' }, 'Conteggi anonimi: niente cookie e niente IP salvato. Una visita è una persona in un giorno. Chi ha attivato "non tracciare" nel browser non viene contato, quindi i numeri veri sono un po\' più alti.')));
-}
-// chi ha chiesto il link per il PC dal telefono: le email le vede solo chi gestisce gli utenti
-const REQ_STATUS = { sent: 'Inviata', pending: 'In invio', queued: 'In invio', error: 'Non inviata', failed: 'Non inviata' };
-function linkRequests(R) {
-  if (!R) return null;
-  const card = (...kids) => el('div', { class: 'cards' }, el('div', { class: 'card', style: 'grid-column:1/-1' }, el('h2', null, 'Chi ha chiesto il link via email'), ...kids));
-  if (R.hidden) return card(el('p', { class: 'muted', style: 'margin:0' }, num(R.count || 0) + ' richieste nel periodo. Gli indirizzi email li vede solo chi ha il permesso Utenti.'));
-  const list = R.list || [];
-  if (!list.length) return card(el('p', { class: 'muted', style: 'margin:0' }, 'Ancora nessuno nel periodo. Chi apre il sito dal telefono può farsi mandare il link per scaricare NoonFrame dal computer.'));
-  const news = list.filter((x) => x.news).length;
-  return card(
-    el('table', { class: 'tbl site-tbl req-tbl' },
-      el('thead', null, el('tr', null, el('th', null, 'Quando'), el('th', null, 'Email'), el('th', null, 'Da dove'), el('th', null, 'Novità'), el('th', null, 'Email del link'))),
-      el('tbody', null, ...list.map((x) => el('tr', null,
-        el('td', { class: 'muted' }, when(x.at)), el('td', { class: 'req-mail' }, x.email),
-        el('td', { 'data-l': 'Da dove' }, SRC_NAME[x.source] || SRC_NAME[String(x.source || '').replace(/^www\./, '')] || x.source || '—'),
-        el('td', { 'data-l': 'Novità' }, x.news ? 'Sì' : 'No'),
-        el('td', { 'data-l': 'Email del link', class: x.status === 'sent' ? '' : 'muted' }, REQ_STATUS[x.status] || x.status || '—'))))),
-    el('p', { class: 'muted fine', style: 'margin:10px 0 0' }, news
-      ? news + ' su ' + list.length + ' hanno chiesto anche le novità: solo a loro puoi scrivere per promozioni. Agli altri solo per il link o per aiutarli a installare.'
-      : 'Nessuno ha chiesto le novità: puoi scrivere solo per il link o per aiutarli a installare, non per promozioni.'));
-}
 // un testo che inizia con = + - @ (o tab, a capo) Excel lo eseguirebbe come formula: nomi e risposte li scrivono gli utenti
 const csvCell = (v) => { let s = String(v ?? ''); if (/^[=+\-@\t\r]/.test(s)) s = "'" + s; return '"' + s.replace(/"/g, '""') + '"'; };
-function siteChart(series) {
-  const W = 600, H = 200, P = { l: 28, r: 8, t: 10, b: 22 };
-  const s = svgEl('svg', { viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': 'Visite e click su Scarica per giorno' });
-  const days = series || [];
-  const max = Math.max(1, ...days.map((d) => Math.max(d.visits || 0, d.dl || 0)));
-  const nice = max <= 4 ? 4 : Math.ceil(max / 4) * 4;
-  const step = (W - P.l - P.r) / Math.max(1, days.length);
-  const x = (i) => P.l + (i + 0.5) * step, y = (v) => H - P.b - v / nice * (H - P.t - P.b);
-  for (let k = 0; k <= 4; k++) {
-    const v = nice * k / 4, yy = y(v);
-    s.append(svgEl('line', { x1: P.l, x2: W - P.r, y1: yy, y2: yy, stroke: 'rgba(246,244,239,.07)' }));
-    const t = svgEl('text', { x: P.l - 6, y: yy + 3, 'text-anchor': 'end', fill: '#8A867D', 'font-size': 10 }); t.textContent = Math.round(v); s.append(t);
-  }
-  const bw = Math.max(1.5, Math.min(18, step * 0.55));
-  const every = days.length > 45 ? 14 : days.length > 14 ? 7 : 1;
-  days.forEach((d, i) => {
-    if (d.visits) { const r = svgEl('rect', { x: x(i) - bw / 2, y: y(d.visits), width: bw, height: y(0) - y(d.visits), rx: 1.5, fill: '#5598E7' }); const tt = svgEl('title', {}); tt.textContent = shortDay(d.d) + ': ' + d.visits + ' visite, ' + (d.dl || 0) + ' click su Scarica'; r.append(tt); s.append(r); }
-    if (i % every === 0 || (i === days.length - 1 && i % every >= every / 2)) { const tx = svgEl('text', { x: x(i), y: H - 6, 'text-anchor': 'middle', fill: '#8A867D', 'font-size': 10 }); tx.textContent = shortDay(d.d); s.append(tx); }
-  });
-  if (days.length > 1) s.append(svgEl('polyline', { points: days.map((d, i) => x(i) + ',' + y(d.dl || 0)).join(' '), fill: 'none', stroke: '#199E70', 'stroke-width': 2, 'stroke-linejoin': 'round' }));
-  return s;
-}
-function funnel(steps) {
-  const top = Math.max(1, steps[0][1]);
-  return el('div', { class: 'funnel' }, ...steps.map(([label, n], i) => el('div', { class: 'fn-r' },
-    el('div', { class: 'fn-l' }, el('span', null, label), el('b', null, num(n)),
-      i ? el('small', null, steps[i - 1][1] ? Math.round(n / steps[i - 1][1] * 100) + '% del passo prima' : '—') : null),
-    el('span', { class: 'fn-t' }, el('i', { style: 'width:' + Math.max(1.5, n / top * 100) + '%' })))));
-}
-function launchChart(L) {
-  const W = 600, H = 200, P = { l: 28, r: 8, t: 10, b: 22 };
-  const s = svgEl('svg', { viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': 'Download, account e utenti attivi per giorno' });
-  const byDay = Object.fromEntries((L.series || []).map((d) => [String(d.d).slice(0, 10), d]));
-  const days = [...Array(L.days)].map((_, i) => { const d = new Date(new Date(L.date).getTime() + i * 864e5).toISOString().slice(0, 10); return byDay[d] || { d, dl: null, accounts: 0, active: 0, future: true }; });
-  const max = Math.max(1, ...days.map((d) => Math.max(d.dl || 0, d.accounts || 0, d.active || 0)));
-  const nice = max <= 4 ? 4 : Math.ceil(max / 4) * 4;
-  const step = (W - P.l - P.r) / days.length;
-  const x = (i) => P.l + (i + 0.5) * step, y = (v) => H - P.b - v / nice * (H - P.t - P.b);
-  for (let k = 0; k <= 4; k++) {
-    const v = nice * k / 4, yy = y(v);
-    s.append(svgEl('line', { x1: P.l, x2: W - P.r, y1: yy, y2: yy, stroke: 'rgba(246,244,239,.07)' }));
-    const tx = svgEl('text', { x: P.l - 6, y: yy + 3, 'text-anchor': 'end', fill: '#8A867D', 'font-size': 10 }); tx.textContent = Math.round(v); s.append(tx);
-  }
-  const bw = Math.max(1.5, step * 0.34);
-  days.forEach((d, i) => {
-    if (d.future) s.append(svgEl('rect', { x: x(i) - step / 2, y: P.t, width: step, height: H - P.t - P.b, fill: 'rgba(246,244,239,.025)' }));
-    if (d.dl) s.append(svgEl('rect', { x: x(i) - bw - 0.5, y: y(d.dl), width: bw, height: y(0) - y(d.dl), rx: 1.5, fill: '#5598E7' }));
-    if (d.accounts) s.append(svgEl('rect', { x: x(i) + 0.5, y: y(d.accounts), width: bw, height: y(0) - y(d.accounts), rx: 1.5, fill: '#3987E5' }));
-    if (i % 7 === 0 || (i === days.length - 1 && i % 7 >= 4)) { const tx = svgEl('text', { x: x(i), y: H - 6, 'text-anchor': 'middle', fill: '#8A867D', 'font-size': 10 }); tx.textContent = shortDay(d.d); s.append(tx); }
-  });
-  const past = days.filter((d) => !d.future);
-  if (past.length > 1) s.append(svgEl('polyline', { points: past.map((d, i) => x(i) + ',' + y(d.active || 0)).join(' '), fill: 'none', stroke: '#199E70', 'stroke-width': 2, 'stroke-linejoin': 'round' }));
-  if (past.length) { const i = past.length - 1; s.append(svgEl('circle', { cx: x(i), cy: y(past[i].active || 0), r: 3.5, fill: '#199E70' })); }
-  return s;
-}
-function launchGoals(main) {
-  const L = S.launch, t = L.targets || {};
-  const date = el('input', { class: 'search', type: 'date', value: String(L.date).slice(0, 10) });
-  const days = el('select', { class: 'search' }, ...[30, 45, 60, 90].map((d) => el('option', { value: String(d), selected: d === L.days }, d + ' giorni')));
-  const inputs = {};
-  const f = (k, label, hint) => { inputs[k] = el('input', { class: 'search', type: 'number', min: '0', step: '1', value: t[k] ?? '' }); return el('label', { class: 'fld' }, el('span', null, label), inputs[k], hint ? el('small', { class: 'muted' }, hint) : null); };
-  const bg = el('div', { class: 'modal-bg', onclick: (e) => { if (e.target === bg) bg.remove(); } }, el('div', { class: 'modal shop-modal', role: 'dialog', 'aria-label': 'Obiettivi del lancio' },
-    el('h2', null, 'Obiettivi del lancio'),
-    el('p', { class: 'muted', style: 'margin:0' }, 'Sono gli obiettivi da raggiungere alla fine del periodo. Ogni giorno il pannello ti dice se sei in linea.'),
-    el('div', { class: 'fgrid' }, el('label', { class: 'fld' }, el('span', null, 'Giorno del lancio'), date), el('label', { class: 'fld' }, el('span', null, 'Durata'), days)),
-    el('div', { class: 'fgrid' }, f('downloads', 'Download'), f('accounts', 'Account creati'), f('activation', 'Attivazione %', 'esportano un video'), f('d7', 'Tornano dopo 7 giorni %'), f('wau', 'Attivi in una settimana'), f('paid', 'Abbonati')),
-    el('div', { class: 'row' }, el('span', { class: 'grow' }), el('button', { class: 'btn', type: 'button', onclick: () => bg.remove() }, 'Annulla'),
-      el('button', { class: 'btn primary', type: 'button', onclick: async (e) => {
-        e.currentTarget.disabled = true;
-        const targets = Object.fromEntries(Object.entries(inputs).map(([k, i]) => [k, Math.max(0, +i.value || 0)]));
-        try { S.launch = await sql('launch_save', { date: date.value, days: +days.value, targets }); bg.remove(); toast('Obiettivi salvati'); renderLaunch(main); }
-        catch (x) { e.currentTarget.disabled = false; toast(explain(x)); }
-      } }, 'Salva'))));
-  document.body.append(bg);
-}
-
-// ------------------------------------------------------------------ task del team
-const TST = [['todo', 'Da fare'], ['doing', 'In corso'], ['review', 'Da controllare'], ['done', 'Fatte']];
-const PRIO = [['0', 'Bassa'], ['1', 'Normale'], ['2', 'Alta']];
-const AREAS_DEF = ['Sviluppo', 'Marketing', 'Design', 'Supporto', 'Contenuti'];
-const personName = (email) => { if (!email) return ''; const p = ((S.tasks && S.tasks.people) || []).find((x) => x.email === email); return (p && p.name) || email.split('@')[0]; };
-const initials = (email) => { const n = personName(email); return n.split(/\s+/).map((w) => w[0]).join('').slice(0, 2).toUpperCase(); };
-const dueInfo = (due, done) => {
-  if (!due) return null;
-  const d = new Date(due + 'T23:59:59'), days = Math.ceil((d - Date.now()) / 864e5);
-  const late = !done && days < 0, soon = !done && days >= 0 && days <= 1;
-  return { label: days === 0 ? 'Oggi' : days === 1 ? 'Domani' : shortDay(due), cls: late ? 'late' : soon ? 'soon' : '' };
-};
-// persone di una task: piu' persone (assignees) o tutto il team (everyone); le vecchie task hanno solo assignee
-const asgList = (k) => (k.assignees && k.assignees.length ? k.assignees : k.assignee ? [k.assignee] : []);
-const isMine = (k) => !!(k.everyone || asgList(k).includes(ME && ME.email));
-const unassigned = (k) => !k.everyone && !asgList(k).length;
-function asgLabel(everyone, list) {
-  if (everyone) return 'Tutto il team';
-  if (!list.length) return 'Nessuno';
-  if (list.length === 1) return personName(list[0]);
-  if (list.length === 2) return personName(list[0]) + ' e ' + personName(list[1]);
-  return list.length + ' persone';
-}
-function myOpenTasks() { return ((S.tasks && S.tasks.tasks) || []).filter((k) => isMine(k) && k.status !== 'done').length; }
-function renderTasks(main) {
-  const T = S.tasks;
-  const seg = el('div', { class: 'seg' }, ...[['all', 'Tutte'], ['mine', 'Mie'], ['none', 'Da assegnare']].map(([k, l]) =>
-    el('button', { type: 'button', 'aria-pressed': String(S.tf === k), onclick: () => { S.tf = k; S.tp = ''; renderTasks(main); } }, l)));
-  const who = el('select', { class: 'search', style: 'width:auto', 'aria-label': 'Filtra per persona' }, el('option', { value: '' }, 'Tutte le persone'),
-    ...((T && T.people) || []).map((p) => el('option', { value: p.email, selected: S.tp === p.email }, p.name || p.email)));
-  who.addEventListener('change', () => { S.tp = who.value; S.tf = 'all'; renderTasks(main); });
-  const body = el('div', { class: 'body board-body' });
-  rc(main, head('Task', seg, who, el('button', { class: 'btn primary', type: 'button', onclick: () => taskModal(null, {}, main) }, '＋ Nuova task')), body);
-  if (S.err) { rc(body, el('div', { class: 'err' }, S.err)); return; }
-  if (!T) { rc(body, el('div', { class: 'loading' }, 'Caricamento…')); return; }
-  const show = (k) => (S.tf !== 'mine' || isMine(k)) && (S.tf !== 'none' || unassigned(k)) && (!S.tp || k.everyone || asgList(k).includes(S.tp));
-  const tasks = T.tasks.filter(show);
-  const board = el('div', { class: 'board' });
-  for (const [st, label] of TST) {
-    const items = tasks.filter((k) => k.status === st).sort((a, b) => st === 'done' ? String(b.done_at).localeCompare(String(a.done_at)) : a.sort - b.sort);
-    const list = el('div', { class: 'col-list', 'data-st': st });
-    rc(list, ...(items.length ? items.map((k) => taskCard(k, main)) : [el('div', { class: 'col-empty' }, st === 'todo' ? 'Niente da fare. Aggiungi una task.' : st === 'done' ? 'Le task finite restano qui 30 giorni.' : 'Trascina qui una task')]));
-    list.addEventListener('dragover', (e) => { e.preventDefault(); list.classList.add('over'); });
-    list.addEventListener('dragleave', (e) => { if (!list.contains(e.relatedTarget)) list.classList.remove('over'); });
-    list.addEventListener('drop', (e) => { e.preventDefault(); list.classList.remove('over'); dropTask(+e.dataTransfer.getData('text/plain'), st, list, e.clientY, main); });
-    board.append(el('section', { class: 'col ' + st, 'aria-label': label },
-      el('div', { class: 'col-h' }, el('span', { class: 'cdot' }), el('b', null, label), el('i', null, items.length), el('span', { class: 'grow' }),
-        st !== 'done' ? el('button', { class: 'btn sm ghost', type: 'button', title: 'Nuova task in "' + label + '"', 'aria-label': 'Nuova task in ' + label, onclick: () => taskModal(null, { status: st }, main) }, '＋') : null),
-      list));
-  }
-  rc(body, board);
-}
-function taskAvatars(k) {
-  if (k.everyone) return el('span', { class: 'tk-av all', title: 'Tutto il team' }, 'Tutti');
-  const L = asgList(k);
-  if (!L.length) return el('span', { class: 'tk-av none', title: 'Da assegnare' }, '?');
-  const shown = L.slice(0, 3);
-  return el('span', { class: 'tk-avs', title: L.map(personName).join(', ') }, ...shown.map((e) => el('span', { class: 'tk-av' }, initials(e))),
-    L.length > 3 ? el('span', { class: 'tk-av more' }, '+' + (L.length - 3)) : null);
-}
-// scelta delle persone: tutto il team oppure una o piu' persone
-function asgPicker(people, everyone0, list0) {
-  let everyone = !!everyone0, sel = new Set(list0);
-  const btn = el('button', { class: 'search asg-btn', type: 'button', 'aria-haspopup': 'true', 'aria-expanded': 'false' });
-  const pop = el('div', { class: 'asg-pop', hidden: true, role: 'group', 'aria-label': 'Assegnata a' });
-  const wrap = el('div', { class: 'asg' }, btn, pop);
-  const paint = () => {
-    btn.textContent = asgLabel(everyone, [...sel]);
-    const opt = (on, label, onclick, sub) => el('button', { type: 'button', class: 'asg-o', role: 'checkbox', 'aria-checked': String(on), onclick },
-      el('span', { class: 'asg-ck' }, on ? '✓' : ''), el('span', { class: 'grow' }, label), sub ? el('small', null, sub) : null);
-    rc(pop,
-      opt(everyone, 'Tutto il team', () => { everyone = !everyone; if (everyone) sel.clear(); paint(); }, people.length + ' persone'),
-      el('div', { class: 'asg-sep' }),
-      ...people.map((p) => opt(!everyone && sel.has(p.email), (p.name || p.email) + (p.email === ME.email ? ' (tu)' : ''), () => {
-        everyone = false; if (sel.has(p.email)) sel.delete(p.email); else sel.add(p.email); paint(); })),
-      el('div', { class: 'asg-foot' }, el('button', { type: 'button', class: 'linkish', onclick: () => { everyone = false; sel.clear(); paint(); } }, 'Nessuno'),
-        el('span', { class: 'grow' }), el('button', { type: 'button', class: 'btn sm', onclick: () => toggle(false) }, 'Fatto')));
-  };
-  const outside = (e) => { if (!wrap.contains(e.target)) toggle(false); };
-  const onScroll = (e) => { if (!pop.contains(e.target)) toggle(false); };
-  const toggle = (on) => {
-    pop.hidden = !on; btn.setAttribute('aria-expanded', String(on));
-    if (on) {   // sopra la finestra (che scorre e taglierebbe la lista): posizione fissa vicino al pulsante
-      const r = btn.getBoundingClientRect(), below = innerHeight - r.bottom - 12, h = Math.min(300, Math.max(below, r.top - 12));
-      Object.assign(pop.style, { left: r.left + 'px', width: Math.max(240, r.width) + 'px', maxHeight: h + 'px',
-        top: (below >= Math.min(300, pop.scrollHeight) || below >= r.top ? r.bottom + 6 : Math.max(8, r.top - 6 - Math.min(h, pop.scrollHeight))) + 'px' });
-    }
-    if (on) setTimeout(() => { document.addEventListener('pointerdown', outside, true); document.addEventListener('scroll', onScroll, true); }, 0);
-    else { document.removeEventListener('pointerdown', outside, true); document.removeEventListener('scroll', onScroll, true); }
-  };
-  btn.addEventListener('click', () => toggle(pop.hidden));
-  paint();
-  return { el: wrap, value: () => ({ everyone, assignees: everyone ? [] : [...sel] }) };
-}
-function taskCard(k, main) {
-  const due = dueInfo(k.due, k.status === 'done');
-  const c = el('button', { class: 'tk' + (k.priority === 2 ? ' hi' : ''), type: 'button', draggable: 'true', 'data-id': k.id, onclick: () => taskModal(k, {}, main) },
-    el('span', { class: 'tk-t' }, k.title),
-    el('span', { class: 'tk-m' },
-      k.priority === 2 ? el('span', { class: 'chip hi' }, 'Alta') : null,
-      k.area ? el('span', { class: 'chip' }, k.area) : null,
-      due ? el('span', { class: 'chip due ' + due.cls }, due.label) : null,
-      k.comments ? el('span', { class: 'chip ghost', title: k.comments + ' commenti' }, '💬 ' + k.comments) : null,
-      k.report_id ? el('span', { class: 'chip ghost', title: 'Collegata a una segnalazione' }, 'Segnalazione') : null,
-      el('span', { class: 'grow' }),
-      taskAvatars(k)));
-  c.addEventListener('dragstart', (e) => { e.dataTransfer.setData('text/plain', String(k.id)); e.dataTransfer.effectAllowed = 'move'; c.classList.add('drag'); });
-  c.addEventListener('dragend', () => c.classList.remove('drag'));
-  return c;
-}
-async function dropTask(id, st, list, y, main) {
-  const k = S.tasks.tasks.find((x) => x.id === id); if (!k) return;
-  // posizione: fra le card sopra e sotto il punto in cui la lasci
-  const cards = [...list.querySelectorAll('.tk')].filter((c) => +c.dataset.id !== id);
-  const after = cards.find((c) => { const r = c.getBoundingClientRect(); return y < r.top + r.height / 2; });
-  const sortOf = (c) => (S.tasks.tasks.find((x) => x.id === +c.dataset.id) || {}).sort;
-  let sort;
-  if (!cards.length) sort = Date.now() / 1000;
-  else if (!after) sort = sortOf(cards[cards.length - 1]) + 1;
-  else { const i = cards.indexOf(after); sort = i === 0 ? sortOf(after) - 1 : (sortOf(cards[i - 1]) + sortOf(after)) / 2; }
-  if (k.status === st && k.sort === sort) return;
-  const before = { status: k.status, sort: k.sort, done_at: k.done_at };
-  Object.assign(k, { status: st, sort, done_at: st === 'done' ? (k.done_at || new Date().toISOString()) : null });
-  renderTasks(main);
-  try { Object.assign(k, await sql('task_save', { id, status: st, sort })); if (before.status !== st) toast(st === 'done' ? 'Fatta!' : 'Spostata in "' + TST.find((x) => x[0] === st)[1] + '"'); }
-  catch (e) { Object.assign(k, before); toast(explain(e)); }
-  ME.my_tasks = myOpenTasks(); paintMe(); renderTasks(main);
-}
-async function taskModal(k, def, main) {
-  if (!S.tasks) { try { S.tasks = await sql('tasks'); } catch (e) { toast(explain(e)); return; } }
-  const isNew = !k; k = k || { title: '', notes: '', status: 'todo', priority: 1, assignee: null, assignees: [], everyone: false, due: null, area: '', ...def };
-  const title = el('input', { class: 'search tk-title', placeholder: 'Cosa c\'è da fare?', value: k.title, maxlength: '200', 'aria-label': 'Titolo' });
-  const notes = el('textarea', { class: 'note', placeholder: 'Dettagli, link, come capire che è finita…', maxlength: '4000', 'aria-label': 'Dettagli' }); notes.value = k.notes || '';
-  const status = el('select', { class: 'search' }, ...TST.map(([v, l]) => el('option', { value: v, selected: k.status === v }, l)));
-  let prio = String(k.priority ?? 1);
-  const prioSeg = el('div', { class: 'seg' });
-  const paintPrio = () => rc(prioSeg, ...PRIO.map(([v, l]) => el('button', { type: 'button', 'aria-pressed': String(prio === v), onclick: () => { prio = v; paintPrio(); } }, l)));
-  paintPrio();
-  const asg = asgPicker(S.tasks.people, k.everyone, asgList(k));
-  const due = el('input', { class: 'search', type: 'date', value: k.due || '' });
-  const areas = [...new Set([...AREAS_DEF, ...(S.tasks.areas || [])])];
-  const area = el('input', { class: 'search', list: 'tk-areas', placeholder: 'es. Marketing', value: k.area || '', maxlength: '30' });
-  const dl = el('datalist', { id: 'tk-areas' }, ...areas.map((a) => el('option', { value: a })));
-  const comments = el('div', { class: 'tk-comments' });
-  const msg = el('textarea', { class: 'note', placeholder: 'Scrivi un commento…', style: 'min-height:56px', maxlength: '2000' });
-  const paintComments = (list) => rc(comments, ...(list.length ? list.map((c) => el('div', { class: 'cm' }, el('span', { class: 'tk-av' }, (c.name || c.author)[0].toUpperCase()),
-    el('div', null, el('div', { class: 'cm-h' }, el('b', null, c.name || c.author.split('@')[0]), el('time', null, when(c.at))), el('p', null, c.text)))) : [el('p', { class: 'muted', style: 'margin:0' }, 'Ancora nessun commento.')]));
-  if (!isNew) { rc(comments, el('p', { class: 'muted' }, 'Caricamento…')); sql('task_comments', { id: k.id }).then(paintComments).catch((e) => rc(comments, el('p', { class: 'gate-err' }, explain(e)))); }
-  const close = () => { bg.remove(); document.removeEventListener('keydown', esc); };
-  const esc = (e) => { if (e.key === 'Escape') close(); };
-  document.addEventListener('keydown', esc);
-  const canDelete = !isNew && (k.created_by === ME.email || CAN('team'));
-  let armed = false;
-  const delBtn = canDelete ? el('button', { class: 'btn bad', type: 'button', onclick: async (e) => {
-    if (!armed) { armed = true; e.currentTarget.textContent = 'Conferma: elimina'; return; }
-    e.currentTarget.disabled = true;
-    try { await sql('task_archive', { id: k.id }); S.tasks.tasks = S.tasks.tasks.filter((x) => x.id !== k.id); close(); toast('Task eliminata'); ME.my_tasks = myOpenTasks(); paintMe(); if (S.view === 'tasks') renderTasks(main); }
-    catch (x) { e.currentTarget.disabled = false; toast(explain(x)); }
-  } }, 'Elimina') : null;
-  const save = async (e) => {
-    const ti = title.value.trim(); if (!ti) { title.focus(); toast('Scrivi cosa c\'è da fare'); return; }
-    e.currentTarget.disabled = true;
-    const patch = { title: ti, notes: notes.value, status: status.value, priority: +prio, ...asg.value(), due: due.value || null, area: area.value.trim() || null };
-    if (isNew && k.report_id) patch.report_id = k.report_id;
-    try {
-      const r = await sql('task_save', isNew ? patch : { id: k.id, ...patch });
-      if (isNew) S.tasks.tasks.push(r); else Object.assign(S.tasks.tasks.find((x) => x.id === k.id) || {}, r);
-      if (r.area && !S.tasks.areas.includes(r.area)) S.tasks.areas.push(r.area);
-      close(); toast(isNew ? 'Task creata' + (r.everyone || (asgList(r).length && !(asgList(r).length === 1 && asgList(r)[0] === ME.email)) ? ' e assegnata a ' + asgLabel(r.everyone, asgList(r)) : '') : 'Task salvata');
-      ME.my_tasks = myOpenTasks(); paintMe(); if (S.view === 'tasks') renderTasks(main);
-    } catch (x) { e.currentTarget.disabled = false; toast(explain(x)); }
-  };
-  title.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); saveBtn.click(); } });
-  const saveBtn = el('button', { class: 'btn primary', type: 'button', onclick: save }, isNew ? 'Crea task' : 'Salva');
-  const bg = el('div', { class: 'modal-bg', onclick: (e) => { if (e.target === bg) close(); } }, el('div', { class: 'modal shop-modal tk-modal', role: 'dialog', 'aria-label': isNew ? 'Nuova task' : 'Task' },
-    el('div', { class: 'row' }, el('h2', { class: 'grow' }, isNew ? 'Nuova task' : 'Task'), el('button', { class: 'btn sm ghost', type: 'button', onclick: close, 'aria-label': 'Chiudi' }, '✕')),
-    title, notes,
-    el('div', { class: 'fgrid' }, el('label', { class: 'fld' }, el('span', null, 'Stato'), status), el('div', { class: 'fld' }, el('span', null, 'Assegnata a'), asg.el),
-      el('label', { class: 'fld' }, el('span', null, 'Scadenza'), due), el('label', { class: 'fld' }, el('span', null, 'Area'), area, dl)),
-    el('div', { class: 'fld' }, el('span', null, 'Priorità'), prioSeg),
-    k.report_id ? el('div', { class: 'row' }, el('span', { class: 'muted' }, 'Collegata a una segnalazione'), CAN('reports') ? el('button', { class: 'linkish', type: 'button', onclick: () => { close(); S.rsel = k.report_id; S.rtab = 'all'; go('reports'); } }, 'Apri') : null) : null,
-    isNew ? null : el('details', { class: 'box', open: true }, el('summary', null, 'Commenti'), comments,
-      el('div', { class: 'row', style: 'margin-top:8px' }, msg, el('button', { class: 'btn sm', type: 'button', onclick: async (e) => {
-        const tx = msg.value.trim(); if (!tx) { msg.focus(); return; }
-        e.currentTarget.disabled = true;
-        try { paintComments(await sql('task_comments', { id: k.id, text: tx })); msg.value = ''; const kk = S.tasks.tasks.find((x) => x.id === k.id); if (kk) kk.comments = (kk.comments || 0) + 1; if (S.view === 'tasks') renderTasks(main); }
-        catch (x) { toast(explain(x)); }
-        e.currentTarget.disabled = false;
-      } }, 'Commenta'))),
-    isNew ? null : el('p', { class: 'muted', style: 'margin:0;font-size:12px' }, 'Creata da ' + personName(k.created_by) + ' ' + when(k.created_at) + (k.updated_at !== k.created_at ? ' · modificata ' + when(k.updated_at) : '')),
-    el('div', { class: 'row' }, delBtn, el('span', { class: 'grow' }), el('button', { class: 'btn', type: 'button', onclick: close }, 'Annulla'), saveBtn)));
-  document.body.append(bg);
-  if (isNew) setTimeout(() => title.focus(), 30);
-}
 // ------------------------------------------------------------------ creator: email trovate dal team, bozze e invio
 const CR_PLAT = [['twitch', 'Twitch'], ['kick', 'Kick'], ['tiktok', 'TikTok'], ['youtube', 'YouTube'], ['instagram', 'Instagram'], ['altro', 'Altro']];
 const CR_ST = { nuovo: ['Da mandare', ''], in_coda: ['In coda', 'wait'], inviata: ['Inviata', 'done'], risposto: ['Ha risposto', 'done'], errore: ['Errore', 'bad'], no: ['Non contattare', 'no'], ig: ['Contattato su IG', 'done'] };
@@ -1678,7 +993,7 @@ function platOf(link) {
   return /twitch\.tv/.test(l) ? 'twitch' : /kick\.com/.test(l) ? 'kick' : /tiktok\.com/.test(l) ? 'tiktok' : /youtu(\.be|be\.com)/.test(l) ? 'youtube' : /instagram\.com/.test(l) ? 'instagram' : '';
 }
 const safeLink = (u) => (/^https?:\/\//i.test(u || '') ? u : null);
-async function crReload(main) { try { S.cr = await sql('creators'); } catch (e) { toast(explain(e)); } if (S.view === 'creators') renderCreators(main); if (S.view === 'mail') renderMail(main); }
+async function crReload(main) { try { S.cr = await sql('creators'); } catch (e) { toast(explain(e)); } if (S.view === 'mail') renderMail(main); }
 function tplSelect(value, onchange, opts = {}) {
   const all = (S.cr && S.cr.templates) || [];
   const grp = (k, label) => { const l = all.filter((t) => tplKind(t) === k); return l.length ? el('optgroup', { label }, ...l.map((t) => el('option', { value: t.id, selected: value === t.id }, t.name))) : null; };
@@ -1688,122 +1003,6 @@ function tplSelect(value, onchange, opts = {}) {
   return s;
 }
 
-function renderCreators(main) {
-  const C = S.cr;
-  const q = el('input', { class: 'search', type: 'search', placeholder: 'Cerca nome, email o canale', value: S.crq || '', 'aria-label': 'Cerca creator' });
-  q.addEventListener('input', () => { S.crq = q.value; paintList(); });
-  const add = el('button', { class: 'btn primary', type: 'button', onclick: () => creatorModal(null, main) }, '＋ Aggiungi creator');
-  const paste = el('button', { class: 'btn', type: 'button', onclick: () => pasteModal(main) }, 'Incolla una lista');
-  const body = el('div', { class: 'body cr-body' });
-  rc(main, head('Creator', q, paste, add), body);
-  if (S.err) { rc(body, el('div', { class: 'err' }, S.err)); return; }
-  if (!C) { rc(body, el('div', { class: 'loading' }, 'Caricamento…')); return; }
-  const F = [['all', 'Tutti'], ['ready', 'Pronti da mandare'], ['notpl', 'Senza bozza'], ['ig', 'Da scrivere su IG'], ['sent', 'Contattati'], ['replied', 'Hanno risposto'], ['err', 'Errori']];
-  const test = { all: () => true, ready: (c) => c.email && (c.status === 'nuovo' || c.status === 'errore') && c.template_id && tplKind(crTpl(c.template_id)) === 'email', notpl: (c) => c.email && !c.template_id && c.status === 'nuovo',
-    ig: (c) => !c.email && c.status === 'nuovo', sent: (c) => c.status === 'inviata' || c.status === 'in_coda' || c.status === 'ig', replied: (c) => c.status === 'risposto', err: (c) => c.status === 'errore' };
-  S.crf = S.crf || 'all';
-  const count = (k) => C.creators.filter(test[k]).length;
-  const seg = el('div', { class: 'seg' }, ...F.map(([k, l]) => el('button', { type: 'button', 'aria-pressed': String(S.crf === k), onclick: () => { S.crf = k; S.crsel = new Set(); renderCreators(main); } }, l, el('i', { class: 'segn' }, count(k)))));
-  const who = el('select', { class: 'search', style: 'width:auto', 'aria-label': 'Trovati da' }, el('option', { value: '' }, 'Trovati da tutti'),
-    ...C.people.map((p) => el('option', { value: p.email, selected: S.crw === p.email }, p.name || p.email)));
-  who.addEventListener('change', () => { S.crw = who.value; paintList(); });
-  S.crsel = S.crsel || new Set();
-  const bulk = el('div', { class: 'cr-bulk' });
-  const list = el('div', { class: 'tblwrap' });
-  rc(body, el('div', { class: 'cr-bar' }, seg, el('span', { class: 'grow' }), who), bulk, list);
-
-  function rows() {
-    const qq = (S.crq || '').trim().toLowerCase();
-    return C.creators.filter(test[S.crf]).filter((c) => (!S.crw || c.added_by === S.crw) && (!qq || c.name.toLowerCase().includes(qq) || (c.email || '').includes(qq) || (c.channels || []).some((h) => String(h.link || '').toLowerCase().includes(qq))));
-  }
-  function paintBulk() {
-    const n = S.crsel.size;
-    if (!n) { rc(bulk); bulk.hidden = true; return; }
-    bulk.hidden = false;
-    const pick = tplSelect(null, null, { empty: 'Scegli la bozza…' });
-    rc(bulk, el('b', null, n === 1 ? '1 selezionato' : n + ' selezionati'), el('span', null, 'Assegna'), pick,
-      el('button', { class: 'btn sm primary', type: 'button', onclick: async (e) => {
-        const tid = pick.value ? +pick.value : null; if (!tid) { pick.focus(); toast('Scegli una bozza'); return; }
-        e.currentTarget.disabled = true;
-        const ids = [...S.crsel]; let ok = 0;
-        for (let i = 0; i < ids.length; i += 6) {
-          const res = await Promise.allSettled(ids.slice(i, i + 6).map((id) => sql('creator_save', { id, template_id: tid })));
-          res.forEach((r) => { if (r.status === 'fulfilled') { ok++; const c = C.creators.find((x) => x.id === r.value.id); if (c) Object.assign(c, r.value); } });
-        }
-        toast('Bozza assegnata a ' + ok + (ok === 1 ? ' creator' : ' creator')); S.crsel = new Set(); renderCreators(main);
-      } }, 'Assegna'),
-      el('span', { class: 'grow' }),
-      el('button', { class: 'btn sm ghost', type: 'button', onclick: () => { S.crsel = new Set(); paintList(); } }, 'Deseleziona'));
-  }
-  function paintList() {
-    const R = rows();
-    paintBulk();
-    if (!C.creators.length) { rc(list, el('div', { class: 'empty cr-empty' }, el('b', null, 'Ancora nessun creator'), el('p', null, 'Aggiungi il primo con nome ed email, oppure incolla una lista intera: una riga per creator.'))); return; }
-    if (!R.length) { rc(list, el('div', { class: 'empty' }, 'Nessun creator con questi filtri.')); return; }
-    const all = R.length && R.every((c) => S.crsel.has(c.id));
-    const allCb = el('input', { type: 'checkbox', checked: all, 'aria-label': 'Seleziona tutti' });
-    allCb.addEventListener('change', () => { R.forEach((c) => (allCb.checked ? S.crsel.add(c.id) : S.crsel.delete(c.id))); paintList(); });
-    rc(list, el('table', { class: 'tbl cr-tbl' },
-      el('thead', null, el('tr', null, el('th', { class: 'ck' }, allCb), el('th', null, 'Creator'), el('th', null, 'Email'), el('th', null, 'Bozza'), el('th', null, 'Stato'), el('th', { class: 'hide-m' }, 'Trovato da'), el('th', null, ''))),
-      el('tbody', null, ...R.map((c) => {
-        const cb = el('input', { type: 'checkbox', checked: S.crsel.has(c.id), 'aria-label': 'Seleziona ' + c.name });
-        cb.addEventListener('change', () => { if (cb.checked) S.crsel.add(c.id); else S.crsel.delete(c.id); paintBulk(); allCb.checked = R.every((x) => S.crsel.has(x.id)); });
-        const locked = c.status === 'in_coda' || c.status === 'inviata';
-        const ct = crTpl(c.template_id), miss = tplMissing(c, ct);
-        const tsel = locked ? el('span', { class: 'muted' }, ct ? ct.name : '—')
-          : el('button', { class: 'cr-tplbtn' + (ct ? '' : ' empty'), type: 'button', 'data-tip': ct ? 'Cambia bozza o completa i campi' : 'Scegli la bozza e completa i campi', onclick: () => fillsModal(c, main) },
-            el('span', { class: 'cr-tplk ' + (ct ? tplKind(ct) : '') }, ct ? (tplKind(ct) === 'dm' ? 'DM' : 'Email') : '＋'),
-            el('span', { class: 'cr-tpln' }, ct ? ct.name : 'Scegli bozza'),
-            ct && miss.length ? el('i', { class: 'cr-miss', title: 'Campi da completare: ' + miss.join(', ') }, miss.length) : null);
-        const [stl, stc] = CR_ST[c.status] || [c.status, ''];
-        return el('tr', { class: S.crsel.has(c.id) ? 'sel' : '' },
-          el('td', { class: 'ck' }, cb),
-          el('td', null, el('div', { class: 'cr-who' }, el('b', null, c.name), chanChips(c))),
-          el('td', { class: 'cr-mail' }, c.email || noMailCell(c, () => paintList())),
-          el('td', null, tsel),
-          el('td', null, el('span', { class: 'pill ' + stc, title: c.last_error || '' }, stl)),
-          el('td', { class: 'hide-m' }, el('span', { class: 'muted' }, crName(c.added_by) + ' · ' + when(c.created_at))),
-          el('td', { style: 'text-align:right;white-space:nowrap' }, el('button', { class: 'btn sm ghost', type: 'button', onclick: () => creatorModal(c, main) }, 'Modifica')));
-      }))));
-  }
-  paintList();
-}
-
-const fmtFol = (n) => { n = +n || 0; return n >= 1e6 ? (n / 1e6).toFixed(n >= 1e7 ? 0 : 1).replace('.', ',').replace(',0', '') + 'M' : n >= 1e3 ? (n / 1e3).toFixed(n >= 1e5 ? 0 : 1).replace('.', ',').replace(',0', '') + 'k' : String(n); };
-// follower scritti come 12500, 12.500, 12,5k, 1.2M
-function parseFol(v) {
-  const t = String(v || '').trim().toLowerCase().replace(/\s/g, ''); if (!t) return null;
-  const m = t.match(/^(\d+(?:[.,]\d+)?)([km]?)$/); if (!m) return NaN;
-  const k = m[2] === 'k' ? 1e3 : m[2] === 'm' ? 1e6 : 1;
-  const num = k > 1 ? parseFloat(m[1].replace(',', '.')) : parseInt(m[1].replace(/[.,]/g, ''), 10);
-  return Math.round(num * k);
-}
-function chanChips(c) {
-  const ch = c.channels && c.channels.length ? c.channels : c.platform || c.link ? [{ platform: c.platform || 'altro', link: c.link }] : [];
-  if (!ch.length) return el('span', { class: 'muted' }, 'Nessun canale');
-  return el('span', { class: 'chs' }, ...ch.map((x) => {
-    const lbl = (CR_PLAT.find((p) => p[0] === x.platform) || [0, 'Altro'])[1], lk = safeLink(x.link);
-    const inner = [el('b', null, lbl), x.followers != null ? el('span', null, fmtFol(x.followers)) : null];
-    return lk ? el('a', { class: 'ch ' + x.platform, href: lk, target: '_blank', rel: 'noopener noreferrer', title: x.link }, ...inner) : el('span', { class: 'ch ' + x.platform, title: x.link || '' }, ...inner);
-  }));
-}
-// creator senza email: si scrive su Instagram (apri il profilo, copia il messaggio della bozza, segna come contattato)
-function noMailCell(c, repaint) {
-  const ig = igLink(c), t = crTpl(c.template_id);
-  const box = el('div', { class: 'cr-ig' }, el('span', { class: 'cr-noig' }, ig ? 'Nessuna email · scrivi su IG' : 'Nessuna email · manca Instagram'));
-  const acts = el('div', { class: 'cr-igacts' },
-    ig ? el('a', { class: 'btn sm', href: ig, target: '_blank', rel: 'noopener noreferrer' }, 'Apri Instagram') : null,
-    t ? el('button', { class: 'btn sm ghost', type: 'button', title: 'Copia il testo della bozza con il suo nome, da incollare in DM', onclick: async () => {
-      try { await navigator.clipboard.writeText(fillTpl(t.body, c.name, c.fills)); toast('Messaggio copiato: incollalo in DM'); } catch (e) { toast('Copia non riuscita'); }
-    } }, 'Copia messaggio') : null,
-    c.status === 'nuovo' ? el('button', { class: 'btn sm ghost', type: 'button', onclick: async (e) => {
-      e.currentTarget.disabled = true;
-      try { Object.assign(c, await sql('creator_save', { id: c.id, status: 'ig' })); toast(c.name + ': contattato su IG'); } catch (x) { toast(explain(x)); }
-      repaint();
-    } }, 'Segna contattato') : null);
-  if (acts.childNodes.length) box.append(acts);
-  return box;
-}
 // i campi da completare di una bozza (tranne {nome}) e l'anteprima del messaggio per quel creator
 function fillFields(t, getName, fills, onInput) {
   if (!t) return [];
@@ -1838,7 +1037,7 @@ function fillsModal(c, main) {
   const esc = (e) => { if (e.key === 'Escape') close(); };
   document.addEventListener('keydown', esc);
   const save = async () => {
-    try { Object.assign(c, await sql('creator_save', { id: c.id, template_id: tpl.value ? +tpl.value : null, fills })); close(); toast(tpl.value ? 'Bozza assegnata' : 'Bozza tolta'); renderCreators(main); }
+    try { Object.assign(c, await sql('creator_save', { id: c.id, template_id: tpl.value ? +tpl.value : null, fills })); close(); toast(tpl.value ? 'Bozza assegnata' : 'Bozza tolta'); if (S.view === 'mail') renderMail(main); }
     catch (e) { toast(explain(e)); }
   };
   const bg = el('div', { class: 'modal-bg', onclick: (e) => { if (e.target === bg) close(); } }, el('div', { class: 'modal shop-modal cr-modal', role: 'dialog', 'aria-label': 'Bozza per ' + c.name },
@@ -1848,170 +1047,6 @@ function fillsModal(c, main) {
   document.body.append(bg);
   setTimeout(() => (box.querySelector('input') || tpl).focus(), 30);
 }
-// stesso controllo del database (admin_api.handle_key / name_key): niente doppioni con lo stesso nome o handle
-const RESERVED_SEG = ['watch','live','video','videos','p','reel','reels','shorts','s','share','profile','home','embed','clip','clips','popout','directory','search','explore','stories','tv'];
-function handleKey(u) {
-  const l = String(u || '').trim().toLowerCase().replace(/^(https?:\/\/)?(www\.|m\.)?/, '').replace(/[?#].*$/, '').replace(/\/+$/, '');
-  if (!l) return null;
-  let h;
-  if (!l.includes('/')) { if (/\.(com|tv|it|net|org|ee|gg|me|io|be|ly|co)$/.test(l)) return null; h = l; }
-  else { const s = l.split('/').slice(1); h = s[0]; if (['channel', 'c', 'user'].includes(h)) h = s[1]; else if (RESERVED_SEG.includes(h)) return null; }
-  h = String(h || '').replace(/[^a-z0-9]/g, '');
-  return h.length >= 3 ? h : null;
-}
-const nameKey = (n) => { const k = String(n || '').toLowerCase().replace(/[^a-z0-9]/g, ''); return k.length >= 3 ? k : null; };
-function crDup(name, channels, skip) {
-  const mine = new Set([nameKey(name), ...(channels || []).map((h) => handleKey(h.link))].filter(Boolean));
-  if (!mine.size) return null;
-  return ((S.cr && S.cr.creators) || []).find((c) => c.id !== skip && (mine.has(nameKey(c.name)) || (c.channels || []).some((h) => mine.has(handleKey(h.link))))) || null;
-}
-function creatorModal(c, main) {
-  const isNew = !c; c = c || { name: '', email: '', channels: [], template_id: (S.cr.templates[0] || {}).id || null, status: 'nuovo' };
-  const name = el('input', { class: 'search', placeholder: 'Nome del creator', value: c.name, maxlength: '120', 'aria-label': 'Nome' });
-  const email = el('input', { class: 'search', type: 'email', placeholder: 'email@esempio.com', value: c.email || '', autocomplete: 'off', 'aria-label': 'Email' });
-  // non tutti i creator hanno un'email: in quel caso si contatta su Instagram
-  const noMail = el('input', { type: 'checkbox', checked: !isNew && !c.email ? true : null });
-  const syncMail = () => { email.disabled = noMail.checked; email.placeholder = noMail.checked ? 'Nessuna email: lo scriviamo su Instagram' : 'email@esempio.com'; if (noMail.checked) email.value = ''; };
-  noMail.addEventListener('change', () => { syncMail(); if (!noMail.checked) email.focus(); else if (!rows.some((r) => r.platform === 'instagram')) { if (rows.length === 1 && !rows[0].platform && !rows[0].link) rows[0].platform = 'instagram'; else rows.push({ platform: 'instagram', link: '', followers: '' }); paintCh(); } });
-  syncMail();
-  // canali: una riga per piattaforma, ognuna con link e follower
-  let rows = (c.channels && c.channels.length ? c.channels : c.platform || c.link ? [{ platform: c.platform, link: c.link }] : [{ platform: '', link: '' }]).map((x) => ({ platform: x.platform || '', link: x.link || '', followers: x.followers != null ? String(x.followers) : '' }));
-  const chBox = el('div', { class: 'chbox' });
-  const paintCh = () => {
-    const used = new Set(rows.map((r) => r.platform).filter(Boolean));
-    rc(chBox, ...rows.map((r, i) => {
-      const pl = el('select', { class: 'search', 'aria-label': 'Piattaforma' }, el('option', { value: '' }, 'Piattaforma'),
-        ...CR_PLAT.map(([v, l]) => el('option', { value: v, selected: r.platform === v, disabled: v !== r.platform && used.has(v) && v !== 'altro' ? true : null }, l)));
-      pl.addEventListener('change', () => { r.platform = pl.value; paintCh(); });
-      const lk = el('input', { class: 'search', placeholder: 'Link o nome del canale', value: r.link, maxlength: '300', 'aria-label': 'Link del canale' });
-      lk.addEventListener('input', () => { r.link = lk.value; const p = platOf(lk.value); if (p && !r.platform && !used.has(p)) { r.platform = p; pl.value = p; } });
-      const fo = el('input', { class: 'search', placeholder: 'Follower', value: r.followers, inputmode: 'numeric', 'aria-label': 'Follower' });
-      fo.addEventListener('input', () => { r.followers = fo.value; fo.classList.toggle('bad', Number.isNaN(parseFol(fo.value))); });
-      [lk, fo].forEach((x) => x.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); save(isNew); } }));
-      return el('div', { class: 'chrow' }, pl, lk, fo,
-        el('button', { class: 'btn sm ghost', type: 'button', 'aria-label': 'Togli questa piattaforma', title: 'Togli', onclick: () => { rows.splice(i, 1); if (!rows.length) rows.push({ platform: '', link: '', followers: '' }); paintCh(); } }, '✕'));
-    }), rows.length < 6 ? el('button', { class: 'linkish', type: 'button', onclick: () => { rows.push({ platform: '', link: '', followers: '' }); paintCh(); chBox.querySelectorAll('.chrow select')[rows.length - 1]?.focus(); } }, '＋ Aggiungi un\'altra piattaforma') : null);
-  };
-  paintCh();
-  const dupBox = el('div', { class: 'cr-dup', role: 'status', 'aria-live': 'polite' });
-  const checkDup = () => {
-    const d = crDup(name.value, rows, isNew ? null : c.id);
-    rc(dupBox, d ? el('span', null, el('b', null, 'Già in lista: '), d.name + ' (trovato da ' + crName(d.added_by) + '). Stesso nome o handle: non si può aggiungere di nuovo.') : null);
-    dupBox.hidden = !d;
-    return d;
-  };
-  name.addEventListener('input', checkDup); chBox.addEventListener('input', checkDup); chBox.addEventListener('change', checkDup);
-  checkDup();
-  const tpl = tplSelect(c.template_id, null);
-  let fills = { ...(c.fills || {}) };
-  const fillBox = el('div', { class: 'cr-fills' });
-  const paintFills = () => rc(fillBox, ...fillFields(crTpl(tpl.value ? +tpl.value : null), () => name.value.trim() || 'Nome', fills));
-  tpl.addEventListener('change', paintFills); name.addEventListener('input', () => fillBox.querySelector('.cr-fpv') && paintFills());
-  paintFills();
-  const st = el('select', { class: 'search', 'aria-label': 'Stato', disabled: c.status === 'in_coda' ? true : null },
-    ...[['nuovo', 'Da contattare'], ['ig', 'Contattato su IG'], ['risposto', 'Ha risposto'], ['no', 'Non contattare']].map(([v, l]) => el('option', { value: v, selected: c.status === v }, l)),
-    ['inviata', 'in_coda', 'errore'].includes(c.status) ? el('option', { value: '', selected: true }, CR_ST[c.status][0]) : null);
-  const close = () => { bg.remove(); document.removeEventListener('keydown', esc); };
-  const esc = (e) => { if (e.key === 'Escape') close(); };
-  document.addEventListener('keydown', esc);
-  async function save(again) {
-    const channels = [];
-    for (const r of rows) {
-      if (!r.platform && !r.link.trim() && !r.followers.trim()) continue;
-      const f = parseFol(r.followers);
-      if (Number.isNaN(f)) { toast('Follower non validi: scrivi un numero, per esempio 12500 o 12,5k'); return; }
-      let link = r.link.trim(); if (link && !/^https?:\/\//i.test(link) && /\.[a-z]{2,}\//i.test(link)) link = 'https://' + link;
-      channels.push({ platform: r.platform || platOf(link) || 'altro', link, followers: f });
-    }
-    const patch = { name: name.value.trim(), email: email.value.trim(), channels, template_id: tpl.value ? +tpl.value : null, fills };
-    if (!patch.name) { name.focus(); toast('Scrivi il nome'); return; }
-    const dd = crDup(patch.name, channels, isNew ? null : c.id); if (dd) { checkDup(); toast('Già in lista: ' + dd.name + ' (trovato da ' + crName(dd.added_by) + ')'); return; }
-    if (noMail.checked) {
-      patch.email = '';
-      if (!channels.some((x) => x.platform === 'instagram' && x.link)) { toast('Senza email serve il link Instagram per scrivergli'); return; }
-    } else if (!EMAIL_RE.test(patch.email)) { email.focus(); toast(patch.email ? 'Email non valida' : 'Scrivi l\'email, oppure spunta «Nessuna email»'); return; }
-    if (!isNew && st.value) patch.status = st.value;
-    try {
-      const r = await sql('creator_save', isNew ? patch : { id: c.id, ...patch });
-      if (isNew) S.cr.creators.unshift(r); else Object.assign(S.cr.creators.find((x) => x.id === c.id) || {}, r);
-      toast(isNew ? r.name + ' aggiunto' : 'Salvato');
-      if (again) { name.value = ''; email.value = ''; noMail.checked = false; syncMail(); fills = {}; paintFills(); rows = [{ platform: '', link: '', followers: '' }]; paintCh(); checkDup(); name.focus(); renderCreators(main); return; }
-      close(); renderCreators(main);
-    } catch (e) { toast(explain(e)); }
-  }
-  [name, email].forEach((i) => i.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); save(isNew); } }));
-  let armed = false;
-  const del = isNew ? null : el('button', { class: 'btn bad', type: 'button', onclick: async (e) => {
-    if (!armed) { armed = true; e.currentTarget.textContent = 'Conferma: elimina'; return; }
-    try { await sql('creator_remove', { id: c.id }); S.cr.creators = S.cr.creators.filter((x) => x.id !== c.id); close(); toast('Creator eliminato'); renderCreators(main); } catch (x) { toast(explain(x)); }
-  } }, 'Elimina');
-  const bg = el('div', { class: 'modal-bg', onclick: (e) => { if (e.target === bg) close(); } }, el('div', { class: 'modal shop-modal cr-modal', role: 'dialog', 'aria-label': isNew ? 'Nuovo creator' : 'Creator' },
-    el('div', { class: 'row' }, el('h2', { class: 'grow' }, isNew ? 'Nuovo creator' : c.name), el('button', { class: 'btn sm ghost', type: 'button', onclick: close, 'aria-label': 'Chiudi' }, '✕')),
-    el('div', { class: 'fgrid two' }, el('label', { class: 'fld' }, el('span', null, 'Nome'), name), el('div', { class: 'fld' }, el('span', null, 'Email'), email, el('label', { class: 'cr-nomail' }, noMail, el('span', null, 'Nessuna email (lo contattiamo su Instagram)')))),
-    el('div', { class: 'fld' }, el('span', null, 'Piattaforme e follower'), chBox), dupBox,
-    el('div', { class: 'fgrid two' }, el('label', { class: 'fld' }, el('span', null, 'Bozza (email o messaggio)'), tpl), isNew ? el('span') : el('label', { class: 'fld' }, el('span', null, 'Stato'), st)),
-    fillBox,
-    el('p', { class: 'muted', style: 'margin:0;font-size:12px' }, isNew ? 'Trovato da: ' + crName(ME.email) + ' (preso dal tuo account). Invio: salva e passa al prossimo.'
-      : 'Trovato da ' + crName(c.added_by) + ' ' + when(c.created_at) + (c.sent_at ? ' · mail inviata ' + when(c.sent_at) : '') + (c.last_error ? ' · errore: ' + c.last_error : '')),
-    el('div', { class: 'row' }, del, el('span', { class: 'grow' }), el('button', { class: 'btn', type: 'button', onclick: close }, 'Annulla'),
-      isNew ? el('button', { class: 'btn', type: 'button', onclick: () => save(true) }, 'Salva e aggiungi un altro') : null,
-      el('button', { class: 'btn primary', type: 'button', onclick: () => save(false) }, isNew ? 'Aggiungi' : 'Salva'))));
-  document.body.append(bg);
-  setTimeout(() => name.focus(), 30);
-}
-
-// lista incollata: una riga per creator, l'email si trova da sola; il resto della riga e' nome e link
-function parseCreators(text) {
-  const out = [];
-  for (const raw of String(text).split(/\r?\n/)) {
-    const line = raw.trim(); if (!line) continue;
-    const m = line.match(EMAIL_RE) || (/instagram\.com\//i.test(line) ? [''] : null); if (!m) { out.push({ bad: line }); continue; }
-    const rest = m[0] ? line.replace(m[0], ' ') : line;
-    const lk = (rest.match(/https?:\/\/\S+|(?:www\.)?(?:twitch\.tv|kick\.com|tiktok\.com|youtube\.com|instagram\.com)\/\S+/i) || [''])[0].replace(/[,;)]+$/, '');
-    const name = rest.replace(lk, ' ').split(/[,;\t|]+/).map((x) => x.trim()).filter(Boolean)[0] || '';
-    const link = lk ? (/^https?:/i.test(lk) ? lk : 'https://' + lk) : '';
-    const fm = rest.replace(lk, ' ').match(/(?:^|[\s,;|])(\d+(?:[.,]\d+)?\s?[kKmM])(?=$|[\s,;|])/);
-    const fol = fm ? parseFol(fm[1]) : null;
-    out.push({ name: name.replace(/^[-–•*\s]+/, '').replace(fm ? fm[1] : '\u0000', '').trim().slice(0, 120), email: m[0].toLowerCase(), channels: link || fol ? [{ platform: platOf(link) || 'altro', link, followers: Number.isFinite(fol) ? fol : null }] : [] });
-  }
-  return out;
-}
-function pasteModal(main) {
-  const ta = el('textarea', { class: 'note', style: 'min-height:200px;font-family:var(--mono);font-size:12.5px', placeholder: 'Una riga per creator, per esempio:\nMario Rossi, mario@gmail.com, twitch.tv/mariorossi, 12k\nLuca Bianchi; luca.live@outlook.it; https://kick.com/lucab\nAnna Verdi, instagram.com/annaverdi, 3k (senza email)', 'aria-label': 'Lista di creator' });
-  const tpl = tplSelect((S.cr.templates[0] || {}).id || null, null);
-  const info = el('p', { class: 'muted', style: 'margin:0' }, 'Incolla da un foglio, da una chat o da note: l\'email in ogni riga si trova da sola. Chi non ha email va bene con il link Instagram.');
-  const go2 = el('button', { class: 'btn primary', type: 'button', disabled: true }, 'Importa');
-  const upd = () => {
-    const P = parseCreators(ta.value), ok = P.filter((x) => !x.bad), bad = P.length - ok.length;
-    const seen = [];
-    const dup = ok.filter((x) => {
-      const d = (x.email && S.cr.creators.some((c) => c.email === x.email)) || crDup(x.name, x.channels, null)
-        || seen.some((y) => { const a = new Set([nameKey(y.name), ...y.channels.map((h) => handleKey(h.link))].filter(Boolean)); return [nameKey(x.name), ...x.channels.map((h) => handleKey(h.link))].some((k) => k && a.has(k)); });
-      seen.push(x); return d;
-    }).length;
-    go2.disabled = !ok.length; go2.textContent = ok.length ? 'Importa ' + (ok.length - dup) + (ok.length - dup === 1 ? ' creator' : ' creator') : 'Importa';
-    info.textContent = !P.length ? 'Incolla da un foglio, da una chat o da note: l\'email in ogni riga si trova da sola. Chi non ha email va bene con il link Instagram.'
-      : ok.length + ' validi' + (dup ? ', ' + dup + ' già in lista' : '') + (bad ? ', ' + bad + (bad === 1 ? ' riga senza email né Instagram (saltata)' : ' righe senza email né Instagram (saltate)') : '') + '.';
-  };
-  ta.addEventListener('input', upd);
-  const close = () => bg.remove();
-  go2.addEventListener('click', async () => {
-    const rows = parseCreators(ta.value).filter((x) => !x.bad).map(({ name, email, channels }) => ({ name, email, channels }));
-    go2.disabled = true;
-    try {
-      const r = await sql('creators_import', { rows, template_id: tpl.value ? +tpl.value : null });
-      close(); toast(r.added + ' aggiunti' + (r.dups.length ? ', ' + r.dups.length + ' già in lista' : '') + (r.invalid ? ', ' + r.invalid + ' non validi' : ''));
-      await crReload(main);
-    } catch (e) { go2.disabled = false; toast(explain(e)); }
-  });
-  const bg = el('div', { class: 'modal-bg', onclick: (e) => { if (e.target === bg) close(); } }, el('div', { class: 'modal shop-modal', role: 'dialog', 'aria-label': 'Incolla una lista' },
-    el('div', { class: 'row' }, el('h2', { class: 'grow' }, 'Incolla una lista'), el('button', { class: 'btn sm ghost', type: 'button', onclick: close, 'aria-label': 'Chiudi' }, '✕')),
-    ta, info, el('label', { class: 'fld' }, el('span', null, 'Bozza per tutti'), tpl),
-    el('div', { class: 'row' }, el('span', { class: 'grow' }), el('button', { class: 'btn', type: 'button', onclick: close }, 'Annulla'), go2)));
-  document.body.append(bg);
-  setTimeout(() => ta.focus(), 30);
-}
-
 // ---- email: bozze, pronte da mandare, coda e registro
 let mailTimer = null;
 function renderMail(main) {
@@ -2278,62 +1313,9 @@ function templateModal(t, main) {
 }
 
 
-// ------------------------------------------------------------------ persone (solo founder): i numeri di ognuno
-function spark(series) {
-  const v = series || [], mx = Math.max(1, ...v), w = 112, hgt = 26, bw = w / Math.max(1, v.length);
-  const svg = svgEl('svg', { width: w, height: hgt, viewBox: `0 0 ${w} ${hgt}`, class: 'spark', role: 'img', 'aria-label': 'Creator trovati negli ultimi 14 giorni: ' + v.join(', ') });
-  v.forEach((n, i) => { const hh = n ? Math.max(2, (n / mx) * (hgt - 2)) : 1; svg.append(svgEl('rect', { x: (i * bw + 1).toFixed(1), y: (hgt - hh).toFixed(1), width: Math.max(1, bw - 2).toFixed(1), height: hh.toFixed(1), rx: 1, class: n ? (i === v.length - 1 ? 'on now' : 'on') : 'off' })); });
-  return svg;
-}
-function renderPeople(main) {
-  const P = S.ppl;
-  const body = el('div', { class: 'body cr-body' });
-  rc(main, head('Persone'), body);
-  if (S.err) { rc(body, el('div', { class: 'err' }, S.err)); return; }
-  if (!P) { rc(body, el('div', { class: 'loading' }, 'Caricamento…')); return; }
-  const L = P.people || [], sum = (k) => L.reduce((a, x) => a + (+x[k] || 0), 0);
-  const sent = sum('sent'), rep = sum('replied');
-  const kpi = (n, label, sub) => el('div', { class: 'kpi' }, el('b', null, n), el('span', null, label), sub ? el('small', null, sub) : null);
-  const pct = (a, b) => (b ? Math.round((a / b) * 100) + '%' : '—');
-  S.pps = S.pps || 'found_30';
-  const SORT = [['found_30', 'Creator 30 giorni'], ['found_7', 'Creator 7 giorni'], ['replied', 'Risposte'], ['followers', 'Follower'], ['tasks_done_30', 'Task fatte']];
-  const sortSel = el('select', { class: 'search', style: 'width:auto', 'aria-label': 'Ordina per' }, ...SORT.map(([k, l]) => el('option', { value: k, selected: S.pps === k }, 'Ordina: ' + l)));
-  sortSel.addEventListener('change', () => { S.pps = sortSel.value; renderPeople(main); });
-  const rows = L.slice().sort((a, b) => (+b[S.pps] || 0) - (+a[S.pps] || 0));
-  const best = rows[0] && +rows[0][S.pps] ? rows[0].email : null;
-  rc(body,
-    el('div', { class: 'ov-kpis pp-kpis' },
-      kpi(sum('found_today'), 'creator trovati oggi'), kpi(sum('found_7'), 'negli ultimi 7 giorni'), kpi(sum('found_30'), 'negli ultimi 30 giorni', sum('found') + ' in tutto'),
-      kpi(sent, 'email arrivate ai creator'), kpi(rep, 'hanno risposto', pct(rep, sent) + ' delle inviate'), kpi(fmtFol(sum('followers')), 'follower raggiunti')),
-    el('div', { class: 'cr-bar' }, el('h2', { class: 'grow', style: 'margin:0;font-size:15px' }, 'Ognuno'), sortSel),
-    el('div', { class: 'tblwrap' }, el('table', { class: 'tbl pp-tbl' },
-      el('thead', null, el('tr', null, el('th', null, 'Persona'), el('th', null, 'Creator trovati'), el('th', { class: 'hide-m' }, 'Ultimi 14 giorni'), el('th', null, 'Email e risposte'),
-        el('th', { class: 'hide-m' }, 'Follower'), el('th', null, 'Task'), el('th', { class: 'hide-m' }, 'Attività'))),
-      el('tbody', null, ...rows.map((x) => {
-        const plats = Object.entries(x.platforms || {}).sort((a, b) => b[1] - a[1]).map(([k, n]) => ((CR_PLAT.find((p) => p[0] === k) || [0, k])[1]) + ' ' + n).join(' · ');
-        return el('tr', { class: x.active === false ? 'off' : '' },
-          el('td', null, el('div', { class: 'pp-who' }, el('b', null, x.name, x.email === best ? el('span', { class: 'chip hi', style: 'margin-left:6px' }, 'Primo') : null),
-            el('small', null, (ROLE_NAME[x.role] || x.role) + (x.active === false ? ' · in pausa' : '') + ' · visto ' + when(x.last_seen)))),
-          el('td', null, el('div', { class: 'pp-n' }, el('b', null, x.found_30), el('small', null, 'in 30 giorni')),
-            el('div', { class: 'pp-sub' }, x.found_today + ' oggi · ' + x.found_7 + ' in 7 giorni · ' + x.found + ' in tutto'), plats ? el('div', { class: 'pp-sub' }, plats) : null),
-          el('td', { class: 'hide-m' }, spark(x.series)),
-          el('td', null, el('div', { class: 'pp-n' }, el('b', null, x.sent), el('small', null, 'inviate')),
-            el('div', { class: 'pp-sub' }, x.replied + ' risposte (' + pct(x.replied, x.sent) + ')' + (x.errors ? ' · ' + x.errors + ' errori' : '') + ' · ' + x.with_tpl + ' con bozza')),
-          el('td', { class: 'hide-m' }, el('div', { class: 'pp-n' }, el('b', null, fmtFol(x.followers)))),
-          el('td', null, el('div', { class: 'pp-n' }, el('b', null, x.tasks_open), el('small', null, 'aperte')),
-            el('div', { class: 'pp-sub' + (x.tasks_late ? ' late' : '') }, (x.tasks_late ? x.tasks_late + ' in ritardo · ' : '') + x.tasks_done_30 + ' fatte in 30 giorni')),
-          el('td', { class: 'hide-m' }, el('div', { class: 'pp-sub' }, x.actions_7 + ' azioni in 7 giorni'), el('div', { class: 'pp-sub' }, 'nel team dal ' + new Date(x.added_at).toLocaleDateString('it-IT', { day: 'numeric', month: 'short' }))));
-      })))),
-    el('p', { class: 'muted', style: 'font-size:12px' }, '"Trovato da" è sempre l\'account che ha inserito il creator. I numeri contano i creator ancora in lista.'));
-}
-
-function taskFromReport(r) {
-  return el('button', { class: 'btn', type: 'button', onclick: () => taskModal(null, { title: (r.text || 'Segnalazione').replace(/\s+/g, ' ').slice(0, 120), notes: 'Dalla segnalazione di ' + (r.who || 'un utente') + ':\n\n' + (r.text || ''), report_id: r.id, area: r.kind === 'bug' ? 'Sviluppo' : '' }, $('#main')) }, 'Crea task');
-}
-
 // ------------------------------------------------------------------ team e permessi
 const PERMS = [
-  ['launch', 'Lancio e numeri', 'Download, iscritti e obiettivi del lancio'],
+  ['launch', 'Numeri', 'Oggi, Panoramica e crescita: iscritti, uso dell\'app, abbonati'],
   ['tasks', 'Task', 'Vedere, creare e spostare le task del team'],
   ['creators', 'Creator: aggiungere e assegnare', 'Mettere nomi ed email dei creator, scrivere le bozze e assegnarle. Lo decide solo il proprietario'],
   ['founders', 'Founder: numeri del team', 'Vedere quanti creator trova ogni persona, email, risposte e task. Lo decide solo il proprietario'],
@@ -2345,9 +1327,9 @@ const PERMS = [
   ['shop', 'Prezzi e offerte', 'Piani, ricariche e offerte lampo che vedono gli utenti'],
   ['money', 'Soldi e fornitori API', 'Costi delle AI, crediti in giro, incassi e saldo dei fornitori'],
   ['messages', 'Messaggi agli utenti', 'Pubblicare avvisi e novità nella home dell\'app'],
-  ['beta', 'Beta tester', 'Chi può provare le versioni nuove'],
+  ['beta', 'Aggiornamenti: controlla ora', 'Ricontrollare subito beta, stabile e installer'],
   ['team', 'Team e permessi', 'Aggiungere persone e vedere il registro delle azioni'],
-  ['apps', 'App del portafoglio', 'Scrivere i numeri delle app partner (es. CaliCam), collegare il loro server e modificare le app'],
+  ['apps', 'App del portafoglio', 'Aggiungere le app, scrivere i numeri delle app partner e collegare il loro server'],
   ['satellite', 'Pagine satellite: gestirle tutte', 'Creare pagine e account e scrivere i numeri di tutte le pagine. Senza, ognuno aggiorna solo le pagine che gestisce'],
   ['sat_access', 'Pagine satellite: accessi', 'Vedere e cambiare email, telefono e password degli account. Ogni apertura resta nel registro. Lo decide solo il proprietario', 'satellite'],
   ['yunoly_leads', 'Lead dal sito', 'Investitori, founder e creator che scrivono da yunoly.com, con email e telefono. Lo decide solo il proprietario'],
@@ -2355,11 +1337,14 @@ const PERMS = [
 const ROLES = [
   ['admin', 'Admin', 'Tutto', PERMS.map((p) => p[0])],
   ['supporto', 'Supporto', 'Utenti e segnalazioni', ['launch', 'tasks', 'reports', 'reports_decide', 'users', 'users_edit', 'messages']],
-  ['sviluppo', 'Sviluppo', 'Segnalazioni e beta', ['launch', 'tasks', 'reports', 'reports_decide', 'beta']],
-  ['marketing', 'Marketing', 'Numeri, prezzi, offerte, messaggi e pagine satellite', ['launch', 'tasks', 'shop', 'messages', 'satellite']],
-  ['lettura', 'Solo lettura', 'Numeri e task', ['launch', 'tasks']],
+  ['sviluppo', 'Sviluppo', 'Segnalazioni e aggiornamenti', ['launch', 'tasks', 'reports', 'reports_decide', 'beta']],
+  ['marketing', 'Marketing', 'Numeri, prezzi e offerte', ['launch', 'tasks', 'shop', 'messages', 'satellite']],
+  ['lettura', 'Solo lettura', 'Solo i numeri', ['launch', 'tasks']],
 ];
 const OWNER_ONLY = ['creators', 'creators_send', 'founders', 'sat_access', 'yunoly_leads'];   // chi puo' solo assegnare e chi puo' anche mandare: lo decide solo il proprietario
+// permessi delle sezioni tolte (task, messaggi, pagine satellite, Persone): restano salvati ma non si vedono piu'
+const HIDDEN_PERMS = ['tasks', 'messages', 'satellite', 'sat_access', 'founders'];
+const SHOWN_PERMS = PERMS.filter((p) => !HIDDEN_PERMS.includes(p[0]));
 const permName = (k) => (PERMS.find((p) => p[0] === k) || [k, k])[1];
 function memberState(m) {
   if (m.role === 'owner') return ['done', 'Proprietario'];
@@ -2377,16 +1362,15 @@ function renderTeam(main) {
     el('div', { class: 'box', style: 'margin:0 0 16px' }, el('p', null, 'Ognuno entra su ', el('b', null, location.host), ' con il proprio account Google e un codice a 6 cifre dall\'app di autenticazione. Vede solo le sezioni che gli permetti: anche se provasse ad aprirne altre, il server rifiuta.')),
     el('div', { class: 'members' }, ...S.team.map((m) => {
       const [cls, st] = memberState(m);
-      const all = m.role === 'owner' || PERMS.every((p) => m.perms.includes(p[0]));
+      const all = m.role === 'owner' || SHOWN_PERMS.every((p) => m.perms.includes(p[0]));
       return el('button', { class: 'member', type: 'button', onclick: () => memberModal(m, main) },
         el('span', { class: 'av' }, (m.name || m.email)[0].toUpperCase()),
         el('span', { class: 'mb-who' }, el('b', null, m.name || m.email.split('@')[0], m.email === ME.email ? el('small', { class: 'muted' }, ' (tu)') : null), el('small', null, m.email)),
         el('span', { class: 'mb-role' }, el('b', null, ROLE_NAME[m.role] || m.role,
           ME.role !== 'owner' ? null : m.role === 'owner' || m.perms.includes('creators_send') ? el('span', { class: 'chip ok', style: 'margin-left:6px' }, 'Manda email') : m.perms.includes('creators') ? el('span', { class: 'chip', style: 'margin-left:6px' }, 'Solo assegna') : null,
           ME.role === 'owner' && m.role !== 'owner' && m.perms.includes('yunoly_leads') ? el('span', { class: 'chip', style: 'margin-left:6px' }, 'Vede i lead') : null),
-          el('small', null, all ? 'Può fare tutto' : m.perms.length ? m.perms.filter((x) => !OWNER_ONLY.includes(x)).map(permName).join(', ') || 'Solo creator' : 'Nessun permesso')),
-        el('span', { class: 'mb-st' }, el('span', { class: 'pill ' + cls }, st), el('small', { class: 'muted' }, m.last_seen ? 'Visto ' + when(m.last_seen) : 'Mai entrato')),
-        el('span', { class: 'mb-t muted' }, m.open_tasks ? m.open_tasks + (m.open_tasks === 1 ? ' task aperta' : ' task aperte') : ''));
+          el('small', null, all ? 'Può fare tutto' : m.perms.length ? m.perms.filter((x) => !OWNER_ONLY.includes(x) && !HIDDEN_PERMS.includes(x)).map(permName).join(', ') || 'Solo email' : 'Nessun permesso')),
+        el('span', { class: 'mb-st' }, el('span', { class: 'pill ' + cls }, st), el('small', { class: 'muted' }, m.last_seen ? 'Visto ' + when(m.last_seen) : 'Mai entrato')));
     })),
     el('section', { class: 'card', style: 'margin-top:18px' }, el('h2', null, 'Registro delle azioni'),
       el('p', { class: 'muted', style: 'margin:-6px 0 10px;font-size:12.5px' }, 'Chi ha cambiato cosa nel pannello. Non si può modificare né cancellare.'),
@@ -2429,26 +1413,23 @@ function memberModal(m, main) {
     rc(roleBox, ...ROLES.map(([k, l, d, ps]) => el('button', { type: 'button', class: 'role', 'aria-pressed': String(role === k), disabled: owner || self || (ME.role !== 'owner' && !ps.every(CAN)),
       onclick: () => { role = k; perms = new Set([...ps.filter((x) => !OWNER_ONLY.includes(x)), ...[...perms].filter((x) => OWNER_ONLY.includes(x))]); paint(); } }, el('b', null, l), el('small', null, d))),
       el('button', { type: 'button', class: 'role', 'aria-pressed': String(role === 'custom'), disabled: owner || self, onclick: () => { role = 'custom'; paint(); } }, el('b', null, 'Personalizzato'), el('small', null, 'Scegli tu')));
-    // email ai creator e tab Persone: scelte a parte, le decide solo il proprietario
+    // email ai creator e lead: scelte a parte, le decide solo il proprietario
     const canOwn = ME.role === 'owner' && !owner && !self;
     const mail = perms.has('creators_send') ? 'send' : perms.has('creators') ? 'assign' : 'none';
     const setMail = (v) => { perms.delete('creators'); perms.delete('creators_send'); if (v !== 'none') perms.add('creators'); if (v === 'send') perms.add('creators_send'); paint(); };
     rc(ownBox,
       el('div', { class: 'own-h' }, el('b', null, 'Email ai creator'), canOwn ? null : el('small', null, owner ? 'Il proprietario può tutto' : 'Lo decide solo il proprietario')),
-      el('div', { class: 'roles three' }, ...[['none', 'Nessun accesso', 'Non vede Creator ed Email'], ['assign', 'Solo assegnare', 'Mette creator ed email, scrive le bozze e le assegna'], ['send', 'Assegnare e mandare', 'Può anche far partire le email dalla casella ufficiale']].map(([v, l, d]) =>
+      el('div', { class: 'roles three' }, ...[['none', 'Nessun accesso', 'Non vede Email e messaggi'], ['assign', 'Solo bozze', 'Scrive le bozze, non fa partire le email'], ['send', 'Assegnare e mandare', 'Può anche far partire le email dalla casella ufficiale']].map(([v, l, d]) =>
         el('button', { type: 'button', class: 'role' + (v === 'send' ? ' send' : ''), 'aria-pressed': String(owner || mail === v), disabled: canOwn ? null : true, onclick: () => setMail(v) }, el('b', null, l), el('small', null, d)))),
-      el('label', { class: 'perm own-f' }, (() => { const cb = el('input', { type: 'checkbox', checked: owner || perms.has('founders'), disabled: canOwn ? null : true }); cb.addEventListener('change', () => { if (cb.checked) perms.add('founders'); else perms.delete('founders'); paint(); }); return cb; })(),
-        el('span', null, el('b', null, 'Founder: vede la tab Persone'), el('small', null, 'I numeri di ogni persona del team: creator trovati, email, risposte e task'))),
       // dati personali di persone esterne: solo il proprietario decide chi li vede
       el('div', { class: 'own-h' }, el('b', null, 'Dati riservati')),
-      ...[['yunoly_leads', 'Lead dal sito', 'Investitori, founder e creator che scrivono da yunoly.com: nomi, email e telefoni'],
-        ['sat_access', 'Pagine satellite: accessi', 'Email, telefono e password degli account. Ogni apertura resta nel registro', 'satellite']].map(([k, l, d, needs]) => {
+      ...[['yunoly_leads', 'Lead dal sito', 'Investitori, founder e creator che scrivono da yunoly.com: nomi, email e telefoni']].map(([k, l, d, needs]) => {
         const blocked = needs && !perms.has(needs) && !owner;
         const cb = el('input', { type: 'checkbox', checked: owner || perms.has(k), disabled: canOwn && !blocked ? null : true });
         cb.addEventListener('change', () => { if (cb.checked) perms.add(k); else perms.delete(k); paint(); });
         return el('label', { class: 'perm own-f' }, cb, el('span', null, el('b', null, l), el('small', null, blocked ? d + '. Prima serve "' + permName(needs) + '"' : d)));
       }));
-    rc(permBox, ...PERMS.filter(([k]) => !OWNER_ONLY.includes(k)).map(([k, l, d, needs]) => {
+    rc(permBox, ...SHOWN_PERMS.filter(([k]) => !OWNER_ONLY.includes(k)).map(([k, l, d, needs]) => {
       const on = owner || perms.has(k);
       const cb = el('input', { type: 'checkbox', checked: on, disabled: locked(k) || (needs && !perms.has(needs) && !owner) });
       cb.addEventListener('change', () => {
@@ -2482,7 +1463,7 @@ function memberModal(m, main) {
     el('div', { class: 'fgrid' }, el('label', { class: 'fld' }, el('span', null, 'Email Google'), email), el('label', { class: 'fld' }, el('span', null, 'Nome'), name)),
     owner ? el('p', { class: 'muted', style: 'margin:0' }, 'Il proprietario può fare tutto e non si può togliere.') : self ? el('p', { class: 'muted', style: 'margin:0' }, 'Non puoi cambiare i tuoi permessi: chiedi al proprietario.') : null,
     owner ? null : el('div', { class: 'fld' }, el('span', null, 'Ruolo'), roleBox),
-    owner || ME.role !== 'owner' ? null : ownBox,   // solo il proprietario vede (e decide) email ai creator e founder
+    owner || ME.role !== 'owner' ? null : ownBox,   // solo il proprietario vede (e decide) email ai creator e lead
     owner ? null : el('div', { class: 'fld' }, el('span', null, 'Cosa può fare'), permBox),
     owner ? null : el('label', { class: 'chk' }, active, 'Può entrare nel pannello'),
     isNew ? el('p', { class: 'muted', style: 'margin:0;font-size:12.5px' }, 'Dopo il salvataggio mandagli il link ' + location.host + ': entra con Google usando questa email e attiva il codice a 6 cifre.') : null,
@@ -2531,7 +1512,7 @@ function renderStatus(main) {
   row(em.failed || em.pending ? 'warn' : true, 'Email', 'Link di download e risposte del team (24 ore)',
     (em.sent || 0) + ' inviate' + (em.failed ? ' · ' + em.failed + ' non partite' : '') + (em.pending ? ' · ' + em.pending + ' in coda da più di 15 minuti' : ''));
   const dlAge = st.dl_at ? (Date.now() - new Date(st.dl_at)) / 36e5 : 99;
-  row(dlAge < 3 ? true : 'warn', 'Contatore download', 'I numeri della sezione Lancio', st.dl_at ? 'Aggiornato ' + when(st.dl_at) : 'Mai aggiornato');
+  row(dlAge < 3 ? true : 'warn', 'Contatore download', 'I download dell\'app, contati in automatico', st.dl_at ? 'Aggiornato ' + when(st.dl_at) : 'Mai aggiornato');
   const cronRows = Object.entries(st.cron || {}).map(([k, c]) => el('div', { class: 'srow sm ' + (c.ok === false ? 'bad' : c.ok ? 'ok' : 'wait') }, el('span', { class: 'sdot' }),
     el('div', { class: 'stxt' }, el('b', null, CRON_NAME[k] || k)), el('div', { class: 'sdet' }, el('span', null, c.ok === false ? 'Ultimo giro fallito' + (c.msg ? ': ' + c.msg : '') : c.ok ? 'Ok' : 'Non ancora partito'), c.at ? el('small', null, when(c.at)) : null)));
   const bad = rows.filter((r) => r.ok === false).length, warn = rows.filter((r) => r.ok === 'warn').length + Object.values(st.cron || {}).filter((c) => c.ok === false).length;
@@ -2542,76 +1523,6 @@ function renderStatus(main) {
     el('section', { class: 'card' }, el('h2', null, 'Servizi'), el('div', { class: 'slist' }, ...rows.map((r) => r.el))),
     el('section', { class: 'card' }, el('h2', null, 'Lavori automatici del server'), el('div', { class: 'slist' }, ...cronRows)),
     st.bugs_24h ? el('p', { class: 'muted fine' }, st.bugs_24h + (st.bugs_24h === 1 ? ' bug segnalato' : ' bug segnalati') + ' nelle ultime 24 ore.') : null));
-}
-
-// ------------------------------------------------------------------ messaggi agli utenti: compaiono in cima alla home dell'app
-const AUD_MSG = [['all', 'Tutti'], ['free', 'Solo utenti gratis'], ['paid', 'Solo abbonati'], ['beta', 'Solo beta tester']];
-const KIND_MSG = [['info', 'Informazione'], ['update', 'Novità'], ['warning', 'Avviso']];
-function renderMessages(main) {
-  const body = el('div', { class: 'body shop-body' });
-  rc(main, head('Messaggi', el('button', { class: 'btn primary', type: 'button', onclick: () => messageModal(null, main) }, '＋ Nuovo messaggio')), body);
-  if (S.err) { rc(body, el('div', { class: 'err' }, S.err)); return; }
-  if (!S.messages) { rc(body, el('div', { class: 'loading' }, 'Caricamento…')); return; }
-  if (!S.messages.length) { rc(body, el('div', { class: 'empty' }, 'Nessun messaggio. Scrivine uno: arriva nella campanella dell\'app di tutti.')); return; }
-  rc(body, el('div', { class: 'members' }, ...S.messages.map((m) => {
-    const state = !m.active ? ['no', 'Fermato'] : m.live ? ['done', 'Visibile ora'] : new Date(m.starts_at) > new Date() ? ['new', 'Parte ' + full(m.starts_at)] : ['no', 'Scaduto'];
-    return el('button', { class: 'member msg', type: 'button', onclick: () => messageModal(m, main) },
-      el('span', { class: 'mk ' + m.kind }),
-      el('span', { class: 'mb-who' }, el('b', null, m.title), el('small', null, m.body || '—')),
-      el('span', { class: 'mb-role' }, el('b', null, (AUD_MSG.find((a) => a[0] === m.audience) || [0, m.audience])[1]), el('small', null, (KIND_MSG.find((a) => a[0] === m.kind) || [0, m.kind])[1] + (m.ends_at ? ' · fino al ' + full(m.ends_at) : ''))),
-      el('span', { class: 'mb-st' }, el('span', { class: 'pill ' + state[0] }, state[1]), el('small', { class: 'muted' }, num(m.seen) + ' l\'hanno visto · ' + num(m.closed) + ' chiuso')),
-      el('span', { class: 'mb-t muted' }, when(m.created_at)));
-  })));
-}
-function messageModal(m, main) {
-  const isNew = !m;
-  m = m || { kind: 'info', title: '', body: '', title_en: '', body_en: '', cta_label: '', cta_label_en: '', cta_url: '', audience: 'all', starts_at: new Date().toISOString(), ends_at: '', active: true };
-  const inp = (v, attrs) => el('input', { class: 'search', value: v || '', ...attrs });
-  const title = inp(m.title, { maxlength: '120', placeholder: 'es. Novità: sottotitoli più veloci' });
-  const bodyT = el('textarea', { class: 'note', maxlength: '2000', placeholder: 'Due o tre righe al massimo: cosa cambia per chi usa l\'app.' }); bodyT.value = m.body || '';
-  const titleEn = inp(m.title_en, { maxlength: '120', placeholder: 'English title (optional)' });
-  const bodyEn = el('textarea', { class: 'note', maxlength: '2000', placeholder: 'English text (optional). Without it, English users see the Italian one.' }); bodyEn.value = m.body_en || '';
-  const cta = inp(m.cta_label, { maxlength: '40', placeholder: 'es. Scopri di più' });
-  const ctaEn = inp(m.cta_label_en, { maxlength: '40', placeholder: 'Learn more' });
-  const url = inp(m.cta_url, { type: 'url', placeholder: 'https://noonframe.com/…' });
-  const aud = el('select', { class: 'search' }, ...AUD_MSG.map(([v, l]) => el('option', { value: v, selected: m.audience === v }, l)));
-  const kind = el('select', { class: 'search' }, ...KIND_MSG.map(([v, l]) => el('option', { value: v, selected: m.kind === v }, l)));
-  const from = inp(toLocal(m.starts_at), { type: 'datetime-local' });
-  const to = inp(m.ends_at ? toLocal(m.ends_at) : '', { type: 'datetime-local' });
-  const prev = el('div', { class: 'tm-prev' });
-  const KI = { info: 'Dal team', update: 'Novità', warning: 'Avviso' };
-  const paint = () => rc(prev, el('div', { class: 'tm-p ' + kind.value }, el('span', { class: 'tm-p-ic' }, kind.value === 'update' ? '✦' : kind.value === 'warning' ? '!' : 'i'),
-    el('div', null, el('div', { class: 'tm-p-top' }, el('small', null, KI[kind.value] + ' · adesso')), el('b', null, title.value || 'Titolo del messaggio'),
-      el('p', null, bodyT.value || 'Il testo del messaggio.'), url.value ? el('span', { class: 'tm-p-btn' }, (cta.value || 'Apri') + ' ›') : null), el('span', { class: 'tm-p-x' }, '✕')));
-  [title, bodyT, cta, url, kind].forEach((x) => x.addEventListener('input', paint)); paint();
-  const close = () => { bg.remove(); document.removeEventListener('keydown', esc); };
-  const esc = (e) => { if (e.key === 'Escape') close(); };
-  document.addEventListener('keydown', esc);
-  const save = async (e, extra) => {
-    if (!title.value.trim()) { title.focus(); toast('Scrivi un titolo'); return; }
-    if (url.value.trim() && !/^https:\/\//.test(url.value.trim())) { url.focus(); toast('Il link deve iniziare con https://'); return; }
-    e.currentTarget.disabled = true;
-    try {
-      S.messages = await sql('message_save', { id: isNew ? null : m.id, kind: kind.value, title: title.value, body: bodyT.value, title_en: titleEn.value, body_en: bodyEn.value,
-        cta_label: cta.value, cta_label_en: ctaEn.value, cta_url: url.value.trim(), audience: aud.value,
-        starts_at: from.value ? new Date(from.value).toISOString() : null, ends_at: to.value ? new Date(to.value).toISOString() : null, active: true, ...(extra || {}) });
-      close(); renderMessages(main); toast(extra && extra.active === false ? 'Messaggio fermato' : isNew ? 'Pubblicato: gli utenti lo vedono alla prossima apertura della home' : 'Salvato');
-    } catch (x) { e.currentTarget.disabled = false; toast(explain(x)); }
-  };
-  const bg = el('div', { class: 'modal-bg', onclick: (e) => { if (e.target === bg) close(); } }, el('div', { class: 'modal shop-modal tk-modal', role: 'dialog', 'aria-label': 'Messaggio' },
-    el('div', { class: 'row' }, el('h2', { class: 'grow' }, isNew ? 'Nuovo messaggio' : 'Messaggio'), el('button', { class: 'btn sm ghost', type: 'button', onclick: close, 'aria-label': 'Chiudi' }, '✕')),
-    el('div', { class: 'fld' }, el('span', null, 'Come lo vedono nell\'app'), prev),
-    el('div', { class: 'fgrid' }, el('label', { class: 'fld' }, el('span', null, 'Tipo'), kind), el('label', { class: 'fld' }, el('span', null, 'Chi lo vede'), aud)),
-    el('label', { class: 'fld' }, el('span', null, 'Titolo'), title), el('label', { class: 'fld' }, el('span', null, 'Testo'), bodyT),
-    el('div', { class: 'fgrid' }, el('label', { class: 'fld' }, el('span', null, 'Pulsante (facoltativo)'), cta), el('label', { class: 'fld' }, el('span', null, 'Link del pulsante'), url)),
-    el('div', { class: 'fgrid' }, el('label', { class: 'fld' }, el('span', null, 'Da quando'), from), el('label', { class: 'fld' }, el('span', null, 'Fino a quando (vuoto = finché lo fermi)'), to)),
-    el('details', null, el('summary', null, 'Versione inglese'), el('div', { class: 'fld' }, titleEn, bodyEn, ctaEn)),
-    el('p', { class: 'muted', style: 'margin:0;font-size:12.5px' }, 'Arriva nella campanella in alto nell\'app (con il numerino) e, la prima volta, compare un attimo sotto la campanella. Ognuno lo può togliere e non lo rivede più.'),
-    el('div', { class: 'row' }, !isNew && m.active ? el('button', { class: 'btn bad', type: 'button', onclick: (e) => save(e, { active: false }) }, 'Ferma') : null,
-      el('span', { class: 'grow' }), el('button', { class: 'btn', type: 'button', onclick: close }, 'Annulla'),
-      el('button', { class: 'btn primary', type: 'button', onclick: (e) => save(e) }, isNew ? 'Pubblica' : 'Salva'))));
-  document.body.append(bg);
-  if (isNew) setTimeout(() => title.focus(), 30);
 }
 
 // ------------------------------------------------------------------ risposta a chi ha segnalato (nel dettaglio della segnalazione)
@@ -2646,7 +1557,7 @@ function renderMoney(main) {
   const seg = el('div', { class: 'seg' }, ...[[7, '7 giorni'], [30, '30 giorni'], [90, '90 giorni']].map(([d, l]) =>
     el('button', { type: 'button', 'aria-pressed': String(S.mdays === d), onclick: async () => { S.mdays = d; S.money = null; renderMoney(main); try { S.money = await sql('money', { days: d }); } catch (e) { S.err = explain(e); } renderMoney(main); } }, l)));
   const body = el('div', { class: 'body' });
-  rc(main, head('Soldi', seg), body);
+  rc(main, head('Costi AI', seg), body);
   if (S.err) { rc(body, el('div', { class: 'err' }, S.err)); return; }
   const M = S.money; if (!M) { rc(body, el('div', { class: 'loading' }, 'Caricamento…')); return; }
   const usd = (cr) => cr / (M.per_usd || 280), toEur = (cr) => usd(cr) * ECO.fx;
@@ -2894,92 +1805,6 @@ function finCsv(rows, who) {
   const a = el('a', { href: URL.createObjectURL(new Blob(['﻿' + lines.join('\n')], { type: 'text/csv;charset=utf-8' })), download: 'noonframe-fatturato-' + romeDay(new Date().toISOString()) + '.csv' });
   document.body.append(a); a.click(); a.remove();
 }
-// ------------------------------------------------------------------ clip dal web: quanto costano davvero (AI + server Modal), tetto di spesa e pausa
-const MODAL_WS = 'saurroemanuele-work';
-const WC_EUR_PER_CREDIT = 69.99 / 6500;   // il prezzo piu' basso a cui vendiamo un credito (Ultimate): stima prudente
-const WC_STATUS = { done: ['done', 'Pronte'], failed: ['bad', 'Fallito'], running: ['queued', 'In corso'], queued: ['new', 'In coda'], cancelled: ['no', 'Annullato'] };
-const mins = (s) => { s = Math.round(+s || 0); if (!s) return '—'; const h = Math.floor(s / 3600), m = Math.round((s % 3600) / 60); return h ? h + ' h ' + String(m).padStart(2, '0') + ' min' : m + ' min'; };
-function renderWebclip(main) {
-  S.wdays = S.wdays || 30;
-  const reload = async (d) => { if (d) S.wdays = d; S.wc = null; renderWebclip(main); try { S.wc = await sql('webclip', { days: S.wdays }); S.err = null; } catch (e) { S.err = explain(e); } renderWebclip(main); };
-  const seg = el('div', { class: 'seg' }, ...[[7, '7 giorni'], [30, '30 giorni'], [90, '90 giorni']].map(([d, l]) =>
-    el('button', { type: 'button', 'aria-pressed': String(S.wdays === d), onclick: () => reload(d) }, l)));
-  const body = el('div', { class: 'body' });
-  rc(main, head('Clip dal web', seg), body);
-  if (S.err) { rc(body, el('div', { class: 'err' }, S.err)); return; }
-  const W = S.wc; if (!W) { rc(body, el('div', { class: 'loading' }, 'Caricamento…')); return; }
-  const fx = ECO.fx || 0.9;
-  const costUsd = (+W.ai_usd || 0) + (+W.server_usd || 0);
-  const value = (+W.credits || 0) * WC_EUR_PER_CREDIT;
-  const cap = +W.cap_usd || 0, month = +W.month_usd || 0, pct = cap ? Math.min(100, month / cap * 100) : 0;
-  const kpi = (v, label, sub, cls) => el('div', { class: 'kpi' + (cls ? ' ' + cls : '') }, el('b', null, v), el('span', null, label), sub ? el('small', null, sub) : null);
-  const a = (label, href) => el('a', { class: 'btn sm', href, target: '_blank', rel: 'noopener noreferrer' }, label, ' ↗');
-
-  // controlli: pausa, tetto, prezzo
-  const capIn = el('input', { class: 'search', type: 'number', min: '0', max: '500', step: '1', value: String(cap), 'aria-label': 'Tetto di spesa al mese in dollari', style: 'width:110px' });
-  const phIn = el('input', { class: 'search', type: 'number', min: '20', max: '500', step: '1', value: String(W.per_hour || 60), 'aria-label': 'Crediti per ora di video', style: 'width:110px' });
-  const save = async (patch, btn, ok) => {
-    if (btn) btn.disabled = true;
-    try { S.wc = await sql('webclip_save', patch); S.wc = await sql('webclip', { days: S.wdays }); toast(ok); } catch (e) { toast(explain(e)); }
-    renderWebclip(main);
-  };
-  const pauseBtn = el('button', { class: 'btn' + (W.paused ? ' primary' : ''), type: 'button', onclick: (e) => save({ paused: !W.paused }, e.currentTarget, W.paused ? 'Clip dal web riaccese' : 'Clip dal web in pausa') },
-    W.paused ? 'Riaccendi le clip dal web' : 'Metti in pausa');
-  const saveBtn = el('button', { class: 'btn primary', type: 'button', onclick: (e) => {
-    const c = Number(capIn.value), h = Number(phIn.value);
-    if (!(c >= 0 && c <= 500)) { toast('Il tetto va da 0 a 500 $'); return; }
-    if (!(h >= 20 && h <= 500)) { toast('Il prezzo va da 20 a 500 crediti per ora'); return; }
-    save({ cap_usd: c, per_hour: Math.round(h) }, e.currentTarget, 'Salvato');
-  } }, 'Salva');
-
-  const maxS = Math.max(0.01, ...(W.series || []).map((d) => +d.usd || 0));
-  const list = W.list || [];
-  rc(body, el('div', { class: 'ov' },
-    W.paused ? el('div', { class: 'box ask', style: 'margin:0' }, el('h3', null, 'In pausa'), el('p', null, 'Chi prova a creare clip dal sito vede un avviso e gli viene suggerita l\'app per computer. I lavori già partiti finiscono normalmente.'))
-      : (cap && month >= cap) ? el('div', { class: 'box ask', style: 'margin:0' }, el('h3', null, 'Tetto del mese raggiunto'), el('p', null, 'Spesi ' + usdF(month) + ' su ' + usdF(cap) + ': le nuove clip dal web sono ferme fino al mese prossimo. Alza il tetto qui sotto per riaprirle.')) : null,
-    el('div', { class: 'kpis' },
-      kpi(num(W.jobs), 'Lavori', num(W.done) + ' riusciti · ' + num(W.failed) + ' falliti' + (W.running ? ' · ' + W.running + ' in corso' : ''), W.failed > W.done && W.jobs > 2 ? 'hot' : ''),
-      kpi((+W.video_hours || 0).toLocaleString('it-IT') + ' h', 'Ore di video', W.avg_min ? 'in media ' + String(W.avg_min).replace('.', ',') + ' min di lavoro a video' : 'da ' + num(W.users) + (W.users === 1 ? ' persona' : ' persone')),
-      kpi(num(W.credits), 'Crediti scalati', '≈ ' + eur(value) + ' se pagati (prezzo più basso)'),
-      kpi(eur(costUsd * fx), 'Costo vero', usdF(W.ai_usd) + ' AI + ' + usdF(W.server_usd) + ' server'),
-      kpi(eur(value - costUsd * fx), 'Margine', value ? Math.round((1 - costUsd * fx / value) * 100) + '% dei crediti scalati' : 'arriva con i primi lavori riusciti', value && value < costUsd * fx ? 'hot' : '')),
-    el('div', { class: 'cards' },
-      el('div', { class: 'card' }, el('h2', null, 'Spesa di questo mese'),
-        el('div', { class: 'wc-cap' }, el('b', null, usdF(month)), el('span', null, cap ? 'su un tetto di ' + usdF(cap) : 'nessun tetto')),
-        cap ? el('div', { class: 'wc-meter' + (pct >= 80 ? ' hot' : '') }, el('i', { style: 'width:' + Math.max(1, pct) + '%' })) : null,
-        el('p', { class: 'muted fine', style: 'margin:10px 0 0' }, 'Quando la spesa del mese arriva al tetto, il sito smette di accettare nuove clip da solo. Modal regala 30 $ al mese: sotto quella cifra il server non costa niente, sopra paga la carta.')),
-      el('div', { class: 'card' }, el('h2', null, 'Costo giorno per giorno'),
-        (W.series || []).length ? el('div', { class: 'mbars' }, ...W.series.map((d) => el('span', { title: shortDay(d.d) + ': ' + usdF(d.usd) + ' · ' + d.n + ' lavori, ' + d.ok + ' riusciti', style: 'height:' + Math.max(2, (+d.usd || 0) / maxS * 100) + '%' })))
-          : el('p', { class: 'muted', style: 'margin:0' }, 'Ancora nessun lavoro nel periodo.'))),
-    el('div', { class: 'cards' },
-      el('div', { class: 'card' }, el('h2', null, 'Impostazioni'),
-        el('div', { class: 'wc-set' },
-          el('label', { class: 'fld' }, 'Tetto di spesa al mese ($)', capIn),
-          el('label', { class: 'fld' }, 'Crediti per ogni ora di video', phIn),
-          saveBtn),
-        el('p', { class: 'muted fine', style: 'margin:10px 0 12px' }, 'Oggi ' + (W.per_hour || 60) + ' crediti per ora = ' + Math.round((W.per_hour || 60) / 60 * 10) / 10 + ' a minuto. Il prezzo cambia solo per i lavori nuovi.'),
-        el('div', { class: 'row wrap' }, pauseBtn)),
-      el('div', { class: 'card' }, el('h2', null, 'Bollette vere'),
-        el('p', { class: 'muted fine', style: 'margin:0 0 12px' }, 'Qui il costo del server è stimato dai minuti di lavoro (GPU T4 + processori). Ogni tanto confrontalo con le bollette: se si discosta, dimmelo e correggo la stima.'),
-        el('div', { class: 'row wrap' }, a('Consumi Modal', 'https://modal.com/settings/' + MODAL_WS + '/usage'), a('Server delle clip', 'https://modal.com/apps/' + MODAL_WS + '/main/deployed/noonframe-webclip'), a('Consumi Anthropic', 'https://platform.claude.com/usage')))),
-    el('div', { class: 'cards' }, el('div', { class: 'card', style: 'grid-column:1/-1' }, el('h2', null, 'Ultimi lavori'),
-      list.length ? el('table', { class: 'tbl site-tbl req-tbl wc-tbl' },
-        el('thead', null, el('tr', null, el('th', null, 'Quando'), el('th', null, 'Chi'), el('th', null, 'Video'), el('th', null, 'Stato'), el('th', null, 'Durata'), el('th', null, 'Lavoro'), el('th', null, 'Crediti'), el('th', null, 'Costo'))),
-        el('tbody', null, ...list.map((x) => { const st = WC_STATUS[x.status] || ['no', x.status];
-          return el('tr', { title: x.error ? x.error + (x.detail && x.detail !== 'test' ? '\n' + x.detail : '') : '' },
-            el('td', { class: 'muted' }, when(x.created_at)), el('td', { class: 'req-mail' }, x.who || '—'),
-            el('td', { 'data-l': 'Video', class: 'wc-title' }, el('span', null, (x.platform ? (PLAT_WC[x.platform] || x.platform) + ' · ' : '') + (x.title || 'senza titolo')), x.error ? el('small', { class: 'wc-err' }, x.error) : null),
-            el('td', { 'data-l': 'Stato' }, el('span', { class: 'pill ' + st[0] }, st[1]), x.clips ? ' ' + x.clips + ' clip' : '', x.refunded ? el('small', { class: 'muted' }, ' · rimborsato') : ''),
-            el('td', { 'data-l': 'Durata', class: 'num' }, mins(x.duration)),
-            el('td', { 'data-l': 'Lavoro', class: 'num' }, mins(x.s), x.gpu === true ? el('small', { class: 'muted' }, ' GPU') : x.gpu === false ? el('small', { class: 'muted' }, ' CPU') : ''),
-            el('td', { 'data-l': 'Crediti', class: 'num' }, x.credits ? num(x.credits) : '—'),
-            el('td', { 'data-l': 'Costo', class: 'num' }, usdF((+x.usd || 0) + (+x.srv || 0))));
-        })))
-        : el('p', { class: 'muted', style: 'margin:0' }, 'Ancora nessun lavoro. Le clip dal web si creano da noonframe.com/clip.html.'),
-      null))));
-}
-const PLAT_WC = { youtube: 'YouTube', twitch: 'Twitch', kick: 'Kick' };
-const usdF = (n) => '$' + (+n || 0).toLocaleString('it-IT', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 // ------------------------------------------------------------------ API e fornitori: stato delle chiavi, saldo dove si può, link per ricaricare
 const PROJ_URL = 'https://supabase.com/dashboard/project/' + PROJECT;
 const PROVIDERS = [

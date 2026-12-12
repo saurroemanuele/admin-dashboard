@@ -1,7 +1,9 @@
 // ==================================================================
-// studio.js — le sezioni della società: Panoramica, una pagina per ogni app del portafoglio e le Pagine satellite.
+// studio.js — le sezioni della società: Panoramica, una pagina per ogni app partner e i Lead dal sito,
+// più il guscio del pannello (menu a gruppi sul computer; barra in alto, schede in basso e menu a foglio sul telefono).
 // Si appoggia ad app.js (el, sql, S, CAN, rc, head, toast, num, ...), caricato prima. Tutto resta dentro questa funzione,
 // così niente si scontra con i nomi di app.js. Le sezioni si registrano in EXT (vedi app.js).
+// Le Pagine satellite sono state tolte a dicembre 2026: tabelle e funzioni restano nel database (sat_*).
 // ==================================================================
 (() => {
   'use strict';
@@ -10,9 +12,6 @@
   // colori delle app: palette dei grafici controllata anche per chi non distingue bene i colori (sfondo scuro del pannello)
   const APP_COLORS = [['#3987E5', 'Blu'], ['#D95926', 'Arancio'], ['#199E70', 'Acqua'], ['#C98500', 'Giallo'], ['#D55181', 'Magenta'], ['#008300', 'Verde'], ['#9085E9', 'Viola'], ['#E66767', 'Rosso']];
   const NO_APP = { id: '_none', name: 'Senza app', color: '#77746C' };
-  const PLAT = { tiktok: ['TikTok', '#FF3B6B'], instagram: ['Instagram', '#E1306C'], youtube: ['YouTube', '#FF4B4B'], x: ['X', '#C9D1DE'], facebook: ['Facebook', '#4F86F7'],
-    threads: ['Threads', '#B6BFCE'], linkedin: ['LinkedIn', '#3B8FFF'], pinterest: ['Pinterest', '#E60023'], twitch: ['Twitch', '#A970FF'] };
-  const STATUS = { attivo: ['Attivo', 'done'], pausa: ['In pausa', 'no'], limitato: ['Limitato', 'new'], bloccato: ['Bloccato', 'bad'], chiuso: ['Chiuso', 'dim'] };
   // numeri delle app: [chiave, etichetta, spiegazione, soldi?]
   const APP_M = [
     ['mrr', 'MRR', 'Entrate ricorrenti al mese dagli abbonamenti attivi', true],
@@ -23,23 +22,19 @@
     ['new_users', 'Nuovi', 'Nuovi utenti negli ultimi 30 giorni', false],
     ['revenue', 'Incassi', 'Incassi degli ultimi 30 giorni', true],
   ];
-  const SAT_M = [['v', 'Views'], ['f', 'Follower'], ['p', 'Post'], ['i', 'Interazioni']];
-  const WK_M = [['f', 'Follower'], ['v', 'Views'], ['p', 'Post'], ['i', 'Interazioni']];   // ordine dei campi quando si scrivono i numeri
   const PUSH_URL = SB_URL + '/rest/v1/rpc/metrics_push';
-  const LOCK = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>';
-  const ic = (svg) => { const s = document.createElement('span'); s.className = 'sat-lock'; s.innerHTML = svg; return s; };   // solo SVG fisse scritte qui sopra
 
   S.appd = S.appd || {};
   Object.assign(SUB, {
-    Panoramica: 'Le app di ' + COMPANY.name + ', i loro numeri e le pagine che le fanno crescere.',
-    'Pagine satellite': 'Le pagine che spingono le app: chi le gestisce, gli account e i numeri di ogni settimana. Le password sono cifrate e le vede solo chi ha il permesso.',
+    Panoramica: 'Come va tutto in un colpo d\'occhio: cosa guardare, i numeri di NoonFrame e le altre app.',
   });
 
   // ---------------------------------------------------------------- utilità
-  const appsAll = () => S.apps || (S.st && S.st.apps) || (S.sat && S.sat.apps) || [];
-  const appOf = (id) => appsAll().find((a) => a.id === id) || (S.sat && (S.sat.apps || []).find((a) => a.id === id)) || null;
-  const colorOf = (id) => { const a = id && id !== NO_APP.id ? appOf(id) : null; return a ? a.color : NO_APP.color; };
-  const nameOf = (id) => { const a = id && id !== NO_APP.id ? appOf(id) : null; return a ? a.name : NO_APP.name; };
+  // app nascoste dal pannello (i loro dati restano nel database): CaliCam (id strikt) da dicembre 2026
+  const HIDDEN_APPS = ['strikt'];
+  const shown = (list) => (list || []).filter((a) => a && !HIDDEN_APPS.includes(a.id));
+  const appsAll = () => S.apps || (S.st && S.st.apps) || [];
+  const appOf = (id) => appsAll().find((a) => a.id === id) || null;
   // icone vere delle app del portafoglio (id del database -> file nel repository); le altre mostrano l'iniziale
   const APP_ICON = { noonframe: 'apps/noonframe.png', strikt: 'apps/calicam.png' };
   function appMark(a, size) {
@@ -52,13 +47,6 @@
   const pctDelta = (now, prev) => { if (now == null || prev == null || now === '' || prev === '') return null; now = +now; prev = +prev; if (!isFinite(now) || !isFinite(prev) || prev < 10) return null; return Math.round((now - prev) / prev * 100); };
   const deltaEl = (p, suffix) => (p == null ? null : el('span', { class: 'st-delta ' + (p > 0 ? 'pos' : p < 0 ? 'neg' : '') }, (p > 0 ? '+' : p < 0 ? '−' : '') + Math.abs(p) + '% ' + (suffix || '')));
   const longDay = (d) => new Date(String(d).slice(0, 10) + 'T12:00:00').toLocaleDateString('it-IT', { day: 'numeric', month: 'long' });
-  function wkLabel(w) {
-    const a = new Date(w + 'T12:00:00'), b = new Date(addDays(w, 6) + 'T12:00:00');
-    const sameM = a.getMonth() === b.getMonth();
-    return 'dal ' + a.getDate() + (sameM ? '' : ' ' + a.toLocaleDateString('it-IT', { month: 'long' })) + ' al ' + b.getDate() + ' ' + b.toLocaleDateString('it-IT', { month: 'long' });
-  }
-  const wkShort = (w) => new Date(w + 'T12:00:00').toLocaleDateString('it-IT', { day: 'numeric', month: 'short' });
-  const memberName = (email, members) => { const m = (members || []).find((x) => x.email === email); return (m && m.name) || (email ? email.split('@')[0] : ''); };
   function copy(txt, msg) {
     const done = () => toast(msg || 'Copiato');
     if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(txt).then(done, () => toast('Non riesco a copiare: selezionalo e copialo a mano'));
@@ -196,53 +184,6 @@
     hit.addEventListener('pointermove', show); hit.addEventListener('pointerdown', show); hit.addEventListener('pointerleave', hide);
   }
 
-  // colonne impilate per settimana (una serie per app), 2px di spazio tra i pezzi, angoli tondi solo in cima
-  function stackChart(weeks, series, opt) {
-    const leg = series.length > 1 ? el('div', { class: 'st-leg' }, ...series.map((sr) => el('span', { style: '--sc:' + sr.color }, el('i'), sr.name))) : null;
-    return el('div', { style: 'display:grid;gap:8px' }, leg, responsive((W, wrap) => drawStack(W, wrap, weeks, series, opt)));
-  }
-  function drawStack(W, wrap, weeks, series, opt) {
-    const H = 210, P = { l: 52, r: 10, t: 12, b: 26 };
-    const totals = weeks.map((w) => series.reduce((s, sr) => s + (+sr.values[w] || 0), 0));
-    const { top, ticks } = yScale(Math.max(1, ...totals), true);
-    const band = (W - P.l - P.r) / weeks.length, bw = Math.min(24, band * 0.62);
-    const x = (i) => P.l + band * (i + 0.5), y = (v) => H - P.b - v / top * (H - P.t - P.b);
-    const svg = svgEl('svg', { viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': opt.label || '' });
-    ticks.forEach((v) => {
-      svg.append(svgEl('line', { class: v === 0 ? 'base' : 'gd', x1: P.l, x2: W - P.r, y1: y(v), y2: y(v) }));
-      const t = svgEl('text', { class: 'ax', x: P.l - 8, y: y(v) + 3.5, 'text-anchor': 'end' }); t.textContent = short(v); svg.append(t);
-    });
-    const lab = new Set(xLabels(weeks.map((w, i) => x(i)), 52));
-    weeks.forEach((w, i) => {
-      let acc = 0;
-      const segs = series.map((sr) => ({ sr, v: +sr.values[w] || 0 })).filter((s) => s.v > 0);
-      segs.forEach((s, k) => {
-        const y0 = y(acc), y1 = y(acc + s.v); acc += s.v;
-        const isTop = k === segs.length - 1;
-        const gap = k > 0 ? 2 : 0;                        // spazio tra un pezzo e l'altro
-        const hgt = Math.max(1, y0 - y1 - gap), x0 = x(i) - bw / 2, yt = y1;
-        if (isTop && hgt > 4) {
-          const r = Math.min(4, bw / 2, hgt);
-          svg.append(svgEl('path', { fill: s.sr.color, d: `M${x0},${yt + hgt} V${yt + r} Q${x0},${yt} ${x0 + r},${yt} H${x0 + bw - r} Q${x0 + bw},${yt} ${x0 + bw},${yt + r} V${yt + hgt} Z` }));
-        } else svg.append(svgEl('rect', { x: x0, y: yt, width: bw, height: hgt, fill: s.sr.color }));
-      });
-      if (lab.has(i)) { const t = svgEl('text', { class: 'ax', x: x(i), y: H - 8, 'text-anchor': i === weeks.length - 1 && band < 50 ? 'end' : 'middle' }); t.textContent = wkShort(w); svg.append(t); }
-    });
-    const hits = weeks.map((w, i) => { const h = svgEl('rect', { class: 'hit', x: P.l + band * i, y: P.t, width: band, height: H - P.t - P.b }); svg.append(h); return h; });
-    wrap.append(svg);
-    const tip = tipBox(wrap);
-    hits.forEach((h, i) => {
-      const show = () => {
-        const r = svg.getBoundingClientRect(); const w = weeks[i];
-        const rows = series.filter((sr) => sr.values[w] != null).map((sr) => el('div', { class: 'r', style: '--sc:' + sr.color }, el('i'), el('span', null, sr.name), el('em', null, num(sr.values[w]))));
-        rc(tip, el('b', null, 'Settimana ' + wkLabel(w)), ...(rows.length ? rows : [el('div', { class: 'muted' }, 'Nessun numero')]),
-          series.length > 1 && rows.length > 1 ? el('div', { class: 'r tot' }, el('span', null, 'Totale'), el('em', null, num(totals[i]))) : null);
-        placeTip(tip, wrap, x(i) / W * r.width, y(totals[i]) / H * r.height);
-      };
-      h.addEventListener('pointermove', show); h.addEventListener('pointerdown', show); h.addEventListener('pointerleave', () => { tip.hidden = true; });
-    });
-  }
-
   // andamento piccolo (righe e schede): linea neutra, ultimo punto nel colore
   function spark(vals, color, w = 110, h = 30) {
     const v = vals.map((x) => (x == null ? null : +x));
@@ -260,9 +201,10 @@
 
   // ---------------------------------------------------------------- menu: marchio, app del portafoglio, gruppi richiudibili
   function paintBrand() {
-    const n = $('#brandName'), m = $('#brandMk');
+    const n = $('#brandName'), m = $('#brandMk'), mb = $('#mbarName');
     if (n) n.textContent = COMPANY.name;
     if (m) m.textContent = COMPANY.name.charAt(0).toUpperCase();
+    if (mb) mb.textContent = COMPANY.name;
     // l'icona della scheda e' il logo Yunoly (favicon.png): niente piu' iniziale disegnata
   }
   const FOLD_KEY = 'nf.admin.fold';
@@ -299,7 +241,8 @@
     const hd = document.querySelector('.nav-h[data-g="app"]'); if (!hd) return;
     document.querySelectorAll('.nav-app').forEach((b) => b.remove());
     let after = hd;
-    for (const a of S.apps || []) {
+    // NoonFrame (l'app interna) ha il suo gruppo nel menu: qui solo le app partner non nascoste
+    for (const a of shown(S.apps).filter((x) => x.source !== 'interno')) {
       const b = el('button', { class: 'nav-i nav-app', type: 'button', 'data-view': 'app:' + a.id, 'data-perm': 'launch', onclick: () => go('app:' + a.id) }, appMark(a, 'sm'), a.name);
       after.after(b); after = b;
     }
@@ -307,30 +250,126 @@
   }
   paintBrand();
 
-  // ---------------------------------------------------------------- Panoramica
+  // ---------------------------------------------------------------- telefono: barra in alto, schede in basso, menu che sale dal basso
+  // Sul computer resta il menu a sinistra. Sotto i 900 px lo stesso menu (#nav) diventa un foglio che si apre da "Menu".
+  const MOBILE = matchMedia('(max-width: 900px)');
+  const TABS = [['home', 'Panoramica'], ['today', 'Oggi'], ['users', 'Utenti'], ['reports', 'Segnalazioni']];
+  // le icone delle schede sono le stesse del menu (SVG fisse di index.html)
+  const tabIcon = (v) => { const s = document.querySelector('#nav .nav-i[data-view="' + v + '"] svg'); return s ? s.cloneNode(true) : null; };
+  function menuIcon() {
+    const s = svgEl('svg', { viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': '2', 'stroke-linecap': 'round' });
+    for (const yy of [6.5, 12, 17.5]) s.append(svgEl('line', { x1: '4', x2: '20', y1: String(yy), y2: String(yy) }));
+    return s;
+  }
+  function setMenu(open) {
+    document.body.classList.toggle('menu-open', !!open);
+    const b = $('#tabMore'); if (b) b.setAttribute('aria-expanded', String(!!open));
+    if (open) { const cur = document.querySelector('#nav .nav-i[aria-current="page"]'); if (cur) cur.scrollIntoView({ block: 'nearest' }); }
+  }
+  function buildTabs() {
+    const bar = $('#tabbar'); if (!bar) return;
+    rc(bar, ...TABS.filter(([v]) => allowed(v)).map(([v, l]) => el('button', { class: 'tab', type: 'button', 'data-tab': v, onclick: () => { setMenu(false); go(v); } },
+      el('span', { class: 'tab-i' }, tabIcon(v), v === 'reports' ? el('span', { class: 'tab-b', id: 'tabBadge', hidden: true }) : null), el('span', { class: 'tab-l' }, l))),
+    el('button', { class: 'tab', type: 'button', id: 'tabMore', 'aria-expanded': 'false', 'aria-controls': 'nav', onclick: () => setMenu(!document.body.classList.contains('menu-open')) },
+      el('span', { class: 'tab-i' }, menuIcon()), el('span', { class: 'tab-l' }, 'Menu')));
+    paintTabs();
+  }
+  function paintTabs() {
+    const v = S.view;
+    document.querySelectorAll('#tabbar .tab[data-tab]').forEach((b) => b.setAttribute('aria-current', b.dataset.tab === v ? 'page' : 'false'));
+    const m = $('#tabMore'); if (m) m.classList.toggle('on', !TABS.some(([t]) => t === v));   // aperta una sezione del menu: si accende "Menu"
+    const n = S.ov ? +S.ov.reports_new || 0 : 0;
+    const bd = $('#tabBadge'); if (bd) { bd.hidden = !n; bd.textContent = n > 99 ? '99+' : String(n); }
+  }
+  let shellReady = false;
+  function setupShell() {
+    buildTabs();
+    if (shellReady) return; shellReady = true;
+    const bg = $('#navBg'); if (bg) bg.addEventListener('click', () => setMenu(false));
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && document.body.classList.contains('menu-open')) setMenu(false); });
+    const rl = $('#mbarReload');
+    if (rl) rl.addEventListener('click', () => { rl.classList.add('spin'); setTimeout(() => rl.classList.remove('spin'), 900); $('#reload').click(); });
+    MOBILE.addEventListener('change', () => setMenu(false));
+  }
+
+  // ---------------------------------------------------------------- Panoramica: saluto, cose da guardare, NoonFrame in grande, numeri di adesso
+  const greet = () => { const h = new Date().getHours(); return h >= 5 && h < 13 ? 'Buongiorno' : h >= 13 && h < 18 ? 'Buon pomeriggio' : 'Buonasera'; };
+  function chev() {
+    const s = svgEl('svg', { viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': '2', 'stroke-linecap': 'round', 'stroke-linejoin': 'round', class: 'chev', 'aria-hidden': 'true' });
+    s.append(svgEl('path', { d: 'M9 6l6 6-6 6' })); return s;
+  }
   function renderHome(main) {
+    const first = String((ME && ME.name) || '').trim().split(/\s+/)[0];
+    const day = new Date().toLocaleDateString('it-IT', { weekday: 'long', day: 'numeric', month: 'long' });
+    const add = CAN('apps') ? el('button', { class: 'btn', type: 'button', onclick: () => appModal(null) }, '+ App') : null;
     const body = el('div', { class: 'body' });
-    const add = CAN('apps') && S.st && (S.st.apps || []).length >= 6 ? el('button', { class: 'btn', type: 'button', onclick: () => appModal(null) }, '+ App') : null;
-    rc(main, head('Panoramica', add), body);
+    rc(main, el('div', { class: 'head hm-head' }, el('div', { class: 'ttl' }, el('h1', null, greet() + (first ? ', ' + first : '')), el('p', null, day.charAt(0).toUpperCase() + day.slice(1))), add), body);
     if (S.err) { rc(body, el('div', { class: 'err' }, S.err)); return; }
     const D = S.st; if (!D) { rc(body, el('div', { class: 'loading' }, 'Caricamento…')); return; }
-    const apps = D.apps || [];
-    const withK = apps.filter((a) => a.k);
+    const apps = shown(D.apps);
+    const own = apps.filter((a) => a.source === 'interno'), partners = apps.filter((a) => a.source !== 'interno');
+    rc(body, el('div', { class: 'ov hm' },
+      attention(),
+      D.see ? sumRow(apps) : null,
+      ...own.map((a) => heroCard(a, D)),
+      nowTiles(),
+      partners.length ? el('section', { class: 'hm-sec' }, el('div', { class: 'hm-sec-h' }, el('h2', { class: 'td-h' }, 'App partner')), el('div', { class: 'st-apps' }, ...partners.map((a) => appCard(a, D)))) : null,
+      D.see ? null : el('p', { class: 'st-note' }, 'I numeri delle app li vede chi ha il permesso "Numeri".')));
+  }
+  // le cose da guardare adesso: servizi rotti, segnalazioni da decidere, lead nuovi. Se va tutto bene lo dice.
+  function attention() {
+    const items = [];
+    const it = (tone, text, view, sub) => el('button', { class: 'hm-at ' + tone, type: 'button', onclick: () => go(view) },
+      el('i', { 'aria-hidden': 'true' }), el('span', { class: 'grow' }, el('b', null, text), sub ? el('small', null, sub) : null), chev());
+    const ov = S.ov || {}, bad = (ME && +ME.issues) || 0;
+    if (bad) items.push(it('bad', bad === 1 ? 'Un servizio non funziona' : bad + ' servizi non funzionano', 'status', 'Apri Stato per vedere cosa'));
+    if (CAN('reports') && +ov.reports_new) items.push(it('warn', +ov.reports_new === 1 ? '1 segnalazione da decidere' : num(ov.reports_new) + ' segnalazioni da decidere', 'reports', +ov.reports_queued ? num(ov.reports_queued) + ' già in coda per Claude' : null));
+    const leads = CAN('yunoly_leads') && S.yl ? (S.yl.leads || []).filter((l) => l.stato === 'nuovo').length : 0;
+    if (leads) items.push(it('info', leads === 1 ? '1 lead da gestire' : num(leads) + ' lead da gestire', 'leads', 'Dai form di yunoly.com'));
+    if (!bad) items.push(it('ok', 'Tutti i servizi funzionano', 'status', items.length ? null : 'Niente di urgente da guardare'));
+    return el('div', { class: 'hm-ats' }, ...items);
+  }
+  // somma delle app: solo quando ce n'e' piu' di una con i numeri
+  function sumRow(apps) {
+    const withK = apps.filter((a) => a.k); if (withK.length < 2) return null;
     const sum = (k) => withK.reduce((s, a) => s + (+a.k[k] || 0), 0);
     const per = (k, f) => withK.filter((a) => a.k[k] != null).map((a) => a.name + ' ' + f(a.k[k])).join(', ');
-    const sat = D.sat || {};
-    const vd = pctDelta(sat.views, sat.views_prev);
-    const kpi = (v, label, sub, go_) => el(go_ ? 'button' : 'div', { class: 'kpi td-k' + (go_ ? ' td-go' : ''), type: go_ ? 'button' : null, onclick: go_ ? () => go(go_) : null }, el('b', null, v), el('span', null, label), sub ? el('small', null, sub) : null);
-    const summary = D.see ? el('div', { class: 'st-sum' },
-      kpi(eurS(sum('mrr')), 'Entrate al mese, tutte le app', per('mrr', geur) || 'Nessun numero ancora'),
-      kpi(num(sum('users')), 'Utenti, tutte le app', per('users', num) || 'Nessun numero ancora'),
-      kpi(short(sat.views || 0), 'Views delle pagine satellite', sat.accounts ? 'Settimana ' + wkLabel(D.last_week) + (vd != null ? ', ' + (vd > 0 ? '+' : '−') + Math.abs(vd) + '% sulla precedente' : '') : 'Nessuna pagina ancora', 'satellite')) : null;
-    rc(body, el('div', { class: 'ov' },
-      summary,
-      el('div', { class: 'st-apps' }, ...apps.map((a) => appCard(a, D)), CAN('apps') && apps.length < 6 ? el('button', { class: 'st-app st-add', type: 'button', onclick: () => appModal(null) },
-        el('b', null, '+ Aggiungi un\'app'), el('span', { class: 'muted', style: 'font-size:12.5px' }, 'Un prodotto vostro o un\'app partner: ha la sua pagina con i grafici.')) : null),
-      satCard(D),
-      D.see ? null : el('p', { class: 'st-note' }, 'I numeri delle app li vede chi ha il permesso "Lancio e numeri".')));
+    const kpi = (v, label, sub) => el('div', { class: 'kpi td-k' }, el('b', null, v), el('span', null, label), sub ? el('small', null, sub) : null);
+    return el('div', { class: 'st-sum hm-sum' }, kpi(eurS(sum('mrr')), 'Entrate al mese, tutte le app', per('mrr', geur)), kpi(num(sum('users')), 'Utenti, tutte le app', per('users', num)));
+  }
+  // la scheda grande di NoonFrame: entrate al mese con l'andamento, abbonati, utenti e prossimo obiettivo
+  function heroCard(a, D) {
+    const k = a.k, pv = a.prev || {};
+    const toToday = allowed('today') ? el('button', { class: 'btn sm', type: 'button', onclick: () => go('today') }, 'Numeri di oggi', chev()) : null;
+    const top = el('div', { class: 'hm-hero-h' }, appMark(a, 'lg'), el('div', { class: 'grow' }, el('b', null, a.name), a.tagline ? el('small', null, a.tagline) : null), toToday);
+    if (!D.see || !k) return el('section', { class: 'card hm-hero', style: '--ac:' + a.color }, top,
+      el('p', { class: 'muted', style: 'margin:0' }, D.see ? 'Ancora nessun numero.' : 'I numeri li vede chi ha il permesso "Numeri".'));
+    const series = (a.series || []).filter((r) => r.mrr != null).map((r) => ({ d: String(r.d).slice(0, 10), v: +r.mrr }));
+    const dm = pctDelta(k.mrr, pv.mrr);
+    const g = nextGoal(a.goals, k.mrr);
+    const stat = (key, label) => (k[key] == null ? null : el('div', null, el('b', null, fmtM(key, k[key])), el('span', null, label), deltaEl(pctDelta(k[key], pv[key]))));
+    return el('section', { class: 'card hm-hero', style: '--ac:' + a.color },
+      top,
+      el('div', { class: 'hm-mrr' }, el('span', null, 'Entrate al mese'), el('div', { class: 'hm-mrr-v' }, el('b', null, money(k.mrr)), deltaEl(dm, 'in 30 giorni'))),
+      series.length > 1 ? lineChart(series.slice(-90), { color: a.color, money: true, name: 'Entrate al mese', label: 'Entrate al mese di ' + a.name + ' giorno per giorno' }) : null,
+      el('div', { class: 'hm-stats' }, stat('subs', 'Abbonati'), stat('users', 'Utenti'), stat('new_users', 'Nuovi in 30 giorni'), stat('revenue', 'Incassi in 30 giorni')),
+      g ? goalBar(g, k.mrr, a.color) : null,
+      el('div', { class: 'st-foot' }, srcText(a, k)));
+  }
+  // i numeri di adesso (dalla stessa lettura di "Uso dell'app"): ogni riquadro apre la sezione giusta
+  function nowTiles() {
+    const o = S.ov; if (!o) return null;
+    const tile = (v, label, sub, view) => {
+      const can = view && allowed(view);
+      return el(can ? 'button' : 'div', { class: 'kpi td-k' + (can ? ' td-go' : ''), type: can ? 'button' : null, onclick: can ? () => go(view) : null }, el('b', null, num(v)), el('span', null, label), sub ? el('small', null, sub) : null);
+    };
+    return el('section', { class: 'hm-sec' },
+      el('div', { class: 'hm-sec-h' }, el('h2', { class: 'td-h' }, 'NoonFrame adesso'), allowed('today') ? el('button', { class: 'linkish', type: 'button', onclick: () => go('today') }, 'Tutti i numeri di oggi') : null),
+      el('div', { class: 'kpis' },
+        tile(o.new_today, 'Nuovi iscritti oggi', num(o.new_7d) + ' negli ultimi 7 giorni', 'users'),
+        tile(o.active_1d, 'Attivi nelle ultime 24 ore', num(o.active_7d) + ' negli ultimi 7 giorni', 'overview'),
+        tile(o.active_30d, 'Attivi in 30 giorni', 'hanno aperto l\'app', 'overview'),
+        tile(o.exports_7d, 'Video esportati', 'negli ultimi 7 giorni', 'overview')));
   }
   function appCard(a, D) {
     const k = a.k, pv = a.prev;
@@ -369,36 +408,8 @@
     const d = k.d ? 'dato del ' + longDay(k.d) : '';
     return (k.src === 'api' ? 'Dal loro server' : 'Scritto a mano') + (d ? ', ' + d : '');
   }
-  function satCard(D) {
-    const s = D.sat || {};
-    const open = el('button', { class: 'btn sm', type: 'button', onclick: () => go('satellite') }, 'Apri le pagine');
-    if (!s.accounts) {
-      return el('section', { class: 'card st-satcard' }, el('div', { class: 'st-sat-h' }, el('h2', null, 'Pagine satellite')),
-        el('div', { class: 'st-empty' }, el('b', null, 'Ancora nessuna pagina satellite'),
-          el('p', null, 'Aggiungi le pagine con l\'app che spingono e i loro account. Ogni lunedì il team segna i numeri della settimana e qui vedi come crescono.'),
-          el('button', { class: 'btn primary', type: 'button', onclick: () => { S.satOpen = 'page'; go('satellite'); } }, 'Vai alle pagine satellite')));
-    }
-    // views per settimana e per app (ultime 12 settimane chiuse)
-    const weeks = []; for (let i = 11; i >= 0; i--) weeks.push(addDays(D.last_week, -7 * i));
-    const ids = [...new Set((s.weeks || []).map((r) => r.app || NO_APP.id))];
-    const order = (D.apps || []).map((a) => a.id).filter((id) => ids.includes(id)).concat(ids.includes(NO_APP.id) ? [NO_APP.id] : []);
-    const series = order.map((id) => ({ name: nameOf(id), color: colorOf(id), values: Object.fromEntries((s.weeks || []).filter((r) => (r.app || NO_APP.id) === id).map((r) => [r.w, +r.v || 0])) }));
-    const vd = pctDelta(s.views, s.views_prev);
-    return el('section', { class: 'card st-satcard' },
-      el('div', { class: 'st-sat-h' }, el('h2', { class: 'grow' }, 'Pagine satellite'), open),
-      el('div', { class: 'st-sat-n' }, el('b', null, num(s.views || 0)), el('span', null, 'views la settimana ' + wkLabel(D.last_week)), deltaEl(vd, 'sulla precedente')),
-      el('div', { class: 'st-trio', style: 'max-width:560px;border-top:0;padding-top:0' },
-        el('div', null, el('b', null, num(s.posts || 0)), el('span', null, 'Post la settimana')),
-        el('div', null, el('b', null, short(s.followers || 0)), el('span', null, 'Follower in tutto')),
-        el('div', null, el('b', { class: s.followers_gain > 0 ? 'gr-up' : '' }, (s.followers_gain > 0 ? '+' : '') + short(s.followers_gain || 0)), el('span', null, 'Follower in 4 settimane'))),
-      series.length ? stackChart(weeks, series, { label: 'Views delle pagine satellite per settimana' }) : el('p', { class: 'muted', style: 'margin:0' }, 'I numeri arrivano quando il team li segna.'),
-      s.missing ? el('div', { class: 'st-nudge' }, el('span', null, s.missing + (s.missing === 1 ? ' account attivo non ha' : ' account attivi non hanno') + ' i numeri della settimana ' + wkLabel(D.last_week) + '.'),
-        el('button', { class: 'btn sm primary', type: 'button', onclick: () => { S.satOpen = 'week'; go('satellite'); } }, 'Segna i numeri')) : null);
-  }
 
-  // ---------------------------------------------------------------- pagina di un'app
-  const NF_TOOLS = [['today', 'Oggi'], ['overview', 'Uso dell\'app'], ['users', 'Utenti'], ['reports', 'Segnalazioni'], ['site', 'Sito'], ['launch', 'Lancio'],
-    ['revenue', 'Fatturato'], ['webclip', 'Clip dal web'], ['shop', 'Crediti e offerte'], ['updates', 'Aggiornamenti']];
+  // ---------------------------------------------------------------- pagina di un'app (le partner; NoonFrame ha il suo gruppo nel menu)
   function renderApp(main) {
     const id = S.view.slice(4);
     const D = S.appd[id];
@@ -441,13 +452,12 @@
       tile('mrr', 'Entrate al mese (MRR)'), tile('subs', 'Abbonati'), k.trials != null ? tile('trials', 'In prova') : null, tile('users', 'Utenti'),
       k.active != null ? tile('active', 'Attivi in 30 giorni') : null, tile('new_users', 'Nuovi in 30 giorni'), tile('revenue', 'Incassi in 30 giorni'));
   }
+  // si arriva qui solo da un vecchio link (app:noonframe): i suoi strumenti ora stanno nel gruppo NoonFrame del menu
   function renderNoonFrame(body, a) {
     const st = S.st && (S.st.apps || []).find((x) => x.id === a.id);
-    const tools = NF_TOOLS.filter(([v]) => allowed(v)).map(([v, l]) => el('button', { class: 'st-tool', type: 'button', onclick: () => go(v) }, el('b', null, l), el('small', null, SUB[l] || '')));
     rc(body, el('div', { class: 'ov' },
       st && st.k ? kpiRow(st.k, st.prev, a.color) : null,
       CAN('launch') ? growthBox() : null,
-      tools.length ? el('section', { class: 'card' }, el('h2', null, 'Gli strumenti di NoonFrame'), el('div', { class: 'st-tools' }, ...tools)) : null,
       el('p', { class: 'st-note' }, 'I numeri di NoonFrame arrivano dal suo database, senza gli account del team e di prova.')));
   }
   function renderPartner(body, a, D) {
@@ -664,329 +674,6 @@
     name.focus();
   }
 
-  // ---------------------------------------------------------------- Pagine satellite
-  function satModel(D) {
-    const lastW = addDays(D.week, -7);
-    const by = {};
-    (D.nums || []).forEach((n) => { (by[n.a] = by[n.a] || {})[n.w] = n; });
-    const pageOf = Object.fromEntries((D.pages || []).map((p) => [p.id, p]));
-    const canEditPage = (p) => !!p && (D.can_manage || p.manager === D.me);
-    const accs = (D.accounts || []).map((x) => {
-      const pg = pageOf[x.page_id]; const nb = by[x.id] || {};
-      const wks = Object.keys(nb).sort();
-      const fWeeks = wks.filter((w) => nb[w].f != null);
-      const lastF = fWeeks.length ? nb[fWeeks[fWeeks.length - 1]].f : null;
-      const f4w = fWeeks.filter((w) => w <= addDays(lastW, -28)); const f4 = f4w.length ? nb[f4w[f4w.length - 1]].f : null;
-      return { ...x, page: pg, app: (pg && pg.app) || NO_APP.id, nums: nb, lastF, gain: lastF != null && f4 != null ? lastF - f4 : null,
-        lw: nb[lastW] || null, pw: nb[addDays(lastW, -7)] || null, editable: canEditPage(pg) };
-    });
-    return { lastW, accs, pageOf, canEditPage };
-  }
-  function renderSat(main) {
-    S.satw = S.satw || 12; S.satf = S.satf || 'all'; S.satm = S.satm || 'v';
-    const D0 = S.sat;
-    const seg = el('div', { class: 'seg' }, ...[[8, '8 settimane'], [12, '12'], [26, '26']].map(([w, l]) => el('button', { type: 'button', 'aria-pressed': String(S.satw === w),
-      onclick: async () => { S.satw = w; S.sat = null; renderSat(main); try { S.sat = await sql('sat', { weeks: w }); S.err = null; } catch (e) { S.err = explain(e); } renderSat(main); } }, l)));
-    const M0 = D0 ? satModel(D0) : null;
-    const editable = M0 ? M0.accs.filter((a) => a.editable) : [];
-    const addPage = D0 && D0.can_manage ? el('button', { class: 'btn', type: 'button', onclick: () => pageModal(null) }, '+ Pagina') : null;
-    const weekBtn = el('button', { class: 'btn primary', type: 'button', disabled: !editable.length, title: editable.length ? null : 'Non ci sono account che puoi aggiornare', onclick: () => weekModal(null) }, 'Segna i numeri');
-    const body = el('div', { class: 'body' });
-    rc(main, head('Pagine satellite', seg, addPage, weekBtn), body);
-    if (S.err) { rc(body, el('div', { class: 'err' }, S.err)); return; }
-    const D = S.sat; if (!D) { rc(body, el('div', { class: 'loading' }, 'Caricamento…')); return; }
-    const M = M0;
-    // aperture chieste da altre pagine (Panoramica)
-    if (S.satOpen) { const what = S.satOpen; S.satOpen = null; setTimeout(() => { if (what === 'page' && D.can_manage) pageModal(null); if (what === 'week' && editable.length) weekModal(null); }, 0); }
-    if (!(D.pages || []).length) {
-      rc(body, el('div', { class: 'sat-body' }, el('div', { class: 'st-empty' }, el('b', null, 'Ancora nessuna pagina satellite'),
-        el('p', null, 'Una pagina è un progetto di contenuti (es. "Soldi con l\'AI") che spinge un\'app, con i suoi account su TikTok, Instagram, YouTube. Ogni lunedì chi la gestisce segna follower, views e post della settimana.'),
-        D.can_manage ? el('button', { class: 'btn primary', type: 'button', onclick: () => pageModal(null) }, '+ Aggiungi la prima pagina') : el('p', { class: 'muted' }, 'Le pagine le aggiunge chi ha il permesso "Pagine satellite: gestirle tutte".'))));
-      return;
-    }
-    // filtro per app
-    const present = [...new Set(M.accs.map((a) => a.app).concat((D.pages || []).map((p) => p.app || NO_APP.id)))];
-    const order = (D.apps || []).map((a) => a.id).filter((id) => present.includes(id)).concat(present.includes(NO_APP.id) ? [NO_APP.id] : []);
-    if (S.satf !== 'all' && !order.includes(S.satf)) S.satf = 'all';
-    const inF = (appId) => S.satf === 'all' || appId === S.satf;
-    const accs = M.accs.filter((a) => inF(a.app));
-    const chips = order.length > 1 ? el('div', { class: 'sat-filters', role: 'group', 'aria-label': 'Filtra per app' },
-      el('button', { class: 'sat-chip', type: 'button', 'aria-pressed': String(S.satf === 'all'), onclick: () => { S.satf = 'all'; renderSat(main); } }, 'Tutte', el('em', null, M.accs.length)),
-      ...order.map((id) => el('button', { class: 'sat-chip', type: 'button', style: '--sc:' + colorOf(id), 'aria-pressed': String(S.satf === id), onclick: () => { S.satf = id; renderSat(main); } },
-        el('i'), nameOf(id), el('em', null, M.accs.filter((a) => a.app === id).length)))) : null;
-
-    // numeri in alto (ultima settimana chiusa)
-    const sumW = (k, w) => accs.reduce((s, a) => s + (+((a.nums[w] || {})[k]) || 0), 0);
-    const vLW = sumW('v', M.lastW), vPW = sumW('v', addDays(M.lastW, -7));
-    const live = accs.filter((a) => a.status === 'attivo');
-    const missing = live.filter((a) => !a.lw);
-    const fol = accs.reduce((s, a) => s + (+a.lastF || 0), 0), gain = accs.reduce((s, a) => s + (+a.gain || 0), 0);
-    const vd = pctDelta(vLW, vPW);
-    const kpi = (v, label, sub, cls, onclick) => el(onclick ? 'button' : 'div', { class: 'kpi td-k' + (cls ? ' ' + cls : '') + (onclick ? ' td-go' : ''), type: onclick ? 'button' : null, onclick }, el('b', null, v), el('span', null, label), sub ? el('small', null, sub) : null);
-    const kpis = el('div', { class: 'kpis' },
-      kpi(short(vLW), 'Views la settimana scorsa', vd != null ? el('span', { class: 'st-delta ' + (vd > 0 ? 'pos' : vd < 0 ? 'neg' : '') }, (vd > 0 ? '+' : vd < 0 ? '−' : '') + Math.abs(vd) + '% sulla settimana prima') : wkLabel(M.lastW)),
-      kpi(short(fol), 'Follower in tutto', gain ? (gain > 0 ? '+' : '') + num(gain) + ' nelle ultime 4 settimane' : 'Somma dell\'ultimo numero di ogni account'),
-      kpi(num(sumW('p', M.lastW)), 'Post la settimana scorsa', live.length + (live.length === 1 ? ' account attivo' : ' account attivi')),
-      kpi(num(missing.length), 'Da aggiornare', missing.length ? 'account senza i numeri della settimana ' + wkLabel(M.lastW) : 'Tutti aggiornati', missing.length ? 'hot' : '', missing.some((a) => a.editable) ? () => weekModal(null) : null));
-
-    // grafico per settimana
-    const weeks = []; for (let w = D.since; w <= M.lastW; w = addDays(w, 7)) weeks.push(w);
-    if ((D.nums || []).some((n) => n.w === D.week)) weeks.push(D.week);
-    const ids = S.satf === 'all' ? order : [S.satf];
-    const valOf = (a, w, k) => {
-      if (k !== 'f') { const n = a.nums[w]; return n && n[k] != null ? +n[k] : null; }
-      const ws = Object.keys(a.nums).filter((x) => x <= w && a.nums[x].f != null).sort();   // follower: vale l'ultimo numero segnato
-      return ws.length ? +a.nums[ws[ws.length - 1]].f : null;
-    };
-    const series = ids.map((id) => {
-      const list = accs.filter((a) => a.app === id);
-      const values = {};
-      weeks.forEach((w) => { let any = false, s = 0; list.forEach((a) => { const v = valOf(a, w, S.satm); if (v != null) { any = true; s += v; } }); if (any) values[w] = s; });
-      return { name: nameOf(id), color: colorOf(id), values };
-    });
-    const shown = series.filter((sr) => Object.keys(sr.values).length);
-    const mSeg = el('div', { class: 'seg' }, ...SAT_M.slice(0, 3).map(([k, l]) => el('button', { type: 'button', 'aria-pressed': String(S.satm === k), onclick: () => { S.satm = k; renderSat(main); } }, l)));
-    const hasData = shown.length > 0;
-    const chart = el('section', { class: 'card st-chartcard' },
-      el('div', { class: 'row gr-head' }, el('h2', { class: 'grow', style: 'margin:0' }, (SAT_M.find((x) => x[0] === S.satm) || SAT_M[0])[1] + ' a settimana'), mSeg),
-      hasData ? stackChart(weeks, shown, { label: 'Numeri delle pagine satellite per settimana' }) : el('p', { class: 'muted', style: 'margin:0' }, 'Ancora nessun numero: arrivano quando il team li segna.'),
-      el('p', { class: 'st-note' }, S.satm === 'f' ? 'Follower: per ogni account vale l\'ultimo numero segnato fino a quella settimana.' : 'Le settimane vanno da lunedì a domenica. I numeri li segna chi gestisce la pagina.'));
-
-    const nudge = missing.length && missing.some((a) => a.editable) ? el('div', { class: 'st-nudge' },
-      el('span', null, 'Mancano i numeri della settimana ' + wkLabel(M.lastW) + ' per ' + missing.length + (missing.length === 1 ? ' account.' : ' account.')),
-      el('button', { class: 'btn sm primary', type: 'button', onclick: () => weekModal(null) }, 'Segna i numeri')) : null;
-
-    // pagine raggruppate per app
-    const pages = (D.pages || []).filter((p) => inF(p.app || NO_APP.id));
-    const groups = order.filter((id) => inF(id)).map((id) => {
-      const ps = pages.filter((p) => (p.app || NO_APP.id) === id); if (!ps.length) return null;
-      const a = id === NO_APP.id ? NO_APP : appOf(id) || { id, name: id, color: NO_APP.color };
-      return el('section', { class: 'sat-group' }, el('h3', { class: 'sat-gh' }, appMark(a, 'sm'), a.name, el('small', null, ps.length + (ps.length === 1 ? ' pagina' : ' pagine'))),
-        ...ps.map((p) => pageCard(p, M, D)));
-    });
-    rc(body, el('div', { class: 'sat-body' }, chips, kpis, nudge, chart, ...groups,
-      el('p', { class: 'st-note' }, 'I numeri si prendono dalle statistiche di ogni app (ultimi 7 giorni) il lunedì. ' + (D.can_access ? 'Gli accessi sono cifrati: ogni volta che qualcuno ne apre uno resta scritto nel registro in "Team e permessi".' : 'Gli accessi degli account li vede solo chi ha il permesso.'))));
-  }
-  function pageCard(p, M, D) {
-    const accs = M.accs.filter((a) => a.page_id === p.id);
-    const canEdit = M.canEditPage(p);
-    const weeksBack = []; for (let i = 7; i >= 0; i--) weeksBack.push(addDays(M.lastW, -7 * i));
-    const mgr = p.manager ? el('span', { class: 'sat-mgr' }, el('span', { class: 'av' }, memberName(p.manager, D.members).charAt(0).toUpperCase()), memberName(p.manager, D.members)) : el('span', { class: 'sat-mgr muted' }, 'Nessuno la gestisce');
-    const head_ = el('div', { class: 'sat-ph' }, el('div', null, el('b', null, p.name), p.niche ? el('small', null, p.niche) : null), mgr,
-      canEdit ? el('button', { class: 'btn sm', type: 'button', onclick: () => accountModal(null, p) }, '+ Account') : null,
-      canEdit ? el('button', { class: 'iconbtn', type: 'button', title: 'Modifica la pagina', 'aria-label': 'Modifica la pagina ' + p.name, onclick: () => pageModal(p) }, '⋯') : null);
-    if (!accs.length) return el('div', { class: 'sat-page' }, head_, el('div', { class: 'sat-none' }, canEdit ? 'Nessun account: aggiungi i profili TikTok, Instagram o YouTube di questa pagina.' : 'Nessun account in questa pagina.'));
-    const rows = accs.map((a) => {
-      const st = STATUS[a.status] || [a.status, 'no'];
-      const link = a.url ? el('a', { href: a.url, target: '_blank', rel: 'noopener noreferrer' }, '@' + a.handle) : el('span', { class: 'h' }, '@' + a.handle);
-      const v = a.lw && a.lw.v != null ? short(a.lw.v) : null, po = a.lw && a.lw.p != null ? num(a.lw.p) : null;
-      const vd = a.lw && a.pw && a.lw.v != null && a.pw.v != null ? pctDelta(a.lw.v, a.pw.v) : null;
-      return el('tr', null,
-        el('td', null, el('div', { class: 'sat-acc' }, el('span', { class: 'soc-plat', style: '--pc:' + (PLAT[a.platform] || ['', '#8893A8'])[1] }, (PLAT[a.platform] || [a.platform])[0]), link)),
-        el('td', null, el('span', { class: 'pill ' + st[1] }, st[0])),
-        el('td', { class: 'num', 'data-l': 'Follower' }, a.lastF != null ? num(a.lastF) : '—', a.gain ? el('small', { class: a.gain > 0 ? 'pos' : '' }, (a.gain > 0 ? '+' : '') + num(a.gain) + ' in 4 sett.') : null),
-        el('td', { class: 'num', 'data-l': 'Views sett. scorsa' }, v != null ? v : a.status === 'attivo' ? el('span', { class: 'sat-miss' }, 'da segnare') : '—', vd != null ? el('small', { class: vd > 0 ? 'pos' : '' }, (vd > 0 ? '+' : '') + vd + '%') : null),
-        el('td', { class: 'num hide-m', 'data-l': 'Post' }, po != null ? po : '—'),
-        el('td', { class: 'hide-l' }, spark(weeksBack.map((w) => (a.nums[w] && a.nums[w].v != null ? a.nums[w].v : null)), colorOf(a.app))),
-        el('td', { class: 'sat-actd' }, el('div', { class: 'sat-acts' },
-          a.editable ? el('button', { class: 'btn', type: 'button', onclick: () => weekModal([a.id]) }, 'Numeri') : null,
-          D.can_access ? el('button', { class: 'btn', type: 'button', title: a.has_secret ? 'Password salvata' : 'Nessuna password salvata', onclick: () => accessModal(a) }, ic(LOCK), 'Accesso') : null,
-          a.editable ? el('button', { class: 'iconbtn', type: 'button', title: 'Modifica l\'account', 'aria-label': 'Modifica @' + a.handle, style: 'margin-left:0', onclick: () => accountModal(a, p) }, '⋯') : null)));
-    });
-    return el('div', { class: 'sat-page' }, head_, el('div', { style: 'overflow-x:auto' }, el('table', { class: 'sat-tbl' },
-      el('thead', null, el('tr', null, el('th', null, 'Account'), el('th', null, 'Stato'), el('th', { class: 'num' }, 'Follower'), el('th', { class: 'num' }, 'Views sett. scorsa'),
-        el('th', { class: 'num hide-m' }, 'Post'), el('th', { class: 'hide-l' }, 'Ultime 8 settimane'), el('th', null, ''))),
-      el('tbody', null, ...rows))));
-  }
-  async function satReload(msg) { try { S.sat = await sql('sat', { weeks: S.satw || 12 }); S.st = null; S.err = null; if (msg) toast(msg); } catch (e) { toast(explain(e)); } if (S.view === 'satellite') render(); }
-
-  function pageModal(p) {
-    const D = S.sat, isNew = !p;
-    p = p || { name: '', app: S.satf && S.satf !== 'all' && S.satf !== NO_APP.id ? S.satf : ((D.apps || [])[0] || {}).id || '', niche: '', manager: D.me, notes: '' };
-    const name = inp({ value: p.name, maxlength: '60', placeholder: 'es. Soldi con l\'AI' });
-    const app = el('select', { class: 'search' }, ...(D.apps || []).map((a) => el('option', { value: a.id, selected: p.app === a.id }, a.name)), el('option', { value: '', selected: !p.app }, 'Nessuna app'));
-    const niche = inp({ value: p.niche || '', maxlength: '120', placeholder: 'es. tutorial su come guadagnare con l\'AI, NoonFrame tra gli strumenti' });
-    const mgr = el('select', { class: 'search', disabled: !D.can_manage }, el('option', { value: '', selected: !p.manager }, 'Nessuno'), ...(D.members || []).map((m) => el('option', { value: m.email, selected: p.manager === m.email }, m.name || m.email)));
-    const notes = el('textarea', { class: 'note', maxlength: '1000', placeholder: 'Facoltative: linee guida, orari, chi registra i video…' }, p.notes || '');
-    stModal(isNew ? 'Nuova pagina satellite' : 'Modifica ' + p.name, [
-      el('div', { class: 'st-fields' }, fld('Nome della pagina', name), fld('Quale app spinge', app)),
-      fld('Di cosa parla', niche), fld('Chi la gestisce', mgr, 'Chi la gestisce può aggiungere i suoi account e segnare i numeri anche senza permessi speciali'), fld('Note', notes),
-    ], (close) => [
-      !isNew && D.can_manage ? btnArm('Togli la pagina', 'Conferma: tolgo anche account e password', async () => {
-        await sql('sat_save', { op: 'page_remove', id: p.id, title: p.name }); close(); satReload('Pagina tolta');
-      }) : null,
-      el('button', { class: 'btn', type: 'button', onclick: close }, 'Annulla'),
-      el('button', { class: 'btn primary', type: 'button', onclick: async (e) => { const bt = e.currentTarget;
-        if (!name.value.trim()) { toast('Scrivi il nome della pagina'); name.focus(); return; }
-        bt.disabled = true;
-        try {
-          await sql('sat_save', { op: 'page', id: isNew ? null : p.id, name: name.value.trim(), app: app.value, niche: niche.value.trim(), manager: mgr.value, notes: notes.value.trim() });
-          close(); satReload(isNew ? 'Pagina aggiunta: ora aggiungi i suoi account' : 'Pagina salvata');
-        } catch (er) { toast(explain(er)); bt.disabled = false; }
-      } }, isNew ? 'Aggiungi' : 'Salva'),
-    ], 'narrow');
-    name.focus();
-  }
-
-  function accountModal(a, page) {
-    const D = S.sat, isNew = !a;
-    const M = satModel(D);
-    a = a || { platform: 'tiktok', handle: '', url: '', status: 'attivo', page_id: page.id };
-    const pages = (D.pages || []).filter((p) => M.canEditPage(p));
-    const pg = el('select', { class: 'search', disabled: !D.can_manage && !isNew }, ...pages.map((p) => el('option', { value: p.id, selected: p.id === a.page_id }, p.name + ' — ' + nameOf(p.app || NO_APP.id))));
-    const plat = el('select', { class: 'search' }, ...Object.entries(PLAT).map(([k, [l]]) => el('option', { value: k, selected: a.platform === k }, l)));
-    const handle = inp({ value: a.handle, maxlength: '60', placeholder: 'nomeprofilo' });
-    const url = inp({ type: 'url', value: a.url || '', maxlength: '300', placeholder: 'https://www.tiktok.com/@nomeprofilo' });
-    const status = el('select', { class: 'search' }, ...Object.entries(STATUS).map(([k, [l]]) => el('option', { value: k, selected: a.status === k }, l)));
-    const autoUrl = () => { const h = handle.value.trim().replace(/^@/, ''); if (!h || (url.value && !url.dataset.auto)) return;
-      const base = { tiktok: 'https://www.tiktok.com/@', instagram: 'https://www.instagram.com/', youtube: 'https://www.youtube.com/@', x: 'https://x.com/', threads: 'https://www.threads.net/@', twitch: 'https://www.twitch.tv/', pinterest: 'https://www.pinterest.com/', facebook: 'https://www.facebook.com/' }[plat.value];
-      if (base && /^[A-Za-z0-9._-]+$/.test(h)) { url.value = base + h; url.dataset.auto = '1'; } };
-    handle.addEventListener('input', autoUrl); plat.addEventListener('change', () => { if (url.dataset.auto) url.value = ''; autoUrl(); });
-    url.addEventListener('input', () => { delete url.dataset.auto; });
-    const kids = [el('div', { class: 'st-fields' }, fld('Pagina', pg), fld('Piattaforma', plat), fld('Nome profilo', handle, 'Senza la @'), fld('Stato', status)), fld('Link al profilo', url, 'Si compila da solo dal nome, puoi cambiarlo')];
-    let em, ph, pw, nt;
-    if (D.can_access) {
-      em = inp({ value: a.login_email || '', maxlength: '200', autocomplete: 'off', placeholder: 'email o nome utente per entrare' });
-      ph = inp({ value: a.login_phone || '', maxlength: '40', autocomplete: 'off', inputmode: 'tel', placeholder: '+39 …' });
-      kids.push(el('div', { class: 'box', style: 'margin:0;display:grid;gap:10px' }, el('h3', { style: 'margin:0' }, 'Dati di accesso'),
-        el('div', { class: 'st-fields' }, fld('Email o nome utente', em), fld('Telefono collegato', ph))));
-      if (isNew) {
-        pw = inp({ type: 'password', autocomplete: 'new-password', maxlength: '200', placeholder: 'Facoltativa' });
-        nt = el('textarea', { class: 'note', maxlength: '2000', placeholder: 'Codici di recupero, domanda di sicurezza… (cifrate anche queste)', style: 'min-height:56px' });
-        const eye = el('button', { class: 'btn sm', type: 'button', onclick: () => { pw.type = pw.type === 'password' ? 'text' : 'password'; eye.textContent = pw.type === 'password' ? 'Mostra' : 'Nascondi'; } }, 'Mostra');
-        kids[kids.length - 1].append(fld('Password', el('div', { class: 'sat-pw' }, pw, eye)), fld('Note riservate', nt, 'Password e note vengono cifrate. Si rivedono da "Accesso", e ogni apertura resta nel registro.'));
-      } else {
-        kids[kids.length - 1].append(el('div', { class: 'row' }, el('button', { class: 'btn sm', type: 'button', onclick: () => accessModal(a) }, ic(LOCK), 'Password e note'), el('span', { class: 'muted', style: 'font-size:12px' }, a.has_secret ? 'Password salvata ' + when(a.secret_at) : 'Nessuna password salvata')));
-      }
-    }
-    stModal(isNew ? 'Nuovo account in ' + page.name : PLAT[a.platform] ? (PLAT[a.platform][0] + ' @' + a.handle) : 'Account', kids, (close) => [
-      !isNew && D.can_manage ? btnArm('Togli l\'account', 'Conferma: tolgo anche la password', async () => {
-        await sql('sat_save', { op: 'account_remove', id: a.id, title: (PLAT[a.platform] || [a.platform])[0] + ' @' + a.handle }); close(); satReload('Account tolto');
-      }) : null,
-      el('button', { class: 'btn', type: 'button', onclick: close }, 'Annulla'),
-      el('button', { class: 'btn primary', type: 'button', onclick: async (e) => { const bt = e.currentTarget;
-        const h = handle.value.trim().replace(/^@/, '');
-        if (!h) { toast('Scrivi il nome del profilo'); handle.focus(); return; }
-        const arg = { op: 'account', id: isNew ? null : a.id, page_id: pg.value, platform: plat.value, handle: h, url: url.value.trim(), status: status.value };
-        if (D.can_access) { arg.login_email = em.value.trim(); arg.login_phone = ph.value.trim(); }
-        bt.disabled = true;
-        try {
-          const r = await sql('sat_save', arg);
-          if (isNew && D.can_access && ((pw && pw.value) || (nt && nt.value.trim()))) {
-            await sql('sat_secret', { op: 'set', id: r.id, password: pw.value, notes: nt.value, title: (PLAT[r.platform] || [r.platform])[0] + ' @' + r.handle });
-          }
-          close(); satReload(isNew ? 'Account aggiunto' : 'Account salvato');
-        } catch (er) { toast(explain(er)); bt.disabled = false; }
-      } }, isNew ? 'Aggiungi' : 'Salva'),
-    ], 'narrow');
-    handle.focus();
-  }
-
-  // accessi: si leggono dal server solo quando apri la finestra (resta nel registro), mai tenuti nel pannello
-  function accessModal(a) {
-    const title = (PLAT[a.platform] || [a.platform])[0] + ' @' + a.handle;
-    const box = el('div', { class: 'sat-secret' }, el('div', { class: 'loading', style: 'padding:20px' }, 'Apro l\'accesso…'));
-    let sec = null, editing = false, close;
-    const row = (label, value, opts = {}) => {
-      const code = el('code', { class: value ? '' : 'ph' }, value ? (opts.mask ? '••••••••••' : value) : 'non salvato');
-      let shown = !opts.mask;
-      const acts = el('div', { class: 'row' },
-        value && opts.mask ? el('button', { class: 'btn', type: 'button', onclick: (e) => { shown = !shown; code.textContent = shown ? value : '••••••••••'; e.currentTarget.textContent = shown ? 'Nascondi' : 'Mostra'; } }, 'Mostra') : null,
-        value ? el('button', { class: 'btn', type: 'button', onclick: () => copy(value, label + ' copiata') }, 'Copia') : null);
-      return el('div', { class: 'sat-sec-r' }, el('span', null, label), code, acts);
-    };
-    const paint = () => {
-      if (!sec) return;
-      if (!editing) {
-        rc(box, row('Email o utente', sec.login_email), row('Telefono', sec.login_phone), row('Password', sec.password, { mask: true }),
-          sec.notes ? el('div', { class: 'sat-sec-r' }, el('span', null, 'Note riservate'), el('code', { class: 'sat-sec-n' }, sec.notes), el('span')) : null,
-          el('div', { class: 'sat-audit' }, ic(LOCK), el('span', null, (sec.secret_at ? 'Password aggiornata ' + when(sec.secret_at) + (sec.secret_by ? ' da ' + memberName(sec.secret_by, S.sat && S.sat.members) : '') + '. ' : '') + 'Hai aperto questo accesso adesso: resta scritto nel registro del team.')));
-        return;
-      }
-      const em = inp({ value: sec.login_email || '', maxlength: '200', autocomplete: 'off' });
-      const ph = inp({ value: sec.login_phone || '', maxlength: '40', autocomplete: 'off', inputmode: 'tel' });
-      const pw = inp({ type: 'password', value: sec.password || '', maxlength: '200', autocomplete: 'new-password' });
-      const eye = el('button', { class: 'btn sm', type: 'button', onclick: () => { pw.type = pw.type === 'password' ? 'text' : 'password'; eye.textContent = pw.type === 'password' ? 'Mostra' : 'Nascondi'; } }, 'Mostra');
-      const nt = el('textarea', { class: 'note', maxlength: '2000', style: 'min-height:70px' }, sec.notes || '');
-      rc(box, el('div', { class: 'st-fields' }, fld('Email o nome utente', em), fld('Telefono collegato', ph)), fld('Password', el('div', { class: 'sat-pw' }, pw, eye), 'Lascia vuoto per toglierla'), fld('Note riservate', nt),
-        el('div', { class: 'row', style: 'justify-content:flex-end' }, el('button', { class: 'btn', type: 'button', onclick: () => { editing = false; paint(); } }, 'Annulla'),
-          el('button', { class: 'btn primary', type: 'button', onclick: async (e) => { const bt = e.currentTarget;
-            bt.disabled = true;
-            try {
-              const r = await sql('sat_secret', { op: 'set', id: a.id, login_email: em.value.trim(), login_phone: ph.value.trim(), password: pw.value, notes: nt.value, title });
-              sec = { ...sec, login_email: r.login_email, login_phone: r.login_phone, password: pw.value || null, notes: nt.value.trim() || null, secret_at: r.secret_at, secret_by: ME && ME.email };
-              Object.assign(a, { login_email: r.login_email, login_phone: r.login_phone, has_secret: r.has_secret, secret_at: r.secret_at });
-              const sa = S.sat && (S.sat.accounts || []).find((x) => x.id === a.id); if (sa) Object.assign(sa, { login_email: r.login_email, login_phone: r.login_phone, has_secret: r.has_secret, secret_at: r.secret_at });
-              editing = false; paint(); toast('Accesso salvato');
-            } catch (er) { toast(explain(er)); bt.disabled = false; }
-          } }, 'Salva l\'accesso')));
-      em.focus();
-    };
-    close = stModal('Accesso · ' + title, [box], (cl) => [
-      el('button', { class: 'btn', type: 'button', onclick: () => { if (sec) { editing = true; paint(); } } }, 'Modifica'),
-      el('button', { class: 'btn primary', type: 'button', onclick: () => { sec = null; cl(); } }, 'Chiudi'),
-    ], 'narrow');
-    sql('sat_secret', { op: 'get', id: a.id, title }).then((r) => { sec = r; paint(); }, (e) => { rc(box, el('div', { class: 'err', style: 'margin:0' }, explain(e))); });
-    return close;
-  }
-
-  // numeri della settimana: una riga per account, si salvano tutti insieme
-  function weekModal(onlyIds) {
-    const D = S.sat; const M = satModel(D);
-    const list = M.accs.filter((a) => a.editable && (!onlyIds || onlyIds.includes(a.id)) && (onlyIds || a.status !== 'chiuso'))
-      .sort((x, y) => String(nameOf(x.app)).localeCompare(nameOf(y.app)) || String(x.page && x.page.name).localeCompare(y.page && y.page.name));
-    if (!list.length) { toast('Non ci sono account che puoi aggiornare'); return; }
-    const opts = []; for (let i = 0; i <= 8; i++) { const w = addDays(D.week, -7 * i); opts.push([w, 'Settimana ' + wkLabel(w) + (i === 0 ? ' (in corso)' : i === 1 ? ' (la scorsa)' : '')]); }
-    const wsel = el('select', { class: 'search', style: 'width:auto;max-width:100%' }, ...opts.map(([w, l]) => el('option', { value: w, selected: w === M.lastW }, l)));
-    const tbody = el('tbody');
-    const cells = [];
-    const fill = () => {
-      const w = wsel.value; cells.length = 0;
-      rc(tbody, ...list.map((a) => {
-        const cur = a.nums[w] || {}; const prevW = Object.keys(a.nums).filter((x) => x < w && a.nums[x].f != null).sort().pop();
-        const row = { a, inputs: {} };
-        const tds = WK_M.map(([k, l]) => { const i = inp({ inputmode: 'numeric', value: inVal(cur[k], false), 'aria-label': l + ' di @' + a.handle, placeholder: '—' }); row.inputs[k] = i; return el('td', null, i); });
-        cells.push(row);
-        return el('tr', null, el('td', null, el('div', { class: 'sat-acc' }, el('span', { class: 'soc-plat', style: '--pc:' + (PLAT[a.platform] || ['', '#8893A8'])[1] }, (PLAT[a.platform] || [a.platform])[0]), el('span', { class: 'h', style: 'font-weight:600' }, '@' + a.handle)),
-          el('small', null, (a.page ? a.page.name : '') + (prevW ? ' · prima: ' + num(a.nums[prevW].f) + ' follower' : ''))), ...tds);
-      }));
-    };
-    fill();
-    let dirty = false, curW = wsel.value;
-    tbody.addEventListener('input', () => { dirty = true; });
-    wsel.addEventListener('change', () => {
-      if (dirty && !confirm('Cambi settimana? I numeri scritti e non salvati si perdono.')) { wsel.value = curW; return; }
-      dirty = false; curW = wsel.value; fill();
-    });
-    stModal('Numeri della settimana', [
-      wsel,
-      el('p', { class: 'muted', style: 'margin:0;font-size:13px' }, 'Prendili dalle statistiche di ogni app (ultimi 7 giorni). Follower: quanti ne ha adesso. Puoi scrivere "12.500" o "12,5k". Una riga vuota non cambia niente; cancellando i numeri di una riga, la settimana di quell\'account si svuota.'),
-      el('div', { class: 'sat-wkwrap' }, el('table', { class: 'sat-wk' }, el('thead', null, el('tr', null, el('th', null, 'Account'), ...WK_M.map(([, l]) => el('th', null, l)))), tbody)),
-    ], (close) => [
-      el('button', { class: 'btn', type: 'button', onclick: close }, 'Annulla'),
-      el('button', { class: 'btn primary', type: 'button', onclick: async (e) => { const bt = e.currentTarget;
-        const w = wsel.value; const rows = []; let bad = false;
-        cells.forEach(({ a, inputs }) => {
-          const cur = a.nums[w] || {}; const out = { account_id: a.id }; let changed = false;
-          WK_M.forEach(([k]) => {
-            const r = parseN(inputs[k].value, false); inputs[k].classList.toggle('bad', !r.ok);
-            if (!r.ok) { bad = true; return; }
-            out[{ v: 'views', f: 'followers', p: 'posts', i: 'interactions' }[k]] = r.v == null ? '' : String(r.v);
-            if ((r.v == null ? null : r.v) !== (cur[k] == null ? null : +cur[k])) changed = true;
-          });
-          if (changed) rows.push(out);
-        });
-        if (bad) { toast('Controlla i numeri segnati in rosso'); return; }
-        if (!rows.length) { toast('Nessun numero cambiato'); return; }
-        bt.disabled = true;
-        try { await sql('sat_save', { op: 'week', week: w, rows }); close(); satReload(rows.length === 1 ? 'Numeri salvati' : 'Numeri di ' + rows.length + ' account salvati'); }
-        catch (er) { toast(explain(er)); bt.disabled = false; }
-      } }, 'Salva i numeri'),
-    ]);
-    const first = cells[0] && cells[0].inputs.f; if (first) first.focus();
-  }
-
-
   // ---------------------------------------------------------------- Lead dal sito yunoly.com (permesso yunoly_leads)
   const LEAD_T = { investitore: ['Investitore', 'queued'], founder: ['Founder', 'try'], creator: ['Creator', 'new'], contatto: ['Contatto', 'no'] };
   const LEAD_S = { nuovo: ['Da gestire', 'new'], contattato: ['Contattato', 'done'], archiviato: ['Archiviato', 'no'] };
@@ -1115,24 +802,24 @@
   // ---------------------------------------------------------------- registrazione delle sezioni
   EXT.push({
     match: (v) => v === 'home', allowed: () => true,
-    load: async (v, force) => { if (force || !S.st) S.st = await sql('studio'); },
+    load: async (v, force) => {
+      if (force || !S.st) S.st = await sql('studio');
+      // i lead nuovi per "Da guardare": se non si leggono, la Panoramica va lo stesso
+      if (CAN('yunoly_leads') && (force || !S.yl)) { try { S.yl = await sql('yunoly_leads'); } catch (e) { /* */ } }
+    },
     render: renderHome,
-    onEnter: () => { setupFold(); navApps(true); },
-    onGo: (v) => { openGroupOf(v); markCurrent(); },
+    onEnter: () => { setupFold(); setupShell(); navApps(true); },
+    onGo: (v) => { openGroupOf(v); markCurrent(); setMenu(false); paintTabs(); if (MOBILE.matches) window.scrollTo(0, 0); },
+    onLoad: () => paintTabs(),
   });
   EXT.push({
-    match: (v) => v.startsWith('app:'), allowed: () => CAN('launch'),
+    match: (v) => v.startsWith('app:'), allowed: (v) => CAN('launch') && !HIDDEN_APPS.includes(String(v).slice(4)),
     load: async (v, force) => {
       const id = v.slice(4);
       if (force || !S.appd[id]) S.appd[id] = await sql('app', { id });
       if (S.appd[id] && S.appd[id].app && S.appd[id].app.source === 'interno' && (force || !S.st)) S.st = await sql('studio');
     },
     render: renderApp,
-  });
-  EXT.push({
-    match: (v) => v === 'satellite', allowed: () => true,
-    load: async (v, force) => { if (force || !S.sat) S.sat = await sql('sat', { weeks: S.satw || 12 }); },
-    render: renderSat,
   });
   EXT.push({
     match: (v) => v === 'leads', allowed: () => CAN('yunoly_leads'),
