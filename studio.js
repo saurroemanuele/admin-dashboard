@@ -1081,14 +1081,14 @@
     const paint = () => {
       const r = rows();
       if (!r.length) { rc(wrap, el('div', { class: 'empty' }, all.length ? 'Nessun lead con questi filtri.' : 'Ancora nessun lead. Arrivano qui appena qualcuno compila un form su yunoly.com.')); return; }
-      rc(wrap, el('table', { class: 'tbl' },
+      rc(wrap, el('table', { class: 'tbl yl-tbl' },   // sul telefono ogni riga diventa una scheda (yunoly.css)
         el('thead', null, el('tr', null, el('th', null, 'Quando'), el('th', null, 'Persona'), el('th', null, 'Tipo'), el('th', null, 'Dettagli'), el('th', null, 'Stato'))),
         el('tbody', null, ...r.map((l) => el('tr', { tabindex: '0', onclick: () => openLead(l, main), onkeydown: (e) => { if (e.key === 'Enter') openLead(l, main); } },
-          el('td', { title: full(l.created_at) }, when(l.created_at)),
-          el('td', null, el('div', { class: 'who' }, el('span', null, el('b', null, l.nome), el('small', null, l.email)))),
-          el('td', null, leadPill(LEAD_T, l.tipo)),
-          el('td', { class: 'yl-sum' }, leadSummary(l) || el('span', { class: 'muted' }, '—')),
-          el('td', null, leadPill(LEAD_S, l.stato)))))));
+          el('td', { class: 'yl-when', title: full(l.created_at) }, when(l.created_at)),
+          el('td', { class: 'yl-who' }, el('div', { class: 'who' }, el('span', null, el('b', null, l.nome), el('small', null, l.email)))),
+          el('td', { class: 'yl-type' }, leadPill(LEAD_T, l.tipo)),
+          el('td', { class: 'yl-sum' + (leadSummary(l) ? '' : ' yl-none') }, leadSummary(l) || el('span', { class: 'muted' }, '—')),
+          el('td', { class: 'yl-st' }, leadPill(LEAD_S, l.stato)))))));
     };
     q.addEventListener('input', () => { S.ylq = q.value; paint(); });
     paint();
@@ -1099,24 +1099,25 @@
         kpi(num(c.settimana || 0), 'Ultimi 7 giorni', 'Nuove richieste'),
         kpi(num(c.investitore || 0), 'Investitori', 'Hanno chiesto il deck')),
       srcCard(D.sources || []),
-      el('div', { class: 'card' }, el('h2', null, 'Richieste', el('span', { class: 'leg' }, st, q,
-        el('button', { class: 'btn sm', type: 'button', disabled: all.length ? null : true, onclick: () => leadsCsv(rows()) }, 'Scarica CSV'))), wrap)));
+      el('div', { class: 'card' }, el('h2', null, 'Richieste', el('span', { class: 'leg yl-leg' }, st, q,
+        el('button', { class: 'btn sm yl-csv', type: 'button', disabled: all.length ? null : true, onclick: () => leadsCsv(rows()) }, 'Scarica CSV'))), wrap)));
   }
   // da dove arrivano: link con ?da=storie, ?da=bio ... (visite anonime, una per sessione)
   const SRC_NAME = { storie: 'Storie Instagram', bio: 'Bio Instagram', diretto: 'Diretto o senza etichetta' };
   function srcCard(list) {
-    const pct = (a, b) => (b ? Math.round((a / b) * 1000) / 10 + '%' : '—');
+    const pct = (a, b) => (b ? String(Math.round((a / b) * 1000) / 10).replace('.', ',') + '%' : '—');
+    const meta = (v, l) => el('small', { class: 'yl-src-m' }, num(v) + (v === 1 ? ' visita · ' : ' visite · ') + num(l) + (l === 1 ? ' candidatura' : ' candidature'));   // solo sul telefono
     const tot = list.reduce((n, x) => n + Number(x.visite || 0), 0);
     return el('div', { class: 'card' }, el('h2', null, 'Da dove arrivano', el('span', { class: 'leg' }, 'Visite e candidature per link. Usa yunoly.com/?da=nome per ogni posto in cui lo pubblichi')),
       !list.length ? el('div', { class: 'empty' }, 'Ancora nessuna visita registrata. Pubblica i link con ?da=storie e ?da=bio.') :
       el('div', { style: 'overflow-x:auto' }, el('table', { class: 'tbl' },
-        el('thead', null, el('tr', null, el('th', null, 'Provenienza'), el('th', null, 'Visite'), el('th', null, 'Ultimi 30 gg'), el('th', null, 'Candidature'), el('th', null, 'Conversione'))),
+        el('thead', null, el('tr', null, el('th', null, 'Provenienza'), el('th', { class: 'hide-m' }, 'Visite'), el('th', { class: 'hide-m' }, 'Ultimi 30 gg'), el('th', { class: 'hide-m' }, 'Candidature'), el('th', null, 'Conversione'))),
         el('tbody', null, ...list.map((x) => el('tr', null,
-          el('td', null, el('b', null, SRC_NAME[x.src] || x.src), SRC_NAME[x.src] ? el('small', { class: 'muted', style: 'margin-left:6px' }, '?da=' + x.src) : null),
-          el('td', null, num(x.visite || 0)), el('td', null, num(x.visite30 || 0)), el('td', null, num(x.lead || 0)),
+          el('td', { class: 'yl-src' }, el('b', null, SRC_NAME[x.src] || x.src), SRC_NAME[x.src] ? el('small', { class: 'muted hide-m', style: 'margin-left:6px' }, '?da=' + x.src) : null, meta(Number(x.visite || 0), Number(x.lead || 0))),
+          el('td', { class: 'hide-m' }, num(x.visite || 0)), el('td', { class: 'hide-m' }, num(x.visite30 || 0)), el('td', { class: 'hide-m' }, num(x.lead || 0)),
           el('td', null, pct(Number(x.lead || 0), Number(x.visite || 0)))))),
-        tot ? el('tfoot', null, el('tr', null, el('td', null, el('b', null, 'Totale')), el('td', null, num(tot)), el('td', null, num(list.reduce((n, x) => n + Number(x.visite30 || 0), 0))),
-          el('td', null, num(list.reduce((n, x) => n + Number(x.lead || 0), 0))), el('td', null, pct(list.reduce((n, x) => n + Number(x.lead || 0), 0), tot)))) : null)));
+        tot ? el('tfoot', null, el('tr', null, el('td', { class: 'yl-src' }, el('b', null, 'Totale'), meta(tot, list.reduce((n, x) => n + Number(x.lead || 0), 0))), el('td', { class: 'hide-m' }, num(tot)), el('td', { class: 'hide-m' }, num(list.reduce((n, x) => n + Number(x.visite30 || 0), 0))),
+          el('td', { class: 'hide-m' }, num(list.reduce((n, x) => n + Number(x.lead || 0), 0))), el('td', null, pct(list.reduce((n, x) => n + Number(x.lead || 0), 0), tot)))) : null)));
   }
   function leadsCsv(rows) {
     const cols = [['created_at', 'Data'], ['tipo', 'Tipo'], ['stato', 'Stato'], ['nome', 'Nome'], ['email', 'Email'], ...LEAD_F, ['nota', 'Nota']];
