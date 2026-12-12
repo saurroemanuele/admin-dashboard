@@ -170,6 +170,25 @@ details.ag-nw-i[open] > summary .ag-nw-ti::after { content: ' ⌄'; }
 .ag-nw-un { color: var(--wait); }
 .ag-nw-ok { color: var(--ok); }
 
+/* ---------------------------------------------------------------- computer: chat sempre a destra, alta quanto lo schermo */
+.ag-left { display: contents; }
+.ag-side:empty { display: none; }
+.ag-chips { flex-direction: row; flex-wrap: wrap; gap: 6px; padding: 10px 12px; border-right: 0; border-bottom: 1px solid var(--line); overflow: visible; }
+.ag-chip { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px; border: 1px solid var(--line2); border-radius: 999px; background: var(--bg); color: var(--text); font: inherit; font-size: 12.5px; cursor: pointer; white-space: nowrap; }
+.ag-chip:hover { background: var(--hover); }
+.ag-chip[aria-current="true"] { background: var(--sel); border-color: var(--accent); font-weight: 600; }
+.ag-chip .ag-n { margin-left: 0; }
+.ag-chip-g { display: inline-grid; place-items: center; width: 14px; height: 14px; border-radius: 50%; background: var(--paper); color: var(--ink); font-size: 9px; font-weight: 700; }
+@media (min-width: 901px) {
+  .ag-body.body { display: grid; grid-template-columns: minmax(0, 1fr) clamp(360px, 31vw, 500px); gap: 0; padding: 0; overflow: hidden; }
+  .ag-left { display: flex; flex-direction: column; gap: 16px; min-width: 0; min-height: 0; overflow-y: auto; padding: 16px 24px 32px; }
+  .ag-left > * { flex-shrink: 0; }
+  .ag-left > .ag-head { margin: -16px -24px 0; }
+  .ag-side { display: grid; grid-template-rows: auto minmax(0, 1fr); min-width: 0; min-height: 0; border-left: 1px solid var(--line); background: var(--panel); }
+  .ag-side .ag-conv { min-height: 0; }
+  .ag-side .ag-m { max-width: 94%; }
+}
+
 /* ---------------------------------------------------------------- telefono */
 @media (max-width: 900px) {
   .ag-nw-d { margin-left: 0; }

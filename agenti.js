@@ -27,7 +27,9 @@
   SUB.Agenti = 'Il tuo team di agenti AI su NoonFrame. Tocca una scrivania per parlare con un reparto, il tavolo al centro per parlare con tutti.';
 
   const A = S.ag = { st: null, off: false, offWhy: '', tab: 'chat', thread: 'generale', msgs: {}, more: {}, draft: {}, sending: '', conv: false, seenH: null, seenM: {} };
-  let office = null, officeErr = '', officeLoading = null, root = null, pollT = 0, convFor = '';
+  let office = null, officeErr = '', officeLoading = null, root = null, pollT = 0, convFor = '', convHost = null, headEl = null;
+  // sul computer la chat sta sempre a destra (colonna fissa); sul telefono e' una scheda
+  const desk = () => !MOBILE.matches, chatShown = () => desk() || A.tab === 'chat';
   const officeHost = el('div', { class: 'ag3' });
   const MOBILE = window.matchMedia('(max-width: 900px)');
 
@@ -129,6 +131,7 @@
     if (id === 'email') { if (allowed('mail')) go('mail'); else toast('Email marketing arriva presto.'); return; }
     openThread(id);
     if (office) office.focus(id);
+    if (desk()) { const ta = root && root.querySelector('.ag-side .ag-ta'); if (ta) ta.focus({ preventScroll: true }); return; }
     const c = root && root.querySelector('.ag-tabs'); if (c) root.scrollTo({ top: Math.max(0, c.offsetTop - 8), behavior: 'smooth' });
   }
 
@@ -189,18 +192,27 @@
 
   // ---------------------------------------------------------------- pagina
   function build(main) {
-    root = el('div', { class: 'ag-body body', 'data-ag': '' },
+    root = el('div', { class: 'ag-body body', 'data-ag': '' }, el('div', { class: 'ag-left' },
       el('div', { class: 'ag-banner', hidden: true }),
       el('section', { class: 'ag-office', 'aria-label': 'Ufficio 3D' }, officeHost,
         el('div', { class: 'ag3-msg' }, 'Sto preparando l\'ufficio…'),
         el('div', { class: 'ag3-ui' },
           el('span', { class: 'ag3-hint' }, MOBILE.matches ? 'Scorri di lato per girare · tocca una scrivania' : 'Trascina per girare · rotellina per lo zoom · tocca una scrivania'),
           el('button', { class: 'btn sm', type: 'button', onclick: () => office && office.reset() }, 'Centra'))),
-      el('div', { class: 'ag-tabs' }), el('div', { class: 'ag-pane' }));
-    rc(main, el('div', { class: 'head ag-head' }, el('div', { class: 'ttl' }, el('h1', null, 'Agenti'), el('p', null, SUB.Agenti)), el('div', { class: 'ag-hr' })), root);
-    convFor = '';
+      el('div', { class: 'ag-tabs' }), el('div', { class: 'ag-pane' })),
+      el('aside', { class: 'ag-side', 'aria-label': 'Chat con i reparti' }));
+    headEl = el('div', { class: 'head ag-head' }, el('div', { class: 'ttl' }, el('h1', null, 'Agenti'), el('p', null, SUB.Agenti)), el('div', { class: 'ag-hr' }));
+    rc(main, headEl, root); placeHead();
+    convFor = ''; convHost = null;
     paintOfficeMsg();
     startOffice();
+  }
+  // sul computer il titolo sta nella colonna di sinistra, cosi' la chat a destra usa tutta l'altezza
+  function placeHead() {
+    if (!headEl || !root || !root.parentNode) return;
+    const left = root.querySelector('.ag-left');
+    if (desk()) { if (headEl.parentNode !== left) left.insertBefore(headEl, left.firstChild); }
+    else if (headEl.parentNode !== root.parentNode) root.parentNode.insertBefore(headEl, root);
   }
   function render(main) {
     if (!root || !main.contains(root)) build(main);
@@ -211,9 +223,11 @@
     if (!root || !document.body.contains(root)) return;
     paintHead(); paintBanner(); paintTabs();
     if (office) office.update(statusMap());
-    const pane = root.querySelector('.ag-pane');
-    if (A.tab === 'chat') paintChat(pane);
-    else { convFor = ''; pane.className = 'ag-pane'; rc(pane, A.tab === 'todo' ? todoPane() : A.tab === 'reparti' ? deptPane() : A.tab === 'modelli' ? modelsPane() : activityPane()); }
+    const pane = root.querySelector('.ag-pane'), side = root.querySelector('.ag-side');
+    const tabPane = () => { if (convHost === pane) { convFor = ''; convHost = null; } pane.className = 'ag-pane'; rc(pane, A.tab === 'todo' ? todoPane() : A.tab === 'reparti' ? deptPane() : A.tab === 'modelli' ? modelsPane() : activityPane()); };
+    if (desk()) { if (A.tab === 'chat') A.tab = 'todo'; paintChat(side); tabPane(); return; }
+    if (side.firstChild) { if (convHost === side) { convFor = ''; convHost = null; } side.className = 'ag-side'; rc(side); }
+    if (A.tab === 'chat') paintChat(pane); else tabPane();
   }
   function overall() {
     if (A.off) return ['Server spento', 'no'];
@@ -258,7 +272,7 @@
     const t = root.querySelector('.ag-tabs');
     const nTodo = todoItems().filter((i) => i.severity === 'critico' || i.severity === 'attenzione' || i.kind === 'azione' || i.kind === 'proposta').length;
     const nUnread = ((A.st && A.st.threads) || []).reduce((s, x) => s + (x.unread || 0), 0);
-    rc(t, el('div', { class: 'seg ag-seg', role: 'tablist' }, TABS.map(([k, l]) => el('button', { type: 'button', role: 'tab', 'aria-pressed': String(A.tab === k), onclick: () => { A.tab = k; A.conv = false; paint(); } },
+    rc(t, el('div', { class: 'seg ag-seg', role: 'tablist' }, TABS.filter(([k]) => k !== 'chat' || !desk()).map(([k, l]) => el('button', { type: 'button', role: 'tab', 'aria-pressed': String(A.tab === k), onclick: () => { A.tab = k; A.conv = false; paint(); } },
       l, k === 'todo' && nTodo ? el('i', { class: 'ag-n' }, nTodo) : null, k === 'chat' && nUnread ? el('i', { class: 'ag-n' }, nUnread) : null))));
   }
 
@@ -272,12 +286,19 @@
         el('span', { class: 'ag-tr-t' }, el('b', null, name), el('small', null, l ? (l.author === 'tu' ? 'Tu: ' : '') + l.body.replace(/\s+/g, ' ').slice(0, 70) : sub)),
         el('span', { class: 'ag-tr-r' }, l ? el('small', null, when(l.at)) : null, t.unread ? el('i', { class: 'ag-n' }, t.unread) : (id !== 'generale' ? dot(stDot(statusOf(id))) : null)));
     };
+    if (desk()) {   // colonna a destra: le chat come pastiglie sopra la conversazione
+      const chip = (id, name, color, full) => { const t = th[id] || {};
+        return el('button', { type: 'button', class: 'ag-chip', 'aria-current': String(A.thread === id), title: full, onclick: () => openThread(id) },
+          color ? dot(color) : el('span', { class: 'ag-chip-g' }, 'G'), name, t.unread ? el('i', { class: 'ag-n' }, t.unread) : null); };
+      return el('div', { class: 'ag-th ag-chips' }, chip('generale', 'Generale', null, 'Chat generale con tutti i reparti'), DEPTS.filter((d) => !d.soon).map((d) => chip(d.id, d.short, d.color, d.name)));
+    }
     return el('div', { class: 'ag-th' }, row('generale', 'Chat generale', null, 'Parla con tutti i reparti insieme'),
       el('div', { class: 'ag-th-h' }, 'Reparti'), DEPTS.filter((d) => !d.soon).map((d) => row(d.id, d.name, d.color, d.role)));
   }
   const stDot = (s) => ({ ok: '#22b573', lavora: '#3987e5', attenzione: '#e2a33e', problema: '#e5484d' }[s] || '#9aa0a8');
   function openThread(id) {
-    A.tab = 'chat'; A.thread = id; A.conv = true;
+    if (!desk()) A.tab = 'chat';
+    A.thread = id; A.conv = true;
     paint();
     if (!A.msgs[id]) refreshThread(id); else markRead(id);
   }
@@ -287,19 +308,19 @@
       const r = await call('thread', { thread: id });
       A.msgs[id] = (r && r.messages) || []; A.more[id] = !!(r && r.more);
       const t = ((A.st && A.st.threads) || []).find((x) => x.id === id); if (t) t.unread = 0;
-      if (A.tab === 'chat' && A.thread === id) { paintMsgs(); paintTabs(); }
+      if (chatShown() && A.thread === id) { paintMsgs(); paintTabs(); }
     } catch (e) { if (A.thread === id) toast(why(e)); }
   }
   function markRead(id) {
     const t = ((A.st && A.st.threads) || []).find((x) => x.id === id);
     if (t && t.unread) { t.unread = 0; call('read', { thread: id }).catch(() => { /* */ }); paintTabs(); }
   }
-  function paintChat(pane) {
-    pane.className = 'ag-pane ag-chat' + (MOBILE.matches ? (A.conv ? ' conv' : ' list') : '');
+  function paintChat(host) {
+    host.className = desk() ? 'ag-side' : 'ag-pane ag-chat' + (A.conv ? ' conv' : ' list');
     // la conversazione resta la stessa (testo scritto e focus non si perdono) finche' non cambi chat
     const list = threadList();
-    if (convFor !== A.thread || !pane.querySelector('.ag-conv')) { rc(pane, list, convShell(A.thread)); convFor = A.thread; }
-    else pane.replaceChild(list, pane.querySelector('.ag-th'));
+    if (convFor !== A.thread || convHost !== host || !host.querySelector('.ag-conv')) { rc(host, list, convShell(A.thread)); convFor = A.thread; convHost = host; }
+    else host.replaceChild(list, host.querySelector('.ag-th'));
     paintConvHead(); paintMsgs();
   }
   function convShell(id) {
@@ -320,7 +341,7 @@
     if (id === 'generale') { rc(h, back, el('span', { class: 'ag-av ag-av-g' }, 'G'), el('div', { class: 'ag-ch-t' }, el('b', null, 'Chat generale'), el('small', null, 'Risponde il coordinatore; scrivi @nome per chiamare un reparto, @tutti per sentirli tutti.'))); return; }
     const running = s === 'lavora';
     rc(h, back, av(id), el('div', { class: 'ag-ch-t' }, el('b', null, d.name, ' ', el('span', { class: 'pill ' + ST[s][1] }, (a && a.label) || ST[s][0])), el('small', null, d.role)),
-      el('button', { class: 'btn sm', type: 'button', disabled: A.off || s === 'spento' || running, onclick: () => runNow(id) }, running ? 'Al lavoro…' : (MOBILE.matches ? 'Giro' : 'Fai un giro adesso')));
+      el('button', { class: 'btn sm', type: 'button', disabled: A.off || s === 'spento' || running, onclick: () => runNow(id) }, running ? 'Al lavoro…' : (MOBILE.matches ? 'Giro' : 'Fai un giro')));
   }
   function paintMsgs() {
     const box = root && root.querySelector('.ag-msgs'); if (!box) return;
@@ -523,14 +544,14 @@
       }));
     return el('div', { class: 'ag-actw' }, newsCard(), el('h3', { class: 'ag-h3' }, 'Cronologia dei reparti'), log);
   }
-  function refreshAll() { if (S.view === 'agents') paint(); }
+  function refreshAll() { if (S.view === 'agents') { placeHead(); paint(); } }
   MOBILE.addEventListener('change', refreshAll);
 
   // ---------------------------------------------------------------- registrazione
   EXT.push({
     match: (v) => v === 'agents', allowed: () => !!ME && ME.role === 'owner',
-    load: async (v, force) => { await loadState(force); if (A.tab === 'chat' && A.thread && (force || !A.msgs[A.thread]) && !A.off) await refreshThread(A.thread); },
+    load: async (v, force) => { await loadState(force); if (chatShown() && A.thread && (force || !A.msgs[A.thread]) && !A.off) await refreshThread(A.thread); },
     render,
-    onGo: (v) => { if (v !== 'agents') { stopOffice(); root = null; convFor = ''; } },
+    onGo: (v) => { if (v !== 'agents') { stopOffice(); root = null; convFor = ''; convHost = null; } },
   });
 })();
