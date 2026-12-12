@@ -322,16 +322,16 @@
     for (const yy of [6.5, 12, 17.5]) s.append(svgEl('line', { x1: '4', x2: '20', y1: String(yy), y2: String(yy) }));
     return s;
   }
-  function setMenu(open) {
+  function setMenu(open) {   // sul telefono "Menu" apre il foglio con tutte le sezioni (buildSheet)
+    if (open) { closeAcct(); setNtf(false); buildSheet(); const sh = $('#msheet'); if (sh) sh.scrollTop = 0; }
     document.body.classList.toggle('menu-open', !!open);
     const b = $('#tabMore'); if (b) b.setAttribute('aria-expanded', String(!!open));
-    if (open) { const cur = document.querySelector('#nav .nav-i[aria-current="page"]'); if (cur) cur.scrollIntoView({ block: 'nearest' }); }
   }
   function buildTabs() {
     const bar = $('#tabbar'); if (!bar) return;
     rc(bar, ...tabList().map(([v, l]) => el('button', { class: v === HOME_T[0] ? 'tab tab-mid' : 'tab', type: 'button', 'data-tab': v, onclick: () => { setMenu(false); go(v); } },
       el('span', { class: 'tab-i' }, tabIcon(v), v === 'reports' ? el('span', { class: 'tab-b', id: 'tabBadge', hidden: true }) : null), el('span', { class: 'tab-l' }, l))),
-    el('button', { class: 'tab', type: 'button', id: 'tabMore', 'aria-expanded': 'false', 'aria-controls': 'nav', onclick: () => setMenu(!document.body.classList.contains('menu-open')) },
+    el('button', { class: 'tab', type: 'button', id: 'tabMore', 'aria-expanded': 'false', 'aria-controls': 'msheet', onclick: () => setMenu(!document.body.classList.contains('menu-open')) },
       el('span', { class: 'tab-i' }, menuIcon()), el('span', { class: 'tab-l' }, 'Menu')));
     paintTabs();
   }
@@ -351,7 +351,7 @@
     if (leads) out.push({ tone: 'info', text: leads === 1 ? '1 lead da gestire' : num(leads) + ' lead da gestire', sub: 'Dai form di yunoly.com', view: 'leads' });
     return out;
   }
-  const ntfBtns = () => ['#mbarNtf', '#navNtf'].map((q) => $(q)).filter(Boolean);
+  const ntfBtns = () => ['#mbarNtf'].map((q) => $(q)).filter(Boolean);
   function paintNtf() {
     const n = ntfItems().length;
     for (const b of ntfBtns()) {
@@ -370,9 +370,203 @@
   function setNtf(open) {
     let box = $('#ntf');
     if (!box) { box = el('div', { class: 'ntf', id: 'ntf', role: 'dialog', 'aria-label': 'Notifiche', hidden: true }); document.body.append(box); }
-    if (open) fillNtf(box);
+    if (open) { closeAcct(); fillNtf(box); }
     box.hidden = !open;
     for (const b of ntfBtns()) b.setAttribute('aria-expanded', String(!!open));
+  }
+
+  // ---------------------------------------------------------------- il tuo profilo: tema, pagina iniziale, cosa vedi nella Home
+  // Ognuno sceglie il suo. Resta su questo dispositivo (localStorage 'nf.admin.prefs', letto anche da theme.js): il database non c'entra.
+  const PREF_KEY = 'nf.admin.prefs';
+  let PREFS = {};
+  try { const p = JSON.parse(localStorage.getItem(PREF_KEY) || '{}'); if (p && typeof p === 'object' && !Array.isArray(p)) PREFS = p; } catch (e) { /* */ }
+  function savePrefs() { try { localStorage.setItem(PREF_KEY, JSON.stringify(PREFS)); } catch (e) { /* */ } }
+  const DARK = matchMedia('(prefers-color-scheme: dark)');
+  const isDark = () => PREFS.theme === 'dark' || (PREFS.theme === 'auto' && DARK.matches);
+  function applyTheme() {
+    const t = isDark() ? 'dark' : 'light';
+    document.documentElement.setAttribute('data-theme', t);
+    const m = document.querySelector('meta[name="theme-color"]'); if (m) m.setAttribute('content', t === 'dark' ? '#0b0c0e' : '#ffffff');
+  }
+  DARK.addEventListener('change', () => { if (PREFS.theme === 'auto') applyTheme(); });
+  applyTheme();
+  function setTheme(t) { PREFS.theme = t; savePrefs(); applyTheme(); }
+  const homeHidden = (k) => Array.isArray(PREFS.hide) && PREFS.hide.includes(k);
+  const initials = (s) => { const w = String(s || '').replace(/@.*/, '').split(/[\s._-]+/).filter(Boolean); return ((w[0] || '?').charAt(0) + (w.length > 1 ? w[w.length - 1].charAt(0) : '')).toUpperCase(); };
+  const meName = () => (ME && (ME.name || String(ME.email || '').split('@')[0])) || '';
+  const meSub = () => (ME ? [ROLE_NAME[ME.role] || ME.role, ME.email].filter(Boolean).join(' · ') : '');
+  const avatarMe = () => el('span', { class: 'avatar', 'aria-hidden': 'true' }, initials(meName()));
+  function paintMeBtn() { const b = $('#meBtn'); if (b && ME) { b.textContent = initials(meName()); b.title = meName(); } }
+  function ico(...ds) {   // icona a tratto, come quelle del menu
+    const s = svgEl('svg', { viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': '2', 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'aria-hidden': 'true' });
+    for (const d of ds) s.append(typeof d === 'string' ? svgEl('path', { d }) : svgEl(d[0], d[1]));
+    return s;
+  }
+  const I = {
+    sun: () => ico(['circle', { cx: '12', cy: '12', r: '4' }], 'M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4'),
+    moon: () => ico('M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z'),
+    auto: () => ico(['rect', { x: '3', y: '4', width: '18', height: '12', rx: '2' }], 'M8 20h8M12 16v4'),
+    user: () => ico(['circle', { cx: '12', cy: '8', r: '4' }], 'M4 21c0-4 3.6-7 8-7s8 3 8 7'),
+    search: () => ico(['circle', { cx: '11', cy: '11', r: '7' }], 'm20 20-3.5-3.5'),
+    reload: () => ico('M20 11a8 8 0 0 0-14.6-4.5L4 8', 'M4 3v5h5', 'M4 13a8 8 0 0 0 14.6 4.5L20 16', 'M20 21v-5h-5'),
+    out: () => ico('M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3', 'M10 17l-5-5 5-5', 'M5 12h11'),
+    bar: () => editIcon(),
+  };
+  const THEMES = [['light', 'Chiaro', 'sun'], ['dark', 'Scuro', 'moon'], ['auto', 'Automatico', 'auto']];
+  function themePick() {   // tre icone: chiaro, scuro, come il dispositivo
+    const box = el('div', { class: 'thp', role: 'radiogroup', 'aria-label': 'Tema' });
+    const paint = () => rc(box, ...THEMES.map(([k, l, i]) => el('button', { type: 'button', role: 'radio', 'aria-checked': String((PREFS.theme || 'light') === k), 'aria-label': k === 'auto' ? 'Come il dispositivo' : l, title: k === 'auto' ? 'Come il dispositivo' : l,
+      onclick: (e) => { e.stopPropagation(); setTheme(k); paint(); } }, I[i]())));
+    paint(); return box;
+  }
+  function reloadAll() {
+    const rl = $('#mbarReload'); if (rl) { rl.classList.add('spin'); setTimeout(() => rl.classList.remove('spin'), 900); }
+    $('#reload').click();
+  }
+  const updText = () => (($('#upd') || {}).textContent || '').replace('Aggiornato alle ', '');
+
+  // menu dell'account: si apre dall'avatar in alto a destra
+  function closeAcct() { const m = $('#acct'); if (m) m.remove(); const b = $('#meBtn'); if (b) b.setAttribute('aria-expanded', 'false'); }
+  function openAcct() {
+    closeAcct(); setNtf(false); setMenu(false);
+    const item = (icon, label, fn, extra) => el('button', { class: 'acct-i', type: 'button', role: 'menuitem', onclick: () => { closeAcct(); fn(); } }, icon, el('span', null, label), extra || null);
+    const upd = updText();
+    const m = el('div', { class: 'acct', id: 'acct', role: 'menu', 'aria-label': 'Il tuo account' },
+      el('div', { class: 'acct-h' }, avatarMe(), el('div', null, el('b', null, meName()), el('small', null, meSub()))),
+      item(I.user(), 'Il tuo profilo', profileModal),
+      MOBILE.matches ? item(I.bar(), 'Personalizza la barra', tabEditor) : null,
+      el('div', { class: 'acct-th' }, el('span', null, 'Tema'), themePick()),
+      el('hr'),
+      item(I.reload(), 'Aggiorna i dati', reloadAll, upd ? el('small', null, upd) : null),
+      item(I.out(), 'Esci', () => $('#logout').click()));
+    document.body.append(m);
+    const b = $('#meBtn'); if (b) b.setAttribute('aria-expanded', 'true');
+    const first = m.querySelector('.acct-i'); if (first) first.focus({ preventScroll: true });
+  }
+
+  // la finestra "Il tuo profilo"
+  function profileModal() {
+    closeAcct(); setMenu(false); setNtf(false);
+    const themeSeg = el('div', { class: 'seg', role: 'radiogroup', 'aria-label': 'Tema' });
+    const paintTheme = () => rc(themeSeg, ...THEMES.map(([k, l]) => el('button', { type: 'button', role: 'radio', 'aria-checked': String((PREFS.theme || 'light') === k), 'aria-pressed': String((PREFS.theme || 'light') === k),
+      onclick: () => { setTheme(k); paintTheme(); } }, l)));
+    paintTheme();
+    const starts = [['', 'L\'ultima pagina aperta'], ['home', 'Home'], ...tabChoices()];
+    const chips = el('div', { class: 'prof-chips', role: 'radiogroup', 'aria-label': 'Pagina iniziale' });
+    const paintChips = () => rc(chips, ...starts.map(([v, l]) => el('button', { class: 'prof-chip', type: 'button', role: 'radio', 'aria-checked': String((PREFS.start || '') === v),
+      onclick: () => { if (v) PREFS.start = v; else delete PREFS.start; savePrefs(); paintChips(); } }, l)));
+    paintChips();
+    const BLOCKS = [['hero', 'NoonFrame in grande', 'Entrate al mese, abbonati, obiettivo'], ['sales', 'Vendite', 'Nuovi abbonamenti, rinnovi, ricariche'],
+      ['people', 'Persone', 'Iscritti, uso dell\'app, visite al sito'], ['partners', 'App partner', 'Le altre app del gruppo']];
+    const list = el('div', { class: 'prof-list' });
+    const paintList = () => rc(list, ...BLOCKS.filter(([k]) => k !== 'sales' || CAN('money')).map(([k, l, sub]) => el('button', { class: 'tgl', type: 'button', role: 'switch', 'aria-checked': String(!homeHidden(k)),
+      onclick: () => { const h = new Set(PREFS.hide || []); if (h.has(k)) h.delete(k); else h.add(k); PREFS.hide = [...h]; savePrefs(); paintList(); if (S.view === 'home') render(); } },
+      el('span', null, l, el('small', null, sub)), el('i', { 'aria-hidden': 'true' }))));
+    paintList();
+    const close = stModal('Il tuo profilo', [
+      el('div', { class: 'prof-h' }, avatarMe(), el('div', { style: 'min-width:0' }, el('b', null, meName()), el('small', null, meSub()))),
+      el('section', { class: 'prof-s' }, el('h3', null, 'Tema'), themeSeg),
+      el('section', { class: 'prof-s' }, el('h3', null, 'Quando apri il pannello'), chips),
+      el('section', { class: 'prof-s' }, el('h3', null, 'Nella tua Home'), list),
+      MOBILE.matches ? el('section', { class: 'prof-s' }, el('h3', null, 'Barra in basso'),
+        el('button', { class: 'btn', type: 'button', style: 'justify-self:start', onclick: () => { close(); tabEditor(); } }, editIcon(), 'Personalizza la barra')) : null,
+      el('p', { class: 'prof-note' }, 'Le tue scelte valgono su questo dispositivo.'),
+    ], (cl) => [el('button', { class: 'btn primary', type: 'button', onclick: cl }, 'Fatto')], 'prof');
+  }
+
+  // ---------------------------------------------------------------- ricerca (Ctrl K): sezioni, persone, azioni, tutto da tastiera
+  let cmdkOpen = false;
+  const norm = (s) => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
+  function palette() {
+    if (cmdkOpen || !ME) return; cmdkOpen = true;
+    closeAcct(); setNtf(false); setMenu(false);
+    const canU = CAN('users');
+    const input = el('input', { type: 'text', placeholder: canU ? 'Cerca una sezione, una persona o un\'azione' : 'Cerca una sezione o un\'azione', 'aria-label': 'Cerca',
+      autocomplete: 'off', spellcheck: 'false', role: 'combobox', 'aria-expanded': 'true', 'aria-controls': 'cmdkList' });
+    const list = el('div', { class: 'cmdk-l', id: 'cmdkList', role: 'listbox' });
+    let items = [], sel = 0, askedUsers = false;
+    const iconOf = (v) => { const b = document.querySelector('#nav .nav-i[data-view="' + v + '"]'); const s = b && b.querySelector('svg, .app-mk'); return s ? s.cloneNode(true) : null; };
+    const sections = () => [...document.querySelectorAll('#nav .nav-i[data-view]')].map((b) => [b.dataset.view, navText(b)])
+      .filter(([v], i, a) => allowed(v) && a.findIndex((x) => x[0] === v) === i);
+    const actions = () => [
+      ['Aggiorna i dati', I.reload(), reloadAll],
+      ['Il tuo profilo', I.user(), profileModal],
+      isDark() ? ['Passa al tema chiaro', I.sun(), () => setTheme('light')] : ['Passa al tema scuro', I.moon(), () => setTheme('dark')],
+      MOBILE.matches ? ['Personalizza la barra', I.bar(), tabEditor] : null,
+      ['Esci', I.out(), () => $('#logout').click()],
+    ].filter(Boolean);
+    const mark = () => {
+      list.querySelectorAll('.cmdk-it[id]').forEach((b) => b.setAttribute('aria-selected', String(b.id === 'cmdk-' + sel)));
+      const cur = $('#cmdk-' + sel, list); if (cur) { cur.scrollIntoView({ block: 'nearest' }); input.setAttribute('aria-activedescendant', cur.id); }
+    };
+    const pick = (i) => { const x = items[i]; if (!x) return; close(); x.run(); };
+    const paint = () => {
+      const raw = input.value.trim(), q = norm(raw), hit = (s) => !q || norm(s).includes(q);
+      const out = [];
+      const secs = sections().filter(([, l]) => hit(l));
+      if (secs.length) out.push(['Sezioni', secs.map(([v, l]) => ({ label: l, icon: iconOf(v), sub: v === S.view ? 'Aperta ora' : null, run: () => go(v) }))]);
+      if (canU && q.length >= 2) {
+        if (!S.users && !askedUsers) { askedUsers = true; sql('users', { limit: 2000 }).then((r) => { S.users = r; if (cmdkOpen) paint(); }).catch(() => { /* */ }); }
+        const us = Array.isArray(S.users) ? S.users.filter((u) => norm(u.name).includes(q) || norm(u.email).includes(q)).slice(0, 6) : null;
+        if (us && us.length) out.push(['Persone', us.map((u) => ({ label: u.name || u.email, icon: avatar(u), sub: u.name ? u.email : null, run: () => openUser(u.id) }))]);
+        else if (!us) out.push(['Persone', [{ label: 'Cerco tra gli utenti…', icon: I.search(), wait: true }]]);
+      }
+      const acts = actions().filter(([l]) => hit(l));
+      if (acts.length) out.push(['Azioni', acts.map(([l, icon, run]) => ({ label: l, icon, run }))]);
+      items = out.flatMap(([, xs]) => xs).filter((x) => !x.wait);
+      sel = Math.min(sel, Math.max(0, items.length - 1));
+      let n = 0;
+      rc(list, ...(out.length ? out.flatMap(([title, xs]) => [el('div', { class: 'cmdk-sec' }, title), ...xs.map((x) => {
+        const i = x.wait ? -1 : n++;
+        return el('button', { class: 'cmdk-it', type: 'button', role: 'option', id: i >= 0 ? 'cmdk-' + i : null, 'aria-selected': String(i === sel), disabled: !!x.wait, tabindex: '-1',
+          onmousemove: () => { if (i >= 0 && sel !== i) { sel = i; mark(); } }, onclick: () => pick(i) }, x.icon, el('span', { class: 'cmdk-t' }, x.label), x.sub ? el('small', null, x.sub) : null);
+      })]) : [el('p', { class: 'cmdk-none' }, 'Nessun risultato per “' + raw + '”.')]));
+      mark();
+    };
+    const key = (e) => {
+      if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(); return; }
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); if (items.length) { sel = (sel + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length; mark(); } return; }
+      if (e.key === 'Enter') { e.preventDefault(); pick(sel); }
+    };
+    const close = () => { cmdkOpen = false; bg.remove(); document.removeEventListener('keydown', key, true); };
+    input.addEventListener('input', () => { sel = 0; paint(); });
+    const bg = el('div', { class: 'cmdk-bg', onclick: (e) => { if (e.target === bg) close(); } },
+      el('div', { class: 'cmdk', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Cerca' },
+        el('div', { class: 'cmdk-in' }, I.search(), input, el('kbd', null, 'Esc')),
+        list,
+        el('div', { class: 'cmdk-f' }, el('span', null, el('kbd', null, '↑'), el('kbd', null, '↓'), 'per scegliere'), el('span', null, el('kbd', null, 'Invio'), 'per aprire'))));
+    document.addEventListener('keydown', key, true);
+    document.body.append(bg);
+    paint();
+    setTimeout(() => input.focus(), 0);
+  }
+
+  // ---------------------------------------------------------------- telefono: il foglio "Menu"
+  // Si costruisce dal menu del computer (#nav) ogni volta che si apre: stesse sezioni, stessi permessi, in gruppi.
+  function buildSheet() {
+    let sh = $('#msheet');
+    if (!sh) { sh = el('div', { class: 'msheet', id: 'msheet', role: 'dialog', 'aria-label': 'Menu' }); document.body.append(sh); }
+    if (!ME) return;
+    const groups = []; let g = { hd: null, rows: [] };
+    for (const x of document.querySelectorAll('#nav > .nav-h, #nav > .nav-i')) {
+      if (x.classList.contains('nav-h')) { if (g.rows.length) groups.push(g); g = { hd: x, rows: [] }; continue; }
+      const v = x.dataset.view; if (x.hidden || !v || v === 'home' || !allowed(v)) continue;
+      const bd = x.querySelector('.badge'), n = bd && !bd.hidden ? bd.textContent : '';
+      const ic = x.querySelector('svg, .app-mk');
+      g.rows.push(el('button', { class: 'ms-row', type: 'button', 'aria-current': v === S.view ? 'page' : 'false', onclick: () => { setMenu(false); go(v); } },
+        ic ? ic.cloneNode(true) : null, el('span', { class: 'ms-l' }, navText(x)), n ? el('span', { class: 'ms-n' + (bd.classList.contains('bad') ? ' bad' : '') }, n) : null, chev()));
+    }
+    if (g.rows.length) groups.push(g);
+    const title = (hd) => { if (!hd) return null; const img = hd.querySelector('img'); return el('h3', null, img ? img.cloneNode(true) : null, navText(hd)); };
+    const upd = updText();
+    rc(sh, el('div', { class: 'ms-grab', 'aria-hidden': 'true' }),
+      el('button', { class: 'ms-me', type: 'button', onclick: profileModal }, avatarMe(), el('span', null, el('b', null, meName()), el('small', null, 'Il tuo profilo · ' + (ROLE_NAME[ME.role] || ME.role))), chev()),
+      el('button', { class: 'ms-search', type: 'button', onclick: palette }, I.search(), CAN('users') ? 'Cerca sezioni, persone, azioni' : 'Cerca sezioni e azioni'),
+      ...groups.map((x) => el('section', { class: 'ms-g' }, title(x.hd), el('div', { class: 'ms-list' }, ...x.rows))),
+      el('section', { class: 'ms-g' }, el('div', { class: 'ms-list' },
+        el('button', { class: 'ms-row', type: 'button', onclick: tabEditor }, editIcon(), el('span', { class: 'ms-l' }, 'Personalizza la barra'), chev()),
+        el('button', { class: 'ms-row', type: 'button', onclick: () => { setMenu(false); reloadAll(); toast('Aggiorno i dati…'); } }, I.reload(), el('span', { class: 'ms-l' }, 'Aggiorna i dati'), upd ? el('span', { class: 'ms-n' }, upd) : null),
+        el('button', { class: 'ms-row danger', type: 'button', onclick: () => { setMenu(false); $('#logout').click(); } }, I.out(), el('span', { class: 'ms-l' }, 'Esci')))));
   }
 
   let shellReady = false;
@@ -381,8 +575,17 @@
     paintNtf();
     if (shellReady) return; shellReady = true;
     for (const b of ntfBtns()) b.addEventListener('click', (e) => { e.stopPropagation(); const box = $('#ntf'); setMenu(false); setNtf(!box || box.hidden); });
-    const foot = document.querySelector('#nav .nav-foot');
-    if (foot) foot.before(el('button', { class: 'nav-tbe', type: 'button', onclick: tabEditor }, editIcon(), 'Personalizza la barra'));
+    // barra in alto: marchio = Home, ricerca (anche con Ctrl K / ⌘ K), account dall'avatar
+    const on = (q, fn) => { const x = $(q); if (x) x.addEventListener('click', fn); };
+    on('#mbarHome', () => go('home'));
+    on('#mbarSearch', palette); on('#mbarSrch', palette);
+    on('#meBtn', (e) => { e.stopPropagation(); if ($('#acct')) closeAcct(); else openAcct(); });
+    if (/Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent)) { const k = $('#mbarKey'); if (k) k.textContent = '⌘ K'; }
+    document.addEventListener('keydown', (e) => {
+      if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && (e.key === 'k' || e.key === 'K') && !$('.app').hidden) { e.preventDefault(); palette(); }
+      if (e.key === 'Escape' && $('#acct')) { closeAcct(); const b = $('#meBtn'); if (b) b.focus(); }
+    });
+    document.addEventListener('click', (e) => { const m = $('#acct'); if (m && !m.contains(e.target)) closeAcct(); });
     const bar = $('#tabbar');
     if (bar) {   // tenendo premuto sulla barra si apre la stessa finestra
       let t = 0, long = false, x0 = 0, y0 = 0;
@@ -397,8 +600,7 @@
     document.addEventListener('keydown', (e) => { if (e.key === 'Escape') setNtf(false); });
     const bg = $('#navBg'); if (bg) bg.addEventListener('click', () => setMenu(false));
     document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && document.body.classList.contains('menu-open')) setMenu(false); });
-    const rl = $('#mbarReload');
-    if (rl) rl.addEventListener('click', () => { rl.classList.add('spin'); setTimeout(() => rl.classList.remove('spin'), 900); $('#reload').click(); });
+    on('#mbarReload', reloadAll);
     MOBILE.addEventListener('change', () => setMenu(false));
   }
 
@@ -425,18 +627,24 @@
     const seg = allowed('today') || CAN('money') ? el('div', { class: 'seg' }, ...TPER.map(([k, l]) => el('button', { type: 'button', 'aria-pressed': String(S.tper === k), onclick: () => setPer(k) }, l))) : null;
     const add = CAN('apps') ? el('button', { class: 'btn hm-add', type: 'button', onclick: () => appModal(null) }, '+ App') : null;
     const body = el('div', { class: 'body' });
+    const day = new Date().toLocaleDateString('it-IT', { weekday: 'long', day: 'numeric', month: 'long' });
+    SUB.Home = day.charAt(0).toUpperCase() + day.slice(1);   // come Astral: sotto il titolo solo la data di oggi
     const hd = head('Home', seg, add); hd.classList.add('hm-hd');   // sul telefono il titolo c'e' gia' nella scheda: resta solo il periodo
     rc(main, hd, body);
     if (S.err) { rc(body, el('div', { class: 'err' }, S.err)); return; }
     const D = S.st; if (!D) { rc(body, el('div', { class: 'loading' }, 'Caricamento…')); return; }
     const apps = shown(D.apps);
     const own = apps.filter((a) => a.source === 'interno'), partners = apps.filter((a) => a.source !== 'interno');
+    const showP = partners.length && !homeHidden('partners');
+    const none = homeHidden('hero') && (homeHidden('sales') || !CAN('money')) && homeHidden('people') && !showP;
     rc(body, el('div', { class: 'ov hm' },
       D.see ? sumRow(apps) : null,
-      ...own.map((a) => heroCard(a, D)),
-      salesSec(),
-      peopleSec(),
-      partners.length ? el('section', { class: 'hm-sec' }, el('div', { class: 'hm-sec-h' }, el('h2', { class: 'td-h' }, 'App partner')), el('div', { class: 'st-apps' }, ...partners.map((a) => appCard(a, D)))) : null,
+      ...(homeHidden('hero') ? [] : own.map((a) => heroCard(a, D))),
+      homeHidden('sales') ? null : salesSec(),
+      homeHidden('people') ? null : peopleSec(),
+      none ? el('div', { class: 'st-empty' }, el('b', null, 'La tua Home è vuota'), el('p', null, 'Hai nascosto tutti i riquadri.'),
+        el('button', { class: 'btn', type: 'button', onclick: profileModal }, 'Scegli cosa vedere')) : null,
+      showP ? el('section', { class: 'hm-sec' }, el('div', { class: 'hm-sec-h' }, el('h2', { class: 'td-h' }, 'App partner')), el('div', { class: 'st-apps' }, ...partners.map((a) => appCard(a, D)))) : null,
       D.see ? null : el('p', { class: 'st-note' }, 'I numeri delle app li vede chi ha il permesso "Numeri".')));
   }
   const perLabel = () => ({ today: 'oggi', 7: 'negli ultimi 7 giorni', 30: 'negli ultimi 30 giorni' })[S.tper] || '';
@@ -970,9 +1178,9 @@
       if (CAN('money') && (force || !S.fin)) { if (force) S.fin = null; finLoad(); }
     },
     render: renderHome,
-    onEnter: () => { setupFold(); setupShell(); navApps(true); },
-    onGo: (v) => { openGroupOf(v); markCurrent(); setMenu(false); setNtf(false); paintTabs(); paintNtf(); if (MOBILE.matches) window.scrollTo(0, 0); },
-    onLoad: () => { paintTabs(); paintNtf(); },
+    onEnter: () => { if (PREFS.start && allowed(PREFS.start)) S.view = PREFS.start; setupFold(); setupShell(); navApps(true); paintMeBtn(); },
+    onGo: (v) => { openGroupOf(v); markCurrent(); setMenu(false); setNtf(false); closeAcct(); paintTabs(); paintNtf(); if (MOBILE.matches) window.scrollTo(0, 0); },
+    onLoad: () => { paintTabs(); paintNtf(); paintMeBtn(); },
   });
   EXT.push({
     match: (v) => v.startsWith('app:'), allowed: (v) => CAN('launch') && !HIDDEN_APPS.includes(String(v).slice(4)),

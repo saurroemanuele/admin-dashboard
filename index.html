@@ -16,23 +16,31 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Yunoly">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
-<link rel="preload" href="/fonts/jakarta-latin.woff2" as="font" type="font/woff2" crossorigin>
+<script src="/theme.js?v=1"></script>
+<link rel="preload" href="/fonts/host-grotesk-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/app.css?v=33">
 <link rel="stylesheet" href="/studio.css?v=3">
-<link rel="stylesheet" href="/yunoly.css?v=6">
+<link rel="stylesheet" href="/yunoly.css?v=7">
 </head>
 <body>
 <div class="gate" id="gate"><div class="loading">Caricamento…</div></div>
 <div class="app" hidden>
-  <!-- telefono: barra in alto (il menu completo si apre da "Menu" nelle schede in basso) -->
+  <!-- barra in alto: marchio, ricerca (Ctrl K), notifiche, aggiorna, account. Sul telefono la ricerca diventa un'icona -->
   <header class="mbar">
-    <span class="brand-mk" aria-hidden="true">Y</span><b class="mbar-n" id="mbarName">Yunoly</b>
-    <button class="mbar-b ntf-btn" id="mbarNtf" type="button" aria-label="Notifiche" aria-haspopup="dialog" aria-expanded="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg><span class="ntf-c" hidden></span></button>
-    <button class="mbar-b" id="mbarReload" type="button" aria-label="Aggiorna i dati" title="Aggiorna i dati"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 0 0-14.6-4.5L4 8"/><path d="M4 3v5h5"/><path d="M4 13a8 8 0 0 0 14.6 4.5L20 16"/><path d="M20 21v-5h-5"/></svg></button>
+    <button class="mbar-logo" id="mbarHome" type="button" aria-label="Vai alla Home"><span class="brand-mk" aria-hidden="true">Y</span><b class="mbar-n" id="mbarName">Yunoly</b></button>
+    <button class="mbar-search" id="mbarSearch" type="button" aria-keyshortcuts="Control+K"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><span>Cerca</span><kbd id="mbarKey">Ctrl K</kbd></button>
+    <div class="mbar-r">
+      <div class="mbar-g">
+        <button class="mbar-b mbar-srch" id="mbarSrch" type="button" aria-label="Cerca"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg></button>
+        <button class="mbar-b ntf-btn" id="mbarNtf" type="button" aria-label="Notifiche" aria-haspopup="dialog" aria-expanded="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg><span class="ntf-c" hidden></span></button>
+        <button class="mbar-b" id="mbarReload" type="button" aria-label="Aggiorna i dati" title="Aggiorna i dati"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 0 0-14.6-4.5L4 8"/><path d="M4 3v5h5"/><path d="M4 13a8 8 0 0 0 14.6 4.5L20 16"/><path d="M20 21v-5h-5"/></svg></button>
+      </div>
+      <button class="avatar" id="meBtn" type="button" aria-haspopup="menu" aria-expanded="false" aria-label="Il tuo account"></button>
+    </div>
   </header>
   <div class="nav-bg" id="navBg"></div>
   <nav class="nav" id="nav" aria-label="Sezioni">
-    <div class="brand"><span class="brand-mk" id="brandMk" aria-hidden="true">Y</span><span class="brand-wm"><b id="brandName">Yunoly</b><small>Admin</small></span><button class="ntf-b ntf-btn" id="navNtf" type="button" aria-label="Notifiche" aria-haspopup="dialog" aria-expanded="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg><span class="ntf-c" hidden></span></button></div>
+    <div class="brand"><span class="brand-mk" id="brandMk" aria-hidden="true">Y</span><span class="brand-wm"><b id="brandName">Yunoly</b><small>Admin</small></span></div>
     <button class="nav-i" type="button" data-view="home"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V20a1 1 0 0 0 1 1h4v-6h4v6h4a1 1 0 0 0 1-1V9.5"/></svg>Home</button>
     <button class="nav-i" type="button" data-view="leads" data-perm="yunoly_leads" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4h16v13H9l-5 4z"/><path d="M8 9h8M8 13h5"/></svg>Lead dal sito</button>
     <div class="nav-h" data-g="noonframe"><img class="nav-h-ic" src="/apps/noonframe.png" alt="">NoonFrame</div>
@@ -63,6 +71,6 @@
 
 <script src="/supabase.js?v=13"></script>
 <script src="/app.js?v=37"></script>
-<script src="/studio.js?v=8"></script>
+<script src="/studio.js?v=9"></script>
 </body>
 </html>
