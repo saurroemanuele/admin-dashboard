@@ -4,17 +4,17 @@
 // Testi degli agenti e degli utenti: sempre con el() (nodi di testo), link solo http/https.
 (function () {
   'use strict';
-  const AG_V = 2;   // si alza quando cambia ufficio3d.js (il modulo si carica con ?v=)
+  const AG_V = 3;   // si alza quando cambia ufficio3d.js (il modulo si carica con ?v=)
   const DEPTS = [
-    { id: 'coordinatore', name: 'Coordinatore', short: 'Coordinatore', color: '#3987E5', role: 'Fa da tramite tra te e tutti i reparti: legge tutto, novità comprese, smista i lavori e ogni mattina ti manda il report.', freq: 'Report ogni mattina alle 8', model: 'Opus 5.5 per il report, Sonnet 5.5 in chat' },
-    { id: 'legale', name: 'Legale', short: 'Legale', color: '#9085E9', role: 'Termini e privacy, licenze dei modelli nuovi, email di marketing, AI Act. Sempre aggiornato: legge ogni novità della piattaforma e cerca le novità di legge.', freq: 'Lunedì e giovedì alle 7.40, e appena arrivano novità', model: 'Opus 5.5 per i giri e i verdetti, Sonnet 5.5 in chat' },
-    { id: 'sicurezza', name: 'Sicurezza', short: 'Sicurezza', color: '#E66767', role: 'Database, permessi, chiavi in scadenza, lavori pianificati e servizi: i dati non devono poter uscire. Nel giro guarda per prime le novità.', freq: 'Ogni giorno alle 7', model: 'Sonnet 5.5' },
-    { id: 'gdpr', name: 'Privacy e GDPR', short: 'GDPR', color: '#199E70', role: 'Consensi, pulizia dei dati vecchi, fornitori con il DPA, disiscrizioni rispettate. Sempre aggiornato: legge ogni novità della piattaforma e quelle del Garante e dell\'EDPB.', freq: 'Ogni giorno alle 7.30, e appena arrivano novità', model: 'Sonnet 5.5 con ricerca web' },
-    { id: 'segnalazioni', name: 'Segnalazioni', short: 'Segnalazioni', color: '#D95926', role: 'Legge bug e idee degli utenti, trova i doppioni, propone le priorità e trova quelle ferme.', freq: 'Alle 9 e alle 18, solo se è arrivato qualcosa', model: 'Sonnet 5.5' },
-    { id: 'scout', name: 'Scout modelli', short: 'Scout', color: '#C98500', role: 'Cerca ogni giorno modelli nuovi di video, foto e audio, solo da fornitori che possono rispettare il GDPR.', freq: 'Ogni giorno alle 6.30', model: 'Sonnet 5.5 con ricerca web' },
-    { id: 'integrazione', name: 'Integrazione', short: 'Integrazione', color: '#008300', role: 'Prepara il modello approvato in NoonFrame: rotta, prezzo con almeno il 40% di margine; lo accende quando i controlli sono ok.', freq: 'Quando arriva un modello approvato', model: 'Sonnet 5.5' },
-    { id: 'marketing', name: 'Marketing prodotto', short: 'Marketing', color: '#D55181', role: 'Decide come presentare un modello nuovo nello Studio: vetrina, testi nelle 6 lingue, cosa mettere in primo piano.', freq: 'Quando entra un modello e ogni lunedì', model: 'Sonnet 5.5' },
-    { id: 'email', name: 'Email marketing', short: 'Email', color: '#9AA0A8', role: 'In arrivo: campagne e caselle dalla sezione Email.', freq: '', model: '', soon: true },
+    { id: 'coordinatore', office: 'yunoly', tag: 'Report e smistamento dei lavori', name: 'Coordinatore', short: 'Coordinatore', color: '#3987E5', role: 'Fa da tramite tra te e tutti i reparti: legge tutto, novità comprese, smista i lavori e ogni mattina ti manda il report.', freq: 'Report ogni mattina alle 8', model: 'Opus 5.5 per il report, Sonnet 5.5 in chat' },
+    { id: 'legale', office: 'yunoly', tag: 'Termini, privacy, licenze, AI Act', name: 'Legale', short: 'Legale', color: '#9085E9', role: 'Termini e privacy, licenze dei modelli nuovi, email di marketing, AI Act. Sempre aggiornato: legge ogni novità della piattaforma e cerca le novità di legge.', freq: 'Lunedì e giovedì alle 7.40, e appena arrivano novità', model: 'Opus 5.5 per i giri e i verdetti, Sonnet 5.5 in chat' },
+    { id: 'sicurezza', office: 'yunoly', tag: 'Database, permessi, chiavi', name: 'Sicurezza', short: 'Sicurezza', color: '#E66767', role: 'Database, permessi, chiavi in scadenza, lavori pianificati e servizi: i dati non devono poter uscire. Nel giro guarda per prime le novità.', freq: 'Ogni giorno alle 7', model: 'Sonnet 5.5' },
+    { id: 'gdpr', office: 'yunoly', tag: 'Consensi, dati vecchi, fornitori', name: 'Privacy e GDPR', short: 'GDPR', color: '#199E70', role: 'Consensi, pulizia dei dati vecchi, fornitori con il DPA, disiscrizioni rispettate. Sempre aggiornato: legge ogni novità della piattaforma e quelle del Garante e dell\'EDPB.', freq: 'Ogni giorno alle 7.30, e appena arrivano novità', model: 'Sonnet 5.5 con ricerca web' },
+    { id: 'segnalazioni', office: 'noonframe', tag: 'Bug e idee degli utenti', name: 'Segnalazioni', short: 'Segnalazioni', color: '#D95926', role: 'Legge bug e idee degli utenti, trova i doppioni, propone le priorità e trova quelle ferme.', freq: 'Alle 9 e alle 18, solo se è arrivato qualcosa', model: 'Sonnet 5.5' },
+    { id: 'scout', office: 'noonframe', tag: 'Modelli nuovi di video, foto e audio', name: 'Scout modelli', short: 'Scout', color: '#C98500', role: 'Cerca ogni giorno modelli nuovi di video, foto e audio, solo da fornitori che possono rispettare il GDPR.', freq: 'Ogni giorno alle 6.30', model: 'Sonnet 5.5 con ricerca web' },
+    { id: 'integrazione', office: 'noonframe', tag: 'Porta i modelli approvati in NoonFrame', name: 'Integrazione', short: 'Integrazione', color: '#008300', role: 'Prepara il modello approvato in NoonFrame: rotta, prezzo con almeno il 40% di margine; lo accende quando i controlli sono ok.', freq: 'Quando arriva un modello approvato', model: 'Sonnet 5.5' },
+    { id: 'marketing', office: 'noonframe', tag: 'Vetrina dello Studio', name: 'Marketing prodotto', short: 'Marketing', color: '#D55181', role: 'Decide come presentare un modello nuovo nello Studio: vetrina, testi nelle 6 lingue, cosa mettere in primo piano.', freq: 'Quando entra un modello e ogni lunedì', model: 'Sonnet 5.5' },
+    { id: 'email', office: 'yunoly', tag: 'Campagne e caselle', name: 'Email marketing', short: 'Email', color: '#9AA0A8', role: 'In arrivo: campagne e caselle dalla sezione Email.', freq: '', model: '', soon: true },
   ];
   const DEPT = Object.fromEntries(DEPTS.map((d) => [d.id, d]));
   const ST = {
@@ -26,7 +26,7 @@
   const TABS = [['chat', 'Chat'], ['todo', 'Da vedere'], ['reparti', 'Reparti'], ['modelli', 'Modelli nuovi'], ['attivita', 'Attività']];
   SUB.Agenti = 'Il tuo team di agenti AI su NoonFrame. Tocca una scrivania per parlare con un reparto, il tavolo al centro per parlare con tutti.';
 
-  const A = S.ag = { st: null, off: false, offWhy: '', tab: 'chat', thread: 'generale', msgs: {}, more: {}, draft: {}, sending: '', conv: false, seenH: null, seenM: {} };
+  const A = S.ag = { st: null, off: false, offWhy: '', tab: 'chat', thread: 'generale', msgs: {}, more: {}, draft: {}, sending: '', conv: false, seenH: null, seenM: {}, menu: false, openDept: '' };
   let office = null, officeErr = '', officeLoading = null, root = null, pollT = 0, convFor = '', convHost = null, headEl = null;
   // sul computer la chat sta sempre a destra (colonna fissa); sul telefono e' una scheda
   const desk = () => !MOBILE.matches, chatShown = () => desk() || A.tab === 'chat';
@@ -86,7 +86,7 @@
       const prev = A.seenM[t.id];
       A.seenM[t.id] = l.id;
       if (first || prev === l.id || l.author === 'tu' || !office) continue;
-      if (t.id === 'generale') { office.say(DEPT[l.author] ? l.author : 'generale', plain(l.body)); office.update(Object.assign(statusMap(), { generale: { pulse: true } })); }
+      if (t.id === 'generale') { office.say(DEPT[l.author] ? l.author : 'generale', plain(l.body)); office.update(Object.assign(statusMap(), { generale: { pulse: true, unread: t.unread || 0 } })); }
       else office.say(t.id, plain(l.body));
       if (A.msgs[t.id]) refreshThread(t.id);
     }
@@ -100,9 +100,16 @@
     if (!a.enabled || (A.st && A.st.paused)) return 'spento';
     return a.status || 'ok';
   }
+  // per l'ufficio: con gli agenti in pausa restano seduti (schermo spento), un reparto spento lascia la sedia vuota
   function statusMap() {
-    const m = {};
-    for (const d of DEPTS) { const s = statusOf(d.id), a = agentOf(d.id); if (A.off && !d.soon) { m[d.id] = { status: 'attesa', label: 'In attesa' }; continue; } m[d.id] = { status: s, label: s === 'spento' && A.st && A.st.paused ? 'Fermo' : (a && a.label) || ST[s][0] }; }
+    const m = {}, th = Object.fromEntries(((A.st && A.st.threads) || []).map((t) => [t.id, t.unread || 0]));
+    for (const d of DEPTS) {
+      const a = agentOf(d.id), s = statusOf(d.id);
+      if (A.off && !d.soon) { m[d.id] = { status: 'attesa', label: 'In attesa' }; continue; }
+      if (A.st && A.st.paused && a && a.enabled) { m[d.id] = { status: 'fermo', label: 'In pausa', unread: th[d.id] }; continue; }
+      m[d.id] = { status: s, label: s === 'spento' ? 'Spento' : (a && a.label) || ST[s][0], unread: th[d.id] };
+    }
+    m.generale = { unread: th.generale };
     return m;
   }
 
@@ -198,7 +205,9 @@
         el('div', { class: 'ag3-msg' }, 'Sto preparando l\'ufficio…'),
         el('div', { class: 'ag3-ui' },
           el('span', { class: 'ag3-hint' }, MOBILE.matches ? 'Scorri di lato per girare · tocca una scrivania' : 'Trascina per girare · rotellina per lo zoom · tocca una scrivania'),
-          el('button', { class: 'btn sm', type: 'button', onclick: () => office && office.reset() }, 'Centra'))),
+          el('span', { class: 'ag3-btns' },
+            el('button', { class: 'btn sm', type: 'button', onclick: () => office && office.reset() }, 'Centra'),
+            el('button', { class: 'btn sm ag3-full', type: 'button', 'aria-pressed': 'false', onclick: () => toggleFull() }, 'Schermo intero')))),
       el('div', { class: 'ag-tabs' }), el('div', { class: 'ag-pane' })),
       el('aside', { class: 'ag-side', 'aria-label': 'Chat con i reparti' }));
     headEl = el('div', { class: 'head ag-head' }, el('div', { class: 'ttl' }, el('h1', null, 'Agenti'), el('p', null, SUB.Agenti)), el('div', { class: 'ag-hr' }));
@@ -208,6 +217,15 @@
     startOffice();
   }
   // sul computer il titolo sta nella colonna di sinistra, cosi' la chat a destra usa tutta l'altezza
+  // l'ufficio a tutto schermo (Esc per uscire): nel riquadro il campus resta piccolo
+  function toggleFull(on) {
+    const box = root && root.querySelector('.ag-office'); if (!box) return;
+    on = on == null ? !box.classList.contains('full') : on;
+    box.classList.toggle('full', on); document.body.classList.toggle('ag-fullon', on);
+    const b = box.querySelector('.ag3-full'); if (b) { b.textContent = on ? 'Chiudi' : 'Schermo intero'; b.setAttribute('aria-pressed', String(on)); }
+    if (office) setTimeout(() => office && office.reset(), 30);
+  }
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && document.body.classList.contains('ag-fullon')) toggleFull(false); });
   function placeHead() {
     if (!headEl || !root || !root.parentNode) return;
     const left = root.querySelector('.ag-left');
@@ -242,15 +260,13 @@
   }
   function paintHead() {
     const hr = document.querySelector('.ag-hr'); if (!hr) return;
-    const [t, c] = overall();
-    const kids = [el('span', { class: 'pill ' + c }, t)];
+    const kids = [];
+    if (!(A.st && A.st.paused)) { const [t, c] = overall(); kids.push(el('span', { class: 'pill ' + c }, t)); }
     if (A.st) {
       const cap = +A.st.cap_usd || 50, sp = +A.st.spent_usd || 0, p = Math.min(100, sp / cap * 100);
       kids.push(el('div', { class: 'ag-bud', title: 'Spesa degli agenti questo mese (Claude e ricerche web). Al tetto si fermano da soli.' },
         el('span', null, money(sp) + ' di ' + money(cap)), el('i', null, el('b', { style: 'width:' + p.toFixed(1) + '%', class: p >= 90 ? 'hi' : '' }))));
-      kids.push(A.st.paused
-        ? el('button', { class: 'btn sm good', type: 'button', onclick: () => setPaused(false) }, 'Riaccendi tutti')
-        : el('button', { class: 'btn sm bad', type: 'button', onclick: () => setPaused(true) }, 'Ferma tutti'));
+      if (!A.st.paused) kids.push(el('button', { class: 'btn sm ghost', type: 'button', onclick: () => setPaused(true) }, 'Ferma tutti'));
     }
     rc(hr, kids);
   }
@@ -261,9 +277,9 @@
   function paintBanner() {
     const b = root.querySelector('.ag-banner');
     let msg = null;
-    if (A.off) msg = [el('b', null, 'Gli agenti non sono ancora accesi.'), ' ', A.offWhy || 'Il server è pronto ma non ancora pubblicato: l\'ufficio qui sotto si accende da solo appena lo è.'];
-    else if (A.st && A.st.paused) msg = [el('b', null, 'Agenti fermi.'), ' Nessun giro e nessuna risposta finché non premi "Riaccendi tutti".'];
-    else if (A.st && +A.st.spent_usd >= +A.st.cap_usd) msg = [el('b', null, 'Tetto di spesa raggiunto.'), ' Gli agenti ripartono il 1° del mese.'];
+    if (A.off) msg = [el('span', null, el('b', null, 'Gli agenti non sono ancora accesi.'), ' ', A.offWhy || 'Il server è pronto ma non ancora pubblicato: l\'ufficio si accende da solo appena lo è.')];
+    else if (A.st && A.st.paused) msg = [el('span', null, el('b', null, 'Agenti in pausa.'), ' Niente giri e niente risposte finché non li riaccendi.'), el('button', { class: 'btn sm primary', type: 'button', onclick: () => setPaused(false) }, 'Riaccendi tutti')];
+    else if (A.st && +A.st.spent_usd >= +A.st.cap_usd) msg = [el('span', null, el('b', null, 'Tetto di spesa raggiunto.'), ' Gli agenti ripartono il 1° del mese.')];
     b.hidden = !msg; if (msg) rc(b, msg);
   }
   // i passaggi tra reparti (compito) li gestiscono gli agenti: in "Da vedere" solo quello che riguarda te
@@ -277,24 +293,38 @@
   }
 
   // ---------------------------------------------------------------- chat
-  function threadList() {
-    const th = Object.fromEntries(((A.st && A.st.threads) || []).map((t) => [t.id, t]));
-    const row = (id, name, color, sub) => {
-      const t = th[id] || {}, l = t.last;
-      return el('button', { type: 'button', class: 'ag-tr', 'aria-current': String(A.thread === id && (!MOBILE.matches || A.conv)), onclick: () => openThread(id) },
-        id === 'generale' ? el('span', { class: 'ag-av ag-av-g' }, 'G') : av(id),
-        el('span', { class: 'ag-tr-t' }, el('b', null, name), el('small', null, l ? (l.author === 'tu' ? 'Tu: ' : '') + l.body.replace(/\s+/g, ' ').slice(0, 70) : sub)),
-        el('span', { class: 'ag-tr-r' }, l ? el('small', null, when(l.at)) : null, t.unread ? el('i', { class: 'ag-n' }, t.unread) : (id !== 'generale' ? dot(stDot(statusOf(id))) : null)));
-    };
-    if (desk()) {   // colonna a destra: le chat come pastiglie sopra la conversazione
-      const chip = (id, name, color, full) => { const t = th[id] || {};
-        return el('button', { type: 'button', class: 'ag-chip', 'aria-current': String(A.thread === id), title: full, onclick: () => openThread(id) },
-          color ? dot(color) : el('span', { class: 'ag-chip-g' }, 'G'), name, t.unread ? el('i', { class: 'ag-n' }, t.unread) : null); };
-      return el('div', { class: 'ag-th ag-chips' }, chip('generale', 'Generale', null, 'Chat generale con tutti i reparti'), DEPTS.filter((d) => !d.soon).map((d) => chip(d.id, d.short, d.color, d.name)));
-    }
-    return el('div', { class: 'ag-th' }, row('generale', 'Chat generale', null, 'Parla con tutti i reparti insieme'),
-      el('div', { class: 'ag-th-h' }, 'Reparti'), DEPTS.filter((d) => !d.soon).map((d) => row(d.id, d.name, d.color, d.role)));
+  const OFFICES = [['yunoly', 'Yunoly'], ['noonframe', 'NoonFrame']];
+  // avatar con il pallino di stato
+  const avS = (id) => el('span', { class: 'ag-avw' }, id === 'generale' ? el('span', { class: 'ag-av ag-av-g' }, 'G') : av(id),
+    id === 'generale' ? null : el('i', { class: 'ag-st', style: '--sc:' + stDot(statusOf(id)) }));
+  function subLine(id, list) {
+    if (id === 'generale') return 'Risponde il coordinatore · @nome per chiamare un reparto';
+    const d = DEPT[id], a = agentOf(id), s = statusOf(id);
+    if (A.off) return d.tag;
+    if (A.st && A.st.paused && a && a.enabled) return 'In pausa · ' + d.tag;
+    if (s === 'spento') return list ? d.tag : 'Spento · ' + d.tag;
+    if (s === 'lavora' || s === 'attenzione' || s === 'problema') return (a && a.label) || ST[s][0];
+    return d.tag;
   }
+  function threadRows(onPick) {
+    const th = Object.fromEntries(((A.st && A.st.threads) || []).map((t) => [t.id, t]));
+    const row = (id) => {
+      const t = th[id] || {}, l = t.last;
+      return el('button', { type: 'button', class: 'ag-tr', role: 'option', 'aria-selected': String(A.thread === id), 'aria-current': String(A.thread === id && (desk() || A.conv)), onclick: () => onPick(id) },
+        avS(id),
+        el('span', { class: 'ag-tr-t' }, el('b', null, id === 'generale' ? 'Chat generale' : DEPT[id].name),
+          el('small', null, l ? (l.author === 'tu' ? 'Tu: ' : '') + plain(l.body).slice(0, 80) : subLine(id))),
+        el('span', { class: 'ag-tr-r' }, l ? el('small', null, when(l.at)) : null, t.unread ? el('i', { class: 'ag-n' }, t.unread) : null));
+    };
+    const out = [row('generale')];
+    for (const [o, t] of OFFICES) out.push(el('div', { class: 'ag-th-h' }, t), ...DEPTS.filter((d) => d.office === o && !d.soon).map((d) => row(d.id)));
+    return out;
+  }
+  function threadList() { return el('div', { class: 'ag-th' }, threadRows(openThread)); }
+  function unreadOthers() { return ((A.st && A.st.threads) || []).reduce((n, t) => n + (t.id !== A.thread ? t.unread || 0 : 0), 0); }
+  function setMenu(on) { if (A.menu === on) return; A.menu = on; paintConvHead(); if (on) { const f = root && root.querySelector('.ag-menu .ag-tr[aria-selected="true"]'); if (f) f.focus({ preventScroll: true }); } }
+  document.addEventListener('pointerdown', (e) => { if (A.menu && S.view === 'agents' && !e.target.closest('.ag-ch')) setMenu(false); });
+  document.addEventListener('keydown', (e) => { if (A.menu && e.key === 'Escape') { setMenu(false); const b = root && root.querySelector('.ag-pick'); if (b) b.focus(); } });
   const stDot = (s) => ({ ok: '#22b573', lavora: '#3987e5', attenzione: '#e2a33e', problema: '#e5484d' }[s] || '#9aa0a8');
   function openThread(id) {
     if (!desk()) A.tab = 'chat';
@@ -308,24 +338,26 @@
       const r = await call('thread', { thread: id });
       A.msgs[id] = (r && r.messages) || []; A.more[id] = !!(r && r.more);
       const t = ((A.st && A.st.threads) || []).find((x) => x.id === id); if (t) t.unread = 0;
-      if (chatShown() && A.thread === id) { paintMsgs(); paintTabs(); }
+      if (chatShown() && A.thread === id) { paintMsgs(); paintTabs(); paintConvHead(); if (office) office.update(statusMap()); }
     } catch (e) { if (A.thread === id) toast(why(e)); }
   }
   function markRead(id) {
     const t = ((A.st && A.st.threads) || []).find((x) => x.id === id);
-    if (t && t.unread) { t.unread = 0; call('read', { thread: id }).catch(() => { /* */ }); paintTabs(); }
+    if (t && t.unread) { t.unread = 0; call('read', { thread: id }).catch(() => { /* */ }); paintTabs(); paintConvHead(); if (office) office.update(statusMap()); }
   }
   function paintChat(host) {
     host.className = desk() ? 'ag-side' : 'ag-pane ag-chat' + (A.conv ? ' conv' : ' list');
     // la conversazione resta la stessa (testo scritto e focus non si perdono) finche' non cambi chat
-    const list = threadList();
-    if (convFor !== A.thread || convHost !== host || !host.querySelector('.ag-conv')) { rc(host, list, convShell(A.thread)); convFor = A.thread; convHost = host; }
-    else host.replaceChild(list, host.querySelector('.ag-th'));
+    const fresh = convFor !== A.thread || convHost !== host || !host.querySelector('.ag-conv');
+    if (desk()) { if (fresh) rc(host, convShell(A.thread)); }
+    else if (fresh) rc(host, threadList(), convShell(A.thread));
+    else host.replaceChild(threadList(), host.querySelector('.ag-th'));
+    if (fresh) { convFor = A.thread; convHost = host; }
     paintConvHead(); paintMsgs();
   }
   function convShell(id) {
     const ta = el('textarea', { class: 'ag-ta', rows: 1, maxlength: 4000, 'aria-label': 'Messaggio',
-      placeholder: id === 'generale' ? 'Scrivi a tutti… (@sicurezza, @legale… per chiamare un reparto)' : 'Scrivi a ' + (DEPT[id] ? DEPT[id].name : id) + '…' });
+      placeholder: id === 'generale' ? 'Scrivi a tutti…' : 'Scrivi a ' + (DEPT[id] ? DEPT[id].name : id) + '…' });
     ta.value = A.draft[id] || '';
     const grow = () => { ta.style.height = 'auto'; ta.style.height = Math.min(160, ta.scrollHeight) + 'px'; };
     ta.addEventListener('input', () => { A.draft[id] = ta.value; grow(); });
@@ -335,13 +367,20 @@
       el('form', { class: 'ag-comp', onsubmit: (e) => { e.preventDefault(); send(id, ta); } }, ta, el('button', { class: 'btn primary ag-send', type: 'submit' }, 'Invia')));
   }
   function paintConvHead() {
-    const h = root.querySelector('.ag-ch'); if (!h) return;
-    const id = A.thread, d = DEPT[id], a = agentOf(id), s = statusOf(id);
-    const back = MOBILE.matches ? el('button', { class: 'btn sm ghost ag-back', type: 'button', onclick: () => { A.conv = false; paint(); } }, '‹ Chat') : null;
-    if (id === 'generale') { rc(h, back, el('span', { class: 'ag-av ag-av-g' }, 'G'), el('div', { class: 'ag-ch-t' }, el('b', null, 'Chat generale'), el('small', null, 'Risponde il coordinatore; scrivi @nome per chiamare un reparto, @tutti per sentirli tutti.'))); return; }
-    const running = s === 'lavora';
-    rc(h, back, av(id), el('div', { class: 'ag-ch-t' }, el('b', null, d.name, ' ', el('span', { class: 'pill ' + ST[s][1] }, (a && a.label) || ST[s][0])), el('small', null, d.role)),
-      el('button', { class: 'btn sm', type: 'button', disabled: A.off || s === 'spento' || running, onclick: () => runNow(id) }, running ? 'Al lavoro…' : (MOBILE.matches ? 'Giro' : 'Fai un giro')));
+    const h = root && root.querySelector('.ag-ch'); if (!h) return;
+    const id = A.thread, s = statusOf(id), running = s === 'lavora';
+    const title = id === 'generale' ? 'Chat generale' : DEPT[id].name;
+    const run = id === 'generale' ? null : el('button', { class: 'btn sm ag-run', type: 'button', disabled: A.off || s === 'spento' || running || !!(A.st && A.st.paused), onclick: () => runNow(id) }, running ? 'Al lavoro…' : (MOBILE.matches ? 'Giro' : 'Fai un giro'));
+    if (desk()) {   // il nome del reparto e' anche il selettore delle chat
+      const others = unreadOthers();
+      rc(h, el('button', { class: 'ag-pick', type: 'button', 'aria-haspopup': 'listbox', 'aria-expanded': String(!!A.menu), title: 'Cambia chat', onclick: () => setMenu(!A.menu) },
+        avS(id), el('span', { class: 'ag-ch-t' }, el('b', null, title, el('i', { class: 'ag-chev', 'aria-hidden': 'true' })), el('small', null, subLine(id))),
+        others ? el('i', { class: 'ag-n', title: others + ' da leggere nelle altre chat' }, others) : null),
+        run, A.menu ? el('div', { class: 'ag-menu', role: 'listbox', 'aria-label': 'Chat' }, threadRows((x) => { A.menu = false; openThread(x); })) : null);
+      return;
+    }
+    const back = el('button', { class: 'btn sm ghost ag-back', type: 'button', onclick: () => { A.conv = false; paint(); } }, '‹ Chat');
+    rc(h, back, avS(id), el('div', { class: 'ag-ch-t' }, el('b', null, title), el('small', null, subLine(id))), run);
   }
   function paintMsgs() {
     const box = root && root.querySelector('.ag-msgs'); if (!box) return;
@@ -355,27 +394,33 @@
     else {
       if (A.more[id]) kids.push(el('button', { class: 'btn sm ghost ag-older', type: 'button', onclick: () => older(id) }, 'Messaggi precedenti'));
       let lastDay = '';
-      for (const m of list) {
+      // messaggi vicini della stessa persona: un solo avatar e un solo orario, in fondo al gruppo
+      const same = (a, b) => a && b && a.author === b.author && a.author !== 'sistema' && Math.abs(new Date(b.at) - new Date(a.at)) < 5 * 60e3 && !a.item;
+      list.forEach((m, i) => {
         const day = new Date(m.at).toLocaleDateString('it-IT', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'Europe/Rome' });
-        if (day !== lastDay) { kids.push(el('div', { class: 'ag-day' }, day)); lastDay = day; }
-        kids.push(msgEl(m));
-      }
+        const newDay = day !== lastDay;
+        if (newDay) { kids.push(el('div', { class: 'ag-day' }, el('span', null, day))); lastDay = day; }
+        const prev = list[i - 1], next = list[i + 1];
+        const nextDay = next && new Date(next.at).toLocaleDateString('it-IT', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'Europe/Rome' });
+        kids.push(msgEl(m, newDay || !same(prev, m), !next || nextDay !== day || !same(m, next)));
+      });
     }
-    if (A.sending === id) kids.push(el('div', { class: 'ag-m ag-typing' }, id === 'generale' ? el('span', { class: 'ag-av ag-av-g' }, 'G') : av(id),
-      el('div', { class: 'ag-bub' }, el('small', null, (id === 'generale' ? 'Il team' : DEPT[id].name) + ' sta lavorando'), el('span', { class: 'ag-dots' }, el('i'), el('i'), el('i')))));
+    if (A.sending === id) kids.push(el('div', { class: 'ag-m ag-typing first last' }, id === 'generale' ? el('span', { class: 'ag-av ag-av-g' }, 'G') : av(id),
+      el('div', { class: 'ag-bub' }, el('small', null, (id === 'generale' ? 'Il team' : DEPT[id].name) + ' sta scrivendo'), el('span', { class: 'ag-dots' }, el('i'), el('i'), el('i')))));
     rc(box, kids);
     if (atBottom || A.sending === id || !box.dataset.done) { box.scrollTop = box.scrollHeight; box.dataset.done = '1'; }
     if (list) markRead(id);
   }
-  function msgEl(m) {
+  function msgEl(m, first, last) {
+    if (m.author === 'sistema') return el('div', { class: 'ag-sys' }, el('span', null, plain(m.body)), el('small', null, hhmm(m.at)));
     const mine = m.author === 'tu';
     const item = m.item ? itemCard(m.item, true) : null;
-    return el('div', { class: 'ag-m' + (mine ? ' me' : '') + (m.author === 'sistema' ? ' sys' : '') },
-      mine ? null : (A.thread === 'generale' && !DEPT[m.author] ? el('span', { class: 'ag-av ag-av-g' }, 'S') : av(m.author)),
+    const face = mine ? null : last ? av(m.author) : el('span', { class: 'ag-av-sp' });
+    return el('div', { class: 'ag-m' + (mine ? ' me' : '') + (first ? ' first' : '') + (last ? ' last' : '') }, face,
       el('div', { class: 'ag-bub' + (m.failed ? ' failed' : '') },
-        mine ? null : el('small', { class: 'ag-who', style: DEPT[m.author] ? '--dc:' + DEPT[m.author].color : null }, who(m.author)),
+        !mine && first && A.thread === 'generale' ? el('small', { class: 'ag-who', style: DEPT[m.author] ? '--dc:' + DEPT[m.author].color : null }, who(m.author)) : null,
         el('div', { class: 'ag-txt' }, md(m.body)), item,
-        el('small', { class: 'ag-time' }, m.failed ? 'Non inviato' : hhmm(m.at))));
+        m.failed ? el('small', { class: 'ag-time' }, 'Non inviato') : last ? el('small', { class: 'ag-time' }, hhmm(m.at)) : null));
   }
   function suggestions(id) {
     return ({
@@ -405,7 +450,7 @@
       const r = await call('send', { thread: id, text });
       A.msgs[id] = [...(A.msgs[id] || []).filter((m) => m.id !== tmp.id), ...((r && r.messages) || [])];
       for (const m of (r && r.messages) || []) if (m.author !== 'tu' && office) office.say(id === 'generale' && !DEPT[m.author] ? 'generale' : (DEPT[m.author] ? m.author : id), plain(m.body));
-      if (id === 'generale' && office) office.update(Object.assign(statusMap(), { generale: { pulse: true } }));
+      if (id === 'generale' && office) office.update(Object.assign(statusMap(), { generale: { pulse: true, unread: 0 } }));
     } catch (e) {
       tmp.failed = true; A.draft[id] = text; if (!ta.value) ta.value = text;
       toast(why(e));
@@ -456,26 +501,39 @@
 
   // ---------------------------------------------------------------- reparti
   function deptPane() {
-    return el('div', { class: 'ag-grid' }, DEPTS.map((d) => {
-      const a = agentOf(d.id), s = statusOf(d.id), lr = a && a.last_run;
-      if (d.soon) return el('div', { class: 'card ag-dc soon' }, el('div', { class: 'ag-dc-h' }, dot(d.color), el('b', null, d.name), el('span', { class: 'pill no' }, 'In arrivo')), el('p', { class: 'muted' }, d.role));
-      const sw = el('label', { class: 'ag-sw', title: a && a.enabled ? 'Acceso' : 'Spento' }, el('input', { type: 'checkbox', checked: !!(a && a.enabled), disabled: A.off || !a, onchange: (e) => setEnabled(d.id, e.target.checked) }), el('span'));
-      return el('div', { class: 'card ag-dc', style: '--dc:' + d.color },
-        el('div', { class: 'ag-dc-h' }, dot(d.color), el('b', null, d.name), el('span', { class: 'pill ' + ST[s][1] }, s === 'spento' && A.st && A.st.paused ? 'Fermo' : (a && a.label) || ST[s][0]), sw),
-        el('p', { class: 'ag-dc-r' }, d.role),
-        lr ? el('div', { class: 'ag-dc-last' }, el('small', null, 'Ultimo giro ' + when(lr.at)), lr.summary ? el('p', null, lr.summary) : null) : el('div', { class: 'ag-dc-last' }, el('small', null, 'Nessun giro ancora')),
+    return el('div', { class: 'ag-deps' }, OFFICES.map(([o, t]) => el('section', { class: 'ag-dg' },
+      el('h3', { class: 'ag-h3' }, o === 'yunoly' ? 'Yunoly · sede' : t),
+      el('div', { class: 'ag-dlist' }, DEPTS.filter((d) => d.office === o).map(deptRow)))));
+  }
+  function deptRow(d) {
+    const a = agentOf(d.id), s = statusOf(d.id), open = A.openDept === d.id, lr = a && a.last_run;
+    const paused = !!(A.st && A.st.paused);
+    // a destra solo quello che conta: al lavoro, da vedere, problema, spento (la pausa la dice l'avviso in alto)
+    const chip = d.soon ? ['In arrivo', 'no'] : s === 'lavora' || s === 'attenzione' || s === 'problema' ? [ST[s][0], ST[s][1]] : a && !a.enabled ? ['Spento', 'no'] : null;
+    const head = el('button', { class: 'ag-dr', type: 'button', 'aria-expanded': String(open), disabled: !!d.soon, onclick: () => { A.openDept = open ? '' : d.id; paint(); } },
+      avS(d.id),
+      el('span', { class: 'ag-dr-t' }, el('b', null, d.name), el('small', null, d.soon ? d.tag : subLine(d.id, true))),
+      a && a.news_unread && a.news_mode ? el('span', { class: 'ag-dr-nw', title: a.news_unread + ' novità da leggere' }, a.news_unread + ' novità') : null,
+      chip ? el('span', { class: 'pill ' + chip[1] }, chip[0]) : null,
+      d.soon ? null : el('i', { class: 'ag-chev', 'aria-hidden': 'true' }));
+    if (!open || d.soon) return el('div', { class: 'ag-dc' + (d.soon ? ' soon' : '') }, head);
+    const sw = el('label', { class: 'ag-tog' }, el('span', { class: 'ag-sw' }, el('input', { type: 'checkbox', checked: !!(a && a.enabled), disabled: A.off || !a, onchange: (e) => setEnabled(d.id, e.target.checked) }), el('span')), a && a.enabled ? 'Acceso' : 'Spento');
+    const fact = (k, v, cls) => [el('dt', null, k), el('dd', cls ? { class: cls } : null, v)];
+    return el('div', { class: 'ag-dc open', style: '--dc:' + d.color }, head,
+      el('div', { class: 'ag-dx' },
+        el('p', { class: 'ag-dx-r' }, d.role),
+        el('div', { class: 'ag-dx-last' }, el('small', null, lr ? 'Ultimo giro ' + when(lr.at) : 'Nessun giro ancora'), lr && lr.summary ? el('p', null, lr.summary) : null),
         el('dl', { class: 'ag-dl' },
-          el('dt', null, 'Quando'), el('dd', null, (a && a.freq) || d.freq || '—'),
-          el('dt', null, 'Prossimo'), el('dd', null, a && a.enabled && !(A.st && A.st.paused) ? nextText(a.next_run_at) : '—'),
-          el('dt', null, 'Modello'), el('dd', null, (a && a.model_label) || d.model),
-          el('dt', null, 'Speso'), el('dd', null, a ? money(a.spent_usd) + ' questo mese' : '—'),
-          a && a.news_mode ? el('dt', null, 'Novità') : null,
-          a && a.news_mode ? el('dd', { class: a.news_unread ? 'ag-nw-un' : 'ag-nw-ok' }, a.news_unread ? a.news_unread + (a.news_unread === 1 ? ' da leggere' : ' da leggere') + (a.news_mode === 'run' ? ', entro poche ore' : ', al prossimo giro') : 'Aggiornato su tutto') : null,
-          a && a.open_items ? el('dt', null, 'Aperte') : null, a && a.open_items ? el('dd', null, a.open_items + (a.open_items === 1 ? ' cosa da vedere' : ' cose da vedere')) : null),
-        el('div', { class: 'row ag-dc-a' },
-          el('button', { class: 'btn sm', type: 'button', disabled: A.off || s === 'spento' || s === 'lavora', onclick: () => runNow(d.id) }, s === 'lavora' ? 'Al lavoro…' : 'Fai un giro adesso'),
-          el('button', { class: 'btn sm ghost', type: 'button', onclick: () => openThread(d.id) }, 'Apri la chat')));
-    }));
+          fact('Quando', (a && a.freq) || d.freq || '—'),
+          fact('Prossimo giro', !a || !a.enabled ? 'Spento' : paused ? 'In pausa' : nextText(a.next_run_at)),
+          fact('Modello', (a && a.model_label) || d.model),
+          fact('Speso', a ? money(a.spent_usd) + ' questo mese' : '—'),
+          a && a.news_mode ? fact('Novità', a.news_unread ? a.news_unread + ' da leggere' + (a.news_mode === 'run' ? ', entro poche ore' : ', al prossimo giro') : 'Aggiornato su tutto', a.news_unread ? 'ag-nw-un' : 'ag-nw-ok') : null,
+          a && a.open_items ? fact('Aperte', a.open_items + (a.open_items === 1 ? ' cosa da vedere' : ' cose da vedere')) : null),
+        el('div', { class: 'ag-dx-a' },
+          el('button', { class: 'btn sm', type: 'button', disabled: A.off || s === 'spento' || s === 'lavora' || paused, onclick: () => runNow(d.id) }, s === 'lavora' ? 'Al lavoro…' : 'Fai un giro adesso'),
+          el('button', { class: 'btn sm ghost', type: 'button', onclick: () => openThread(d.id) }, 'Apri la chat'),
+          sw)));
   }
   async function setEnabled(id, on) {
     try { await call('agent_set', { id, enabled: on }); toast(DEPT[id].name + (on ? ' acceso' : ' spento')); await loadState(true); paint(); } catch (e) { toast(why(e)); paint(); }
@@ -552,6 +610,6 @@
     match: (v) => v === 'agents', allowed: () => !!ME && ME.role === 'owner',
     load: async (v, force) => { await loadState(force); if (chatShown() && A.thread && (force || !A.msgs[A.thread]) && !A.off) await refreshThread(A.thread); },
     render,
-    onGo: (v) => { if (v !== 'agents') { stopOffice(); root = null; convFor = ''; convHost = null; } },
+    onGo: (v) => { if (v !== 'agents') { document.body.classList.remove('ag-fullon'); stopOffice(); root = null; convFor = ''; convHost = null; A.menu = false; } },
   });
 })();
