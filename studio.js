@@ -559,6 +559,62 @@
         : el('button', { class: 'btn primary sm', type: 'button', onclick: () => { close(); instGuide(false); } }, 'Installa'));
   }
 
+  // ---------------------------------------------------------------- versione nuova: il pannello si aggiorna da solo
+  // L'app installata non va mai riscaricata: e' un collegamento al sito. Ma iOS la tiene viva in sottofondo (riaprendola non
+  // ricarica) e GitHub Pages tiene index.html fino a 10 minuti. Qui si confrontano i numeri ?v= dei file caricati con quelli
+  // dell'index online: all'apertura e quando torni sull'app, se c'e' una versione nuova, la pagina si ricarica da sola (con un
+  // indirizzo sempre diverso, cosi' niente copie vecchie); se stai scrivendo o hai una finestra aperta compare "Aggiorna".
+  const verOf = (list) => list.map((u) => /^\/?([\w.-]+\.(?:js|css))\?v=(\d+)$/.exec(u)).filter(Boolean).map((m) => m[1] + '=' + m[2]).sort().join('&');
+  const MY_VER = verOf([...document.querySelectorAll('script[src*="?v="], link[href*="?v="]')].map((e) => e.getAttribute('src') || e.getAttribute('href')));
+  const NV_KEY = 'nf.admin.nv';
+  (function cleanUrl() {   // dopo il ricaricamento l'indirizzo torna pulito
+    const q = new URLSearchParams(location.search); if (!q.has('nv')) return;
+    q.delete('nv'); const s = q.toString();
+    try { history.replaceState(history.state, '', location.pathname + (s ? '?' + s : '') + location.hash); } catch (e) { /* */ }
+  })();
+  let verNew = '', verAt = 0, hiddenAt = 0;
+  async function verCheck() {
+    if (!MY_VER) return '';
+    if (verNew || Date.now() - verAt < 30000) return verNew;
+    verAt = Date.now();
+    try {
+      const r = await fetch('/?nv=' + Date.now(), { cache: 'no-store', credentials: 'omit' });
+      if (!r.ok) return '';
+      const html = await r.text();
+      const v = verOf([...html.matchAll(/(?:src|href)="([^"]+\?v=\d+)"/g)].map((m) => m[1]));
+      if (v && v !== MY_VER) verNew = v;
+    } catch (e) { /* senza rete: si riprova al prossimo giro */ }
+    return verNew;
+  }
+  const verBusy = () => {   // non si ricarica sotto le mani: finestre aperte, campi in uso, ritorno dal login con Google
+    const a = document.activeElement;
+    if (a && (/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName) || a.isContentEditable)) return true;
+    if (document.querySelector('.modal-bg, .drawer-bg, .cmdk-bg, #acct') || document.body.classList.contains('menu-open')) return true;
+    const n = $('#ntf'); if (n && !n.hidden) return true;
+    const c = document.querySelector('.gate-code'); if (c && c.value) return true;
+    return /[?&](code|error)=/.test(location.search);
+  };
+  function verGo() { try { sessionStorage.setItem(NV_KEY, verNew); } catch (e) { /* */ } location.replace(location.pathname + '?nv=' + Date.now() + location.hash); }
+  function verPill() {
+    if ($('#verPill')) return;
+    document.body.append(el('div', { class: 'ver-pill', id: 'verPill', role: 'status' }, el('span', null, 'C\'è una versione nuova del pannello'),
+      el('button', { class: 'btn primary sm', type: 'button', onclick: verGo }, 'Aggiorna')));
+  }
+  async function verMaybe(auto) {
+    const v = await verCheck(); if (!v) return;
+    let tried = ''; try { tried = sessionStorage.getItem(NV_KEY) || ''; } catch (e) { /* */ }
+    if (auto && tried !== v && !verBusy()) { verGo(); return; }   // una volta sola per versione: niente giri infiniti
+    verPill();
+  }
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') { hiddenAt = Date.now(); return; }
+    const back = hiddenAt && Date.now() - hiddenAt > 1500; hiddenAt = 0;
+    if (back) { verAt = 0; verMaybe(true); }   // tornato sull'app (o sulla scheda): controlla subito
+  });
+  addEventListener('pageshow', (e) => { if (e.persisted) { verAt = 0; verMaybe(true); } });
+  setInterval(() => { if (document.visibilityState === 'visible') verMaybe(false); }, 5 * 60e3);
+  setTimeout(() => verMaybe(true), 1500);   // appena aperto: se la pagina arrivava da una copia vecchia, si ricarica subito
+
   function profileModal() {
     closeAcct(); setMenu(false); setNtf(false);
     const themeSeg = el('div', { class: 'seg', role: 'radiogroup', 'aria-label': 'Tema' });

@@ -304,6 +304,12 @@ button.avatar:hover { opacity: .88; }
 .tgl[aria-checked="true"] i { background: var(--accent); }
 .tgl[aria-checked="true"] i::after { transform: translateX(16px); }
 .prof-note { margin: -6px 0 0; color: var(--text3); font-size: 12.5px; }
+/* versione nuova del pannello: avviso in basso con "Aggiorna" (studio.js, verPill) */
+.ver-pill { position: fixed; z-index: 80; left: 50%; bottom: 20px; transform: translateX(-50%); display: flex; align-items: center; gap: 12px; max-width: calc(100% - 24px);
+  padding: 6px 6px 6px 16px; border: 1px solid var(--line2); border-radius: 999px; background: var(--pop); box-shadow: var(--shadow); font-size: 13.5px; color: var(--text); white-space: nowrap; }
+.ver-pill span { overflow: hidden; text-overflow: ellipsis; }
+.ver-pill .btn { flex: none; }
+@media (max-width: 900px) { .ver-pill { bottom: calc(92px + env(safe-area-inset-bottom)); } }
 /* installa l'app: riga nel profilo e guida per iPhone, Android o computer */
 .prof-inst { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 14px; background: var(--panel); }
 .prof-inst img { width: 40px; height: 40px; border-radius: 10px; border: 1px solid var(--line); flex: none; }
