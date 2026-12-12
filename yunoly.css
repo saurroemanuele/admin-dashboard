@@ -304,6 +304,19 @@ button.avatar:hover { opacity: .88; }
 .tgl[aria-checked="true"] i { background: var(--accent); }
 .tgl[aria-checked="true"] i::after { transform: translateX(16px); }
 .prof-note { margin: -6px 0 0; color: var(--text3); font-size: 12.5px; }
+/* telefono: trascina in basso per aggiornare (studio.js, ptrPaint): la rotella esce da sotto la barra in alto */
+.ptr { display: none; }
+@keyframes ptr-spin { to { transform: rotate(360deg); } }
+@media (max-width: 900px) {
+  html, body { overscroll-behavior-y: contain; }
+  .ptr { display: grid; place-items: center; position: fixed; z-index: 29; left: 50%; top: calc(56px + env(safe-area-inset-top)); width: 40px; height: 40px; border-radius: 50%;
+    background: var(--pop); border: 1px solid var(--line2); box-shadow: var(--shadow); color: var(--text2); transform: translate(-50%, -52px); opacity: 0; pointer-events: none; }
+  .ptr svg { width: 20px; height: 20px; }
+  .ptr.ready, .ptr.busy { color: var(--accent-ink); }
+  .ptr.busy { transform: translate(-50%, 16px); opacity: 1; transition: transform .18s ease; }
+  .ptr.busy svg { animation: ptr-spin .8s linear infinite; }
+  .ptr.done, .ptr.reset { transform: translate(-50%, -52px); opacity: 0; transition: transform .24s ease, opacity .24s ease; }
+}
 /* versione nuova del pannello: avviso in basso con "Aggiorna" (studio.js, verPill) */
 .ver-pill { position: fixed; z-index: 80; left: 50%; bottom: 20px; transform: translateX(-50%); display: flex; align-items: center; gap: 12px; max-width: calc(100% - 24px);
   padding: 6px 6px 6px 16px; border: 1px solid var(--line2); border-radius: 999px; background: var(--pop); box-shadow: var(--shadow); font-size: 13.5px; color: var(--text); white-space: nowrap; }
@@ -576,4 +589,6 @@ button.hm-sale { cursor: pointer; } button.hm-sale:hover { background: var(--hov
 @media (prefers-reduced-motion: reduce) {
   .msheet, body.menu-open .msheet, .nav-bg { transition: none; }
   .mbar-b.spin svg, .acct, .cmdk, .ntf { animation: none; }
+  .ptr.busy svg { animation-duration: 2.4s; }
+  .ptr.busy, .ptr.done, .ptr.reset { transition: none; }
 }

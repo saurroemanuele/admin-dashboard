@@ -615,6 +615,60 @@
   setInterval(() => { if (document.visibilityState === 'visible') verMaybe(false); }, 5 * 60e3);
   setTimeout(() => verMaybe(true), 1500);   // appena aperto: se la pagina arrivava da una copia vecchia, si ricarica subito
 
+  // ---------------------------------------------------------------- telefono: trascina in basso per aggiornare
+  // Nell'app installata non c'e' il "tira giu' per aggiornare" del browser: qui lo facciamo noi. Dalla cima della pagina, tirando
+  // giu' esce la rotella; oltre la soglia, lasciando, si ricaricano i dati della pagina aperta (come "Aggiorna i dati") e si
+  // controlla anche se c'e' una versione nuova del pannello. Non parte con una finestra, il Menu o le notifiche aperte.
+  const PTR_GO = 70, PTR_MAX = 118;
+  let ptrY0 = null, ptrX0 = 0, ptrPull = 0, ptrBusy = false, ptrEl = null;
+  function ptrBlocked(t) {
+    if (!MOBILE.matches || ptrBusy || !ME || window.scrollY > 0) return true;
+    const app = document.querySelector('.app'); if (!app || app.hidden) return true;
+    if (document.querySelector('.modal-bg, .drawer-bg, .cmdk-bg, #acct') || document.body.classList.contains('menu-open')) return true;
+    const n = $('#ntf'); if (n && !n.hidden) return true;
+    for (let x = t; x && x !== document.body; x = x.parentElement) if (x.scrollTop > 0) return true;   // dentro un riquadro gia' scorso
+    return false;
+  }
+  function ptrPaint(state) {
+    if (!ptrEl) { ptrEl = el('div', { class: 'ptr', id: 'ptr', 'aria-hidden': 'true' }, I.reload()); document.body.append(ptrEl); }
+    ptrEl.className = 'ptr' + (state ? ' ' + state : ptrPull >= PTR_GO ? ' ready' : '');
+    const ic = ptrEl.firstChild;
+    if (state) { ptrEl.style.transform = ''; ptrEl.style.opacity = ''; ic.style.transform = ''; return; }
+    ptrEl.style.transform = 'translate(-50%, ' + Math.round(ptrPull - 52) + 'px)';
+    ptrEl.style.opacity = String(Math.min(1, ptrPull / 34));
+    ic.style.transform = 'rotate(' + Math.round(ptrPull * 3) + 'deg)';
+  }
+  async function ptrRefresh() {
+    ptrBusy = true; ptrPaint('busy');
+    const t0 = Date.now();
+    try { S.rdet = {}; await load(S.view, true); } catch (e) { /* l'errore lo mostra la pagina */ }
+    await new Promise((r) => setTimeout(r, Math.max(0, 600 - (Date.now() - t0))));   // la rotella si vede almeno un attimo
+    ptrBusy = false; ptrPull = 0; ptrPaint('done');
+    if (S.err) toast('Non riesco ad aggiornare: controlla la connessione');
+    verAt = 0; verMaybe(true);
+  }
+  document.addEventListener('touchstart', (e) => {
+    ptrY0 = null;
+    if (e.touches.length !== 1 || ptrBlocked(e.target)) return;
+    ptrY0 = e.touches[0].clientY; ptrX0 = e.touches[0].clientX; ptrPull = 0;
+  }, { passive: true });
+  document.addEventListener('touchmove', (e) => {
+    if (ptrY0 == null) return;
+    const t = e.touches[0], dy = t.clientY - ptrY0, dx = t.clientX - ptrX0;
+    if (!ptrPull && (dy <= 0 || Math.abs(dx) > Math.abs(dy) || window.scrollY > 0)) { if (dy < 0 || Math.abs(dx) > 8) ptrY0 = null; return; }
+    const was = ptrPull >= PTR_GO;
+    ptrPull = Math.min(PTR_MAX, Math.max(0, dy * 0.55));
+    if (!was && ptrPull >= PTR_GO && navigator.vibrate) navigator.vibrate(8);
+    if (e.cancelable) e.preventDefault();   // niente rimbalzo della pagina mentre si tira
+    ptrPaint();
+  }, { passive: false });
+  const ptrEnd = () => {
+    if (ptrY0 == null) return; ptrY0 = null;
+    if (ptrPull >= PTR_GO) ptrRefresh(); else if (ptrPull > 0) { ptrPull = 0; ptrPaint('reset'); }
+  };
+  document.addEventListener('touchend', ptrEnd, { passive: true });
+  document.addEventListener('touchcancel', ptrEnd, { passive: true });
+
   function profileModal() {
     closeAcct(); setMenu(false); setNtf(false);
     const themeSeg = el('div', { class: 'seg', role: 'radiogroup', 'aria-label': 'Tema' });
