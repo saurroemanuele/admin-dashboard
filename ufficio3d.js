@@ -9,6 +9,7 @@ const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const ease = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
 const STATUS = {
   spento: { c: 0x9aa0a8, t: 'Spento' },
+  attesa: { c: 0x9aa0a8, t: 'In attesa' },   // seduti alla scrivania, server non ancora acceso
   ok: { c: 0x22b573, t: 'Tutto ok' },
   lavora: { c: 0x3987e5, t: 'Al lavoro' },
   attenzione: { c: 0xe2a33e, t: 'Da vedere' },

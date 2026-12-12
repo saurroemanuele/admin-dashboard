@@ -4,7 +4,7 @@
 // Testi degli agenti e degli utenti: sempre con el() (nodi di testo), link solo http/https.
 (function () {
   'use strict';
-  const AG_V = 1;   // si alza quando cambia ufficio3d.js (il modulo si carica con ?v=)
+  const AG_V = 2;   // si alza quando cambia ufficio3d.js (il modulo si carica con ?v=)
   const DEPTS = [
     { id: 'coordinatore', name: 'Coordinatore', short: 'Coordinatore', color: '#3987E5', role: 'Fa da tramite tra te e tutti i reparti: legge tutto, novità comprese, smista i lavori e ogni mattina ti manda il report.', freq: 'Report ogni mattina alle 8', model: 'Opus 5.5 per il report, Sonnet 5.5 in chat' },
     { id: 'legale', name: 'Legale', short: 'Legale', color: '#9085E9', role: 'Termini e privacy, licenze dei modelli nuovi, email di marketing, AI Act. Sempre aggiornato: legge ogni novità della piattaforma e cerca le novità di legge.', freq: 'Lunedì e giovedì alle 7.40, e appena arrivano novità', model: 'Opus 5.5 per i giri e i verdetti, Sonnet 5.5 in chat' },
@@ -100,7 +100,7 @@
   }
   function statusMap() {
     const m = {};
-    for (const d of DEPTS) { const s = statusOf(d.id), a = agentOf(d.id); m[d.id] = { status: s, label: s === 'spento' && A.st && A.st.paused ? 'Fermo' : (a && a.label) || ST[s][0] }; }
+    for (const d of DEPTS) { const s = statusOf(d.id), a = agentOf(d.id); if (A.off && !d.soon) { m[d.id] = { status: 'attesa', label: 'In attesa' }; continue; } m[d.id] = { status: s, label: s === 'spento' && A.st && A.st.paused ? 'Fermo' : (a && a.label) || ST[s][0] }; }
     return m;
   }
 
