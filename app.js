@@ -166,7 +166,7 @@ async function load(view, force) {
     if (view === 'money' && (force || !S.money)) S.money = await sql('money', { days: S.mdays || 30 });
     if (view === 'revenue' && (force || !S.fin)) S.fin = await loadFin();
     if (view === 'apis' && (force || !S.keys)) S.keys = await loadKeys();
-    if (view === 'mail' && (force || !S.cr)) S.cr = await sql('creators');
+    if (view === 'mail' && !extOf('mail') && (force || !S.cr)) S.cr = await sql('creators');   // con posta.js i dati li carica la sezione Email
     if (view === 'updates' && (force || !S.rel)) S.rel = await sql('releases');
     if (view === 'team' && (force || !S.team)) { [S.team, S.audit] = await Promise.all([sql('team'), sql('audit', { limit: 120 })]); }
     { const x = extOf(view); if (x) await x.load(view, force); }
@@ -191,7 +191,7 @@ function render() {
   if (S.view === 'users') renderUsers(main);
   if (S.view === 'reports') renderReports(main);
   if (S.view === 'shop') renderShop(main);
-  if (S.view === 'mail') renderMail(main);
+  if (S.view === 'mail' && !extOf('mail')) renderMail(main);
   if (S.view === 'team') renderTeam(main);
   if (S.view === 'status') renderStatus(main);
   if (S.view === 'money') renderMoney(main);
@@ -1104,6 +1104,7 @@ function fillsModal(c, main) {
 // ---- email: bozze, pronte da mandare, coda e registro
 let mailTimer = null;
 function renderMail(main) {
+  { const x = extOf('mail'); if (x) { x.render(main); return; } }   // da dicembre 2026 la sezione Email e' in posta.js (le bozze e le email agli utenti restano qui sotto)
   const C = S.cr;
   clearTimeout(mailTimer);
   const body = el('div', { class: 'body mail-body' });
@@ -1371,9 +1372,9 @@ function templateModal(t, main) {
 const PERMS = [
   ['launch', 'Numeri', 'Home, Oggi e crescita: iscritti, uso dell\'app, abbonati'],
   ['tasks', 'Task', 'Vedere, creare e spostare le task del team'],
-  ['creators', 'Creator: aggiungere e assegnare', 'Mettere nomi ed email dei creator, scrivere le bozze e assegnarle. Lo decide solo il proprietario'],
+  ['creators', 'Email di NoonFrame: bozze', 'Scrivere le bozze delle email agli utenti dell\'app. Lo decide solo il proprietario'],
   ['founders', 'Founder: numeri del team', 'Vedere quanti creator trova ogni persona, email, risposte e task. Lo decide solo il proprietario'],
-  ['creators_send', 'Creator: mandare le email', 'Spedire le email dalla casella ufficiale di NoonFrame. Lo decide solo il proprietario', 'creators'],
+  ['creators_send', 'Email di NoonFrame: mandare', 'Far partire le email agli utenti dell\'app e quelle automatiche. Lo decide solo il proprietario', 'creators'],
   ['reports', 'Vedere le segnalazioni', 'Bug e idee degli utenti, con screenshot ed email di chi scrive'],
   ['reports_decide', 'Decidere le segnalazioni', 'Approvare, rifiutare e mandare richieste a Claude', 'reports'],
   ['users', 'Vedere gli utenti', 'Email, dispositivi e uso dell\'app: sono dati personali'],
@@ -1387,6 +1388,7 @@ const PERMS = [
   ['satellite', 'Pagine satellite: gestirle tutte', 'Creare pagine e account e scrivere i numeri di tutte le pagine. Senza, ognuno aggiorna solo le pagine che gestisce'],
   ['sat_access', 'Pagine satellite: accessi', 'Vedere e cambiare email, telefono e password degli account. Ogni apertura resta nel registro. Lo decide solo il proprietario', 'satellite'],
   ['yunoly_leads', 'Lead dal sito', 'Investitori, founder e creator che scrivono da yunoly.com, con email e telefono. Lo decide solo il proprietario'],
+  ['posta', 'Caselle email e campagne', 'Leggere e mandare email dalle caselle collegate al pannello, campagne, firma e disiscritti. Lo decide solo il proprietario'],
 ];
 const ROLES = [
   ['admin', 'Admin', 'Tutto', PERMS.map((p) => p[0])],
@@ -1395,7 +1397,7 @@ const ROLES = [
   ['marketing', 'Marketing', 'Numeri, prezzi e offerte', ['launch', 'tasks', 'shop', 'messages', 'satellite']],
   ['lettura', 'Solo lettura', 'Solo i numeri', ['launch', 'tasks']],
 ];
-const OWNER_ONLY = ['creators', 'creators_send', 'founders', 'sat_access', 'yunoly_leads'];   // chi puo' solo assegnare e chi puo' anche mandare: lo decide solo il proprietario
+const OWNER_ONLY = ['creators', 'creators_send', 'founders', 'sat_access', 'yunoly_leads', 'posta'];   // chi puo' solo assegnare e chi puo' anche mandare: lo decide solo il proprietario
 // permessi delle sezioni tolte (task, messaggi, pagine satellite, Persone): restano salvati ma non si vedono piu'
 const HIDDEN_PERMS = ['tasks', 'messages', 'satellite', 'sat_access', 'founders'];
 const SHOWN_PERMS = PERMS.filter((p) => !HIDDEN_PERMS.includes(p[0]));
@@ -1467,17 +1469,17 @@ function memberModal(m, main) {
     rc(roleBox, ...ROLES.map(([k, l, d, ps]) => el('button', { type: 'button', class: 'role', 'aria-pressed': String(role === k), disabled: owner || self || (ME.role !== 'owner' && !ps.every(CAN)),
       onclick: () => { role = k; perms = new Set([...ps.filter((x) => !OWNER_ONLY.includes(x)), ...[...perms].filter((x) => OWNER_ONLY.includes(x))]); paint(); } }, el('b', null, l), el('small', null, d))),
       el('button', { type: 'button', class: 'role', 'aria-pressed': String(role === 'custom'), disabled: owner || self, onclick: () => { role = 'custom'; paint(); } }, el('b', null, 'Personalizzato'), el('small', null, 'Scegli tu')));
-    // email ai creator e lead: scelte a parte, le decide solo il proprietario
+    // email di NoonFrame, caselle e lead: scelte a parte, le decide solo il proprietario
     const canOwn = ME.role === 'owner' && !owner && !self;
     const mail = perms.has('creators_send') ? 'send' : perms.has('creators') ? 'assign' : 'none';
     const setMail = (v) => { perms.delete('creators'); perms.delete('creators_send'); if (v !== 'none') perms.add('creators'); if (v === 'send') perms.add('creators_send'); paint(); };
     rc(ownBox,
-      el('div', { class: 'own-h' }, el('b', null, 'Email ai creator'), canOwn ? null : el('small', null, owner ? 'Il proprietario può tutto' : 'Lo decide solo il proprietario')),
-      el('div', { class: 'roles three' }, ...[['none', 'Nessun accesso', 'Non vede Email e messaggi'], ['assign', 'Solo bozze', 'Scrive le bozze, non fa partire le email'], ['send', 'Assegnare e mandare', 'Può anche far partire le email dalla casella ufficiale']].map(([v, l, d]) =>
+      el('div', { class: 'own-h' }, el('b', null, 'Email di NoonFrame'), canOwn ? null : el('small', null, owner ? 'Il proprietario può tutto' : 'Lo decide solo il proprietario')),
+      el('div', { class: 'roles three' }, ...[['none', 'Nessun accesso', 'Non vede la sezione Email'], ['assign', 'Solo bozze', 'Scrive le bozze, non fa partire le email'], ['send', 'Bozze e invio', 'Può anche far partire le email agli utenti dell\'app']].map(([v, l, d]) =>
         el('button', { type: 'button', class: 'role' + (v === 'send' ? ' send' : ''), 'aria-pressed': String(owner || mail === v), disabled: canOwn ? null : true, onclick: () => setMail(v) }, el('b', null, l), el('small', null, d)))),
       // dati personali di persone esterne: solo il proprietario decide chi li vede
       el('div', { class: 'own-h' }, el('b', null, 'Dati riservati')),
-      ...[['yunoly_leads', 'Lead dal sito', 'Investitori, founder e creator che scrivono da yunoly.com: nomi, email e telefoni']].map(([k, l, d, needs]) => {
+      ...[['yunoly_leads', 'Lead dal sito', 'Investitori, founder e creator che scrivono da yunoly.com: nomi, email e telefoni'], ['posta', 'Caselle email e campagne', 'Le tue caselle collegate al pannello: tutta la posta, le campagne e i disiscritti']].map(([k, l, d, needs]) => {
         const blocked = needs && !perms.has(needs) && !owner;
         const cb = el('input', { type: 'checkbox', checked: owner || perms.has(k), disabled: canOwn && !blocked ? null : true });
         cb.addEventListener('change', () => { if (cb.checked) perms.add(k); else perms.delete(k); paint(); });

@@ -1,0 +1,214 @@
+/* ==================================================================
+   posta.css — la sezione «Email» (posta.js), stile di Astral Page come yunoly.css:
+   righe sottili, superfici piatte, un solo blu per le azioni. Solo variabili: vale per il tema chiaro e lo scuro.
+   ================================================================== */
+.pst-modal [hidden], .pst-pad [hidden], .pst-split [hidden] { display: none !important; }
+
+/* ---- testata: schede sotto il titolo */
+.pst-tabrow { flex-basis: 100%; display: flex; min-width: 0; overflow-x: auto; scrollbar-width: none; margin-top: 2px; }
+.pst-tabrow::-webkit-scrollbar { display: none; }
+.pst-tabs { flex: none; display: inline-flex; }
+.pst-tabs button { display: inline-flex; align-items: center; gap: 6px; }
+.pst-n { display: inline-block; min-width: 18px; padding: 0 6px; border-radius: 999px; background: var(--accent); color: #fff; font-size: 11px; font-weight: 600; line-height: 18px; text-align: center; }
+
+/* ---- pagine con margini (tutte tranne Posta) */
+.pst-pad { padding: 4px 32px 48px; max-width: 1160px; }
+.pst-lead { margin: 0; font-size: 13.5px; color: var(--text2); max-width: 760px; }
+.pst-hint { font-size: 12.5px; }
+.pst-sm { font-size: 12px; }
+.pst-bad, .btn.pst-danger { color: var(--bug); }
+.pst-err { margin: 0; color: var(--bug); font-size: 13px; }
+.pst-help { font-size: 12px; color: var(--text3); line-height: 1.45; }
+.pst-help a, .pst-lead a { color: var(--accent-ink); }
+.pst-note { padding: 8px 12px; border-radius: 10px; background: var(--bg2); color: var(--text2); font-size: 13px; line-height: 1.45; }
+.pst-note.bad { background: var(--bug-soft); color: var(--bug); }
+.pst-file { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+.pst-hero { display: grid; gap: 10px; justify-items: start; max-width: 640px; padding: 34px 28px; border: 1px solid var(--line); border-radius: 18px; }
+.pst-hero b { font-size: 20px; font-weight: 600; letter-spacing: -0.015em; }
+.pst-hero p { margin: 0 0 6px; color: var(--text2); line-height: 1.5; }
+.pst-kpis { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
+
+/* ---- Posta: elenco a sinistra, email a destra */
+.pst-col { display: grid; grid-template-rows: auto 1fr; min-height: 0; overflow: hidden; }
+.pst-col > .err { margin: 0 32px 12px; }
+.pst-split { grid-template-columns: minmax(320px, 400px) 1fr; }
+.pst-side { grid-template-rows: auto 1fr; background: var(--bg); }
+.pst-tools { display: grid; gap: 10px; padding: 12px 14px; border-bottom: 1px solid var(--line); min-width: 0; }
+.pst-views { display: flex; max-width: 100%; overflow-x: auto; scrollbar-width: none; justify-self: start; }
+.pst-views::-webkit-scrollbar { display: none; }
+.pst-views button { flex: none; padding: 0 11px; }
+.pst-find { display: flex; gap: 8px; min-width: 0; }
+.pst-find .search { flex: 1; min-width: 0; }
+.pst-boxsel { max-width: 46%; }
+.pst-warn { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border: 0; border-radius: 10px; background: var(--bug-soft); color: var(--bug); font: inherit; font-size: 13px; text-align: left; cursor: pointer; }
+.pst-warn i { width: 7px; height: 7px; border-radius: 50%; background: var(--bug); flex: none; }
+.pst-list { overflow-y: auto; min-height: 0; padding: 6px 8px 16px; transition: opacity .15s; }
+.pst-list.busy { opacity: .5; }
+.pst-it { position: relative; display: grid; gap: 2px; width: 100%; min-width: 0; padding: 10px 12px 10px 20px; border: 0; border-radius: 12px; background: transparent; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+.pst-it + .pst-it { margin-top: 1px; }
+.pst-it:hover { background: var(--hover); }
+.pst-it[aria-current="true"] { background: var(--sel); }
+.pst-it.unread::before { content: ''; position: absolute; left: 7px; top: 17px; width: 7px; height: 7px; border-radius: 50%; background: var(--accent); }
+.pst-it-h { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
+.pst-who { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
+.pst-it.unread .pst-who, .pst-it.unread .pst-subj { font-weight: 650; }
+.pst-cnt { font-size: 12px; color: var(--text3); }
+.pst-when { flex: none; font-size: 12px; color: var(--text3); font-variant-numeric: tabular-nums; }
+.pst-subj, .pst-snip { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pst-subj { font-size: 13.5px; }
+.pst-snip { font-size: 13px; color: var(--text3); }
+.pst-tags { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
+.pst-tags .pst-c { background: var(--accent-soft); color: var(--accent-ink); }
+.pst-more { display: block; margin: 10px auto 0; }
+.pst-empty, .pst-none { display: grid; gap: 6px; place-content: center; text-align: center; padding: 56px 24px; color: var(--text3); font-size: 13.5px; }
+.pst-empty b, .pst-none b { color: var(--text); font-size: 15px; font-weight: 600; }
+.pst-none { height: 100%; }
+.pst-detail { display: block; overflow-y: auto; min-height: 0; background: var(--bg); }
+.pst-th { display: grid; gap: 12px; max-width: 880px; margin: 0 auto; padding: 22px 32px 40px; }
+.pst-th-h { display: grid; gap: 10px; }
+.pst-th-h h2 { margin: 0; font-size: 22px; font-weight: 600; line-height: 1.25; letter-spacing: -0.015em; overflow-wrap: anywhere; }
+.pst-th-acts { display: flex; gap: 8px; flex-wrap: wrap; }
+.pst-back { display: none; justify-self: start; margin-left: -8px; }
+.pst-msg { border: 1px solid var(--line); border-radius: 14px; background: var(--bg); min-width: 0; }
+.pst-msg.rimbalzo { border-color: color-mix(in srgb, var(--bug) 30%, transparent); }
+.pst-msg > summary { display: grid; grid-template-columns: 32px minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 12px 14px; cursor: pointer; list-style: none; }
+.pst-msg > summary::-webkit-details-marker { display: none; }
+.pst-av { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; background: var(--raised); color: var(--text2); font-size: 13px; font-weight: 600; }
+.pst-msg.me .pst-av { background: var(--accent-soft); color: var(--accent-ink); }
+.pst-msg-who { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pst-msg-who b { font-weight: 600; }
+.pst-msg-who small { display: block; font-size: 12.5px; color: var(--text3); overflow: hidden; text-overflow: ellipsis; }
+.pst-msg-when { font-size: 12.5px; color: var(--text3); white-space: nowrap; }
+.pst-msg-b { display: grid; gap: 10px; padding: 0 18px 18px 56px; min-width: 0; }
+.pst-text { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 14.5px; line-height: 1.6; color: var(--text); }
+.pst-text a, .pst-esig-tx a { color: var(--accent-ink); }
+.pst-quote > summary { font-size: 12.5px; color: var(--text3); cursor: pointer; width: max-content; }
+.pst-quote .pst-text { margin-top: 8px; padding-left: 12px; border-left: 2px solid var(--line2); font-size: 13.5px; color: var(--text2); }
+.pst-files { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 12.5px; }
+.pst-files small { flex-basis: 100%; }
+.pst-reply { display: grid; gap: 10px; padding: 12px 14px; border: 1px solid var(--line2); border-radius: 14px; background: var(--bg); }
+.pst-reply-h { font-size: 12.5px; overflow-wrap: anywhere; }
+.pst-reply-h b { color: var(--text); font-weight: 500; }
+.pst-reply-t { min-height: 120px; max-height: 50vh; font-size: 14.5px; line-height: 1.55; }
+
+/* ---- finestre */
+.pst-modal { width: min(620px, 100%); }
+.pst-modal.pst-conn { width: min(540px, 100%); }
+.pst-modal.pst-compose { width: min(720px, 100%); }
+.pst-modal.pst-camp-ed { width: min(1120px, 100%); }
+.pst-modal.pst-camp-det { width: min(880px, 100%); }
+.pst-modal-f { padding-top: 14px; border-top: 1px solid var(--line); gap: 8px; }
+.pst-fld > span { font-size: 12.5px; font-weight: 500; color: var(--text2); }
+.pst-form { display: grid; gap: 12px; }
+.pst-ms { margin: 0; font-size: 13px; line-height: 1.5; }
+.pst-addcc { justify-self: start; margin-top: -6px; }
+.pst-compose-t { min-height: 240px; max-height: 50vh; font-size: 14.5px; line-height: 1.55; }
+.pst-tgl { border: 1px solid var(--line); border-radius: 14px; }
+.pst-tgl + .pst-tgl { border-top: 1px solid var(--line); }
+
+/* ---- Caselle */
+.pst-boxes { list-style: none; margin: 0; padding: 0; border: 1px solid var(--line); border-radius: 16px; }
+.pst-boxes li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 16px; padding: 14px 16px; border-bottom: 1px solid var(--line); }
+.pst-boxes li:last-child { border-bottom: 0; }
+.pst-box-i { display: grid; gap: 3px; min-width: 0; flex: 1 1 320px; }
+.pst-box-t { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; }
+.pst-box-t b { font-weight: 600; }
+.pst-box-i small { font-size: 12.5px; color: var(--text2); line-height: 1.45; }
+.pst-box-i small.pst-bad { color: var(--bug); }
+.pst-box-a { display: flex; flex-wrap: wrap; gap: 6px; }
+.pst-how ul { margin: 0; padding-left: 18px; color: var(--text2); font-size: 13.5px; line-height: 1.5; }
+.pst-how li + li { margin-top: 4px; }
+
+/* ---- Firma */
+.pst-sigpick { max-width: 100%; overflow-x: auto; justify-self: start; align-self: flex-start; }
+.pst-sig { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 420px); gap: 28px; align-items: start; }
+.pst-sig-form { display: grid; gap: 12px; min-width: 0; }
+.pst-sub { display: grid; gap: 8px; padding: 2px 14px 6px; }
+.pst-logo-row { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+.pst-logo { display: grid; place-items: center; width: 96px; height: 48px; border-radius: 10px; background: #fff; border: 1px solid var(--line); overflow: hidden; }
+.pst-logo.empty { border-style: dashed; background: none; font-size: 12px; color: var(--text3); }
+.pst-logo img { max-width: 100%; max-height: 100%; object-fit: contain; }
+.pst-saved { font-size: 12.5px; }
+.pst-sigmail { position: sticky; top: 16px; margin: 0; border: 1px solid var(--line); border-radius: 14px; overflow: hidden; background: var(--bg); }
+.pst-sigmail-h { padding: 10px 14px; border-bottom: 1px solid var(--line); font-size: 13px; overflow-wrap: anywhere; }
+.pst-sigmail-b { display: grid; gap: 7px; padding: 16px 14px 18px; }
+.pst-sigmail-b .skel, .pst-sigmail-b i.skel { display: block; height: 8px; border-radius: 4px; background: var(--hover); }
+.pst-sigmail figcaption { padding: 8px 14px; border-top: 1px solid var(--line); font-size: 12px; }
+.pst-esig { display: flex; align-items: flex-start; gap: 14px; margin-top: 14px; }
+.pst-esig img { flex: none; display: block; object-fit: contain; border-radius: 6px; }
+.pst-esig-tx { display: flex; flex-direction: column; gap: 1px; min-width: 0; font-size: 13px; line-height: 1.45; color: var(--text2); }
+.pst-esig-tx b { font-size: 14px; font-weight: 600; color: var(--text); }
+.pst-esig-tx a { text-decoration: none; }
+.pst-esig-legal { margin: 10px 0 0; font-size: 11.5px; line-height: 1.5; color: var(--text3); overflow-wrap: anywhere; }
+.pst-esig-legal a, .pst-esig-legal u { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
+.pst-sig-none { margin: 12px 0 0; font-size: 12.5px; }
+
+/* ---- Campagne */
+.pst-camps { display: grid; gap: 10px; }
+.pst-camp { display: grid; gap: 6px; width: 100%; min-width: 0; padding: 16px 18px; border: 1px solid var(--line); border-radius: 16px; background: var(--bg); color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+.pst-camp:hover { border-color: var(--line3); }
+.pst-camp-h { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; }
+.pst-camp-h b { font-size: 15px; font-weight: 600; }
+.pst-camp-s { font-size: 13.5px; color: var(--text2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pst-bar { display: block; height: 6px; border-radius: 999px; background: var(--bg2); overflow: hidden; margin-top: 4px; }
+.pst-bar i { display: block; height: 100%; border-radius: inherit; background: var(--accent); }
+.pst-camp-m { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 13px; color: var(--text2); }
+.pst-camp-m b { color: var(--text); font-weight: 600; }
+.pst-ed { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 24px; align-items: start; }
+.pst-ed-l { display: grid; gap: 14px; min-width: 0; }
+.pst-ed-r { position: sticky; top: 0; display: grid; gap: 10px; min-width: 0; }
+.pst-ed h3, .pst-step h3 { margin: 0; font-size: 14px; font-weight: 600; color: var(--text); }
+.pst-step { display: grid; gap: 10px; padding-top: 14px; border-top: 1px solid var(--line); }
+.pst-step > .seg { justify-self: start; max-width: 100%; overflow-x: auto; }
+.pst-pane { display: grid; gap: 10px; }
+.pst-list-t { min-height: 130px; max-height: 300px; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12.5px; line-height: 1.5; }
+.pst-listinfo { font-size: 13px; }
+.pst-fields { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 6px; font-size: 12.5px; }
+.chip.pst-chip { border: 0; cursor: pointer; font-size: 12px; font-weight: 500; padding: 3px 9px; background: var(--accent-soft); color: var(--accent-ink); }
+.pst-segs { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); }
+.pst-camp-t { min-height: 220px; max-height: 50vh; font-size: 14.5px; line-height: 1.55; }
+.pst-pv { border: 1px solid var(--line); border-radius: 14px; overflow: hidden; background: var(--bg); }
+.pst-pv-h { padding: 10px 14px; border-bottom: 1px solid var(--line); font-size: 13px; line-height: 1.65; overflow-wrap: anywhere; }
+.pst-pv-b { padding: 16px; max-height: 60vh; overflow: auto; }
+.pst-pv-b .pst-text { font-size: 14px; }
+.pst-unsub { margin: 18px 0 0; font-size: 12px; color: var(--text3); }
+.pst-recs { max-height: 440px; border: 1px solid var(--line); border-radius: 12px; }
+.pst-recs .tbl td:first-child { padding-left: 14px; }
+.pst-recs .tbl td:last-child { padding-right: 14px; }
+.pst-msgpv { margin-top: 0; }
+.pst-msgpv summary { cursor: pointer; }
+.pst-msgpv .pst-text { margin-top: 10px; font-size: 13.5px; }
+
+/* ---- Qualità invio */
+.pst-qt td small { display: block; font-size: 11.5px; }
+.pst-doms { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 10px; }
+.pst-dom { display: grid; gap: 8px; align-content: start; padding: 14px 16px; border: 1px solid var(--line); border-radius: 14px; font-size: 13px; }
+.pst-dom b { font-size: 14px; font-weight: 600; }
+.pst-cks { display: flex; flex-wrap: wrap; gap: 6px; }
+.pst-ck { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: 999px; font-size: 12.5px; font-weight: 500; }
+.pst-ck i { width: 7px; height: 7px; border-radius: 50%; }
+.pst-ck.ok { background: var(--ok-soft); color: var(--ok); } .pst-ck.ok i { background: var(--ok); }
+.pst-ck.bad { background: var(--bug-soft); color: var(--bug); } .pst-ck.bad i { background: var(--bug); }
+.pst-notes { margin: 0; padding-left: 18px; color: var(--text2); font-size: 12.5px; line-height: 1.45; }
+.pst-addopt .search { flex: 1; max-width: 340px; min-width: 0; }
+
+@media (max-width: 1100px) {
+  .pst-sig { grid-template-columns: 1fr; }
+  .pst-sigmail { position: static; order: -1; }
+  .pst-ed { grid-template-columns: 1fr; }
+  .pst-ed-r { position: static; }
+}
+@media (max-width: 900px) {
+  .pst-pad { padding: 4px 16px 32px; }
+  .pst-col > .err { margin: 0 16px 12px; }
+  .pst-split { border-top: 0; }
+  .pst-tools { padding: 8px 16px 10px; }
+  .pst-list { padding: 0 6px 16px; }
+  .pst-th { padding: 8px 16px 32px; }
+  .pst-th-h h2 { font-size: 19px; }
+  .pst-back { display: inline-flex; }
+  .pst-msg > summary { padding: 12px; }
+  .pst-msg-b { padding: 0 14px 14px; }
+  .pst-boxsel { max-width: 40%; }
+  .pst-box-a .btn { flex: 1 1 auto; }
+}

@@ -207,34 +207,64 @@
     if (mb) mb.textContent = COMPANY.name;
     // l'icona della scheda e' il logo Yunoly (favicon.png): niente piu' iniziale disegnata
   }
-  const FOLD_KEY = 'nf.admin.fold';
-  let FOLD = new Set();
-  try { FOLD = new Set(JSON.parse(localStorage.getItem(FOLD_KEY) || '[]')); } catch (e) { /* */ }
-  function groupItems(hd) { const out = []; let x = hd.nextElementSibling; while (x && !x.classList.contains('nav-h') && !x.classList.contains('nav-foot')) { if (x.classList.contains('nav-i')) out.push(x); x = x.nextElementSibling; } return out; }
-  function applyFold() {
-    document.querySelectorAll('.nav-h[data-g]').forEach((hd) => {
-      const closed = FOLD.has(hd.dataset.g);
-      hd.classList.toggle('closed', closed); hd.setAttribute('aria-expanded', String(!closed));
-      groupItems(hd).forEach((b) => b.classList.toggle('folded', closed));
-    });
+  // Menu a sinistra sul computer (dic 2026, rifatto su richiesta: con i gruppi chiusi restavano titoletti grigi e un menu vuoto).
+  // I gruppi restano sempre aperti, con titoli tutti uguali; in fondo lo stato dei servizi e il tasto per ridurre il menu
+  // alle sole icone (la scelta resta su questo dispositivo: localStorage nf.admin.rail). Sul telefono il menu e' il foglio «Menu».
+  try { localStorage.removeItem('nf.admin.fold'); } catch (e) { /* vecchia scelta dei gruppi chiusi */ }
+  function applyFold() { document.querySelectorAll('.nav-i.folded').forEach((b) => b.classList.remove('folded')); }
+  const RAIL_KEY = 'nf.admin.rail';
+  const DESK = matchMedia('(min-width: 901px)');
+  const railOn = () => document.body.classList.contains('rail');
+  function setRail(on) {
+    document.body.classList.toggle('rail', !!on);
+    try { if (on) localStorage.setItem(RAIL_KEY, '1'); else localStorage.removeItem(RAIL_KEY); } catch (e) { /* */ }
+    const b = $('#navRail'); if (b) { b.setAttribute('aria-pressed', String(!!on)); b.setAttribute('aria-label', on ? 'Allarga il menu' : 'Riduci il menu alle icone'); b.title = on ? 'Allarga il menu' : 'Riduci il menu'; }
+    navTipHide();
   }
-  function saveFold() { try { localStorage.setItem(FOLD_KEY, JSON.stringify([...FOLD])); } catch (e) { /* */ } }
+  // etichetta accanto all'icona quando il menu e' ridotto (il menu scorre: un ::after verrebbe tagliato)
+  let navTip = null;
+  function navTipShow(b) {
+    if (!railOn() || !DESK.matches) return;
+    const t = b.classList.contains('nav-st') ? (b.querySelector('span') || {}).textContent : navText(b); if (!t) return;
+    if (!navTip) { navTip = el('div', { class: 'nav-tip', role: 'tooltip' }); document.body.append(navTip); }
+    const n = b.querySelector('.badge:not([hidden])');
+    rc(navTip, t, n && n.textContent ? el('b', null, n.textContent) : null);
+    const r = b.getBoundingClientRect();
+    navTip.style.top = Math.round(r.top + r.height / 2) + 'px'; navTip.style.left = Math.round(r.right + 10) + 'px';
+    navTip.hidden = false;
+  }
+  function navTipHide() { if (navTip) navTip.hidden = true; }
+  function paintNavSt() {
+    const b = $('#navSt'); if (!b) return;
+    const n = ME ? +ME.issues || 0 : -1;
+    b.className = 'nav-st' + (n > 0 ? ' bad' : n === 0 ? ' ok' : '');
+    b.querySelector('span').textContent = n > 0 ? (n === 1 ? '1 servizio con problemi' : n + ' servizi con problemi') : n === 0 ? 'Tutto funziona' : 'Stato dei servizi';
+    b.setAttribute('aria-current', S.view === 'status' ? 'page' : 'false');
+  }
   function setupFold() {
-    document.querySelectorAll('.nav-h[data-g]').forEach((hd) => {
-      if (hd.dataset.fold) return; hd.dataset.fold = '1';
-      hd.setAttribute('role', 'button'); hd.tabIndex = 0; hd.title = 'Apri o chiudi il gruppo';
-      const toggle = () => { const g = hd.dataset.g; if (FOLD.has(g)) FOLD.delete(g); else FOLD.add(g); saveFold(); applyFold(); };
-      hd.addEventListener('click', toggle);
-      hd.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggle(); } });
-    });
+    document.querySelectorAll('.nav-h[data-g]').forEach((hd) => { hd.removeAttribute('role'); hd.removeAttribute('tabindex'); hd.removeAttribute('title'); });
     applyFold();
+    const nav = $('#nav'); if (!nav || $('#navEnd')) { paintNavSt(); return; }
+    const st = el('button', { class: 'nav-st', id: 'navSt', type: 'button', onclick: () => go('status') }, el('i', { 'aria-hidden': 'true' }), el('span'));
+    const rb = el('button', { class: 'nav-railb', id: 'navRail', type: 'button', onclick: () => setRail(!railOn()) }, svgIcon('M15 6l-6 6 6 6', 'M4 4v16'));
+    nav.insertBefore(el('div', { class: 'nav-end', id: 'navEnd' }, st, rb), nav.querySelector('.nav-foot'));
+    nav.addEventListener('mouseover', (e) => { const b = e.target.closest('.nav-i, .nav-st'); if (b && nav.contains(b)) navTipShow(b); else navTipHide(); });
+    nav.addEventListener('mouseleave', navTipHide);
+    nav.addEventListener('focusin', (e) => { const b = e.target.closest('.nav-i, .nav-st'); if (b) navTipShow(b); });
+    nav.addEventListener('focusout', navTipHide);
+    nav.addEventListener('scroll', navTipHide, { passive: true });
+    // il numero dei servizi giu' arriva con l'account (app.js lo scrive in #sbadge): la riga in fondo lo segue
+    const sb2 = $('#sbadge'); if (sb2) new MutationObserver(paintNavSt).observe(sb2, { attributes: true, childList: true, characterData: true, subtree: true });
+    let rail = false; try { rail = localStorage.getItem(RAIL_KEY) === '1'; } catch (e) { /* */ }
+    setRail(rail); paintNavSt();
   }
-  function markCurrent() { document.querySelectorAll('.nav-i').forEach((b) => b.setAttribute('aria-current', b.dataset.view === S.view ? 'page' : 'false')); }
-  function openGroupOf(view) {   // se apri una sezione da un link, il suo gruppo si riapre
-    const b = [...document.querySelectorAll('.nav-i')].find((x) => x.dataset.view === view); if (!b) return;
-    let hd = b.previousElementSibling; while (hd && !hd.classList.contains('nav-h')) hd = hd.previousElementSibling;
-    if (hd && FOLD.has(hd.dataset.g)) { FOLD.delete(hd.dataset.g); saveFold(); applyFold(); }
+  function svgIcon(...paths) {
+    const s = svgEl('svg', { viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': '2', 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'aria-hidden': 'true' });
+    for (const d of paths) s.append(svgEl('path', { d }));
+    return s;
   }
+  function markCurrent() { document.querySelectorAll('.nav-i').forEach((b) => b.setAttribute('aria-current', b.dataset.view === S.view ? 'page' : 'false')); paintNavSt(); }
+  function openGroupOf() { /* i gruppi non si chiudono piu' */ }
   async function loadApps(force) { if (force || !S.apps) S.apps = await sql('apps'); return S.apps; }
   async function navApps(force) {
     try { await loadApps(force); } catch (e) { return; }
@@ -565,7 +595,10 @@
   // dell'index online: all'apertura e quando torni sull'app, se c'e' una versione nuova, la pagina si ricarica da sola (con un
   // indirizzo sempre diverso, cosi' niente copie vecchie); se stai scrivendo o hai una finestra aperta compare "Aggiorna".
   const verOf = (list) => list.map((u) => /^\/?([\w.-]+\.(?:js|css))\?v=(\d+)$/.exec(u)).filter(Boolean).map((m) => m[1] + '=' + m[2]).sort().join('&');
-  const MY_VER = verOf([...document.querySelectorAll('script[src*="?v="], link[href*="?v="]')].map((e) => e.getAttribute('src') || e.getAttribute('href')));
+  // letto a pagina caricata: i file dopo studio.js (posta.js) mentre gira questo codice non sono ancora nella pagina,
+  // e senza di loro i numeri sembrerebbero sempre diversi da quelli online (un ricaricamento a ogni apertura)
+  let MY_VER = '';
+  const myVer = () => { if (!MY_VER && document.readyState !== 'loading') MY_VER = verOf([...document.querySelectorAll('script[src*="?v="], link[href*="?v="]')].map((e) => e.getAttribute('src') || e.getAttribute('href'))); return MY_VER; };
   const NV_KEY = 'nf.admin.nv';
   (function cleanUrl() {   // dopo il ricaricamento l'indirizzo torna pulito
     const q = new URLSearchParams(location.search); if (!q.has('nv')) return;
@@ -574,7 +607,7 @@
   })();
   let verNew = '', verAt = 0, hiddenAt = 0;
   async function verCheck() {
-    if (!MY_VER) return '';
+    if (!myVer()) return '';
     if (verNew || Date.now() - verAt < 5 * 60e3) return verNew;   // al massimo un controllo ogni 5 minuti
     verAt = Date.now();
     try {
@@ -582,7 +615,7 @@
       if (!r.ok) return '';
       const html = await r.text();
       const v = verOf([...html.matchAll(/(?:src|href)="([^"]+\?v=\d+)"/g)].map((m) => m[1]));
-      if (v && v !== MY_VER) verNew = v;
+      if (v && v !== myVer()) verNew = v;
     } catch (e) { /* senza rete: si riprova al prossimo giro */ }
     return verNew;
   }

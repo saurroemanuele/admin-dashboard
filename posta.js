@@ -1,0 +1,1048 @@
+// ==================================================================
+// posta.js — la sezione «Email» del pannello (dicembre 2026, chiesta da Emanuele: «tutto in un unico luogo»).
+// Schede: Posta (in arrivo e inviate delle caselle collegate, si legge e si risponde da qui), Campagne (partono dalle caselle,
+// poche alla volta), Caselle (Gmail, Hostinger, Aruba, altri provider con IMAP e SMTP, Microsoft), Firma (con il logo, come
+// in Astral Page), Qualità invio (consegne, rimbalzi, disiscritti, DNS dei domini) e Di NoonFrame (le email agli utenti
+// dell'app e quelle automatiche, le parti di app.js che c'erano prima; i creator non ci sono più).
+// Tutto passa dalla funzione Supabase «posta» (permesso «posta», lo da' solo il proprietario): password e codici delle caselle
+// restano cifrati nel database e non arrivano mai qui. I testi delle email si mostrano sempre con el() (nodi di testo), mai innerHTML.
+// Si appoggia ad app.js (el, sql, S, CAN, rc, head, toast, explain, when, sb, NFC, EXT...) e resta dentro questa funzione.
+// ==================================================================
+(() => {
+  'use strict';
+
+  const P = S.posta = { tab: 'posta', view: 'arrivo', box: '', q: '', all: null, threads: null, more: false, tk: '', sel: null, thread: null,
+    camps: null, qual: null, qdays: 30, oq: '', sigBox: '', sig: {}, aud: null, drafts: {}, flash: null, ui: null };
+  SUB.Email = 'Le tue caselle in un posto solo: la posta, le campagne, la firma e se le email arrivano davvero.';
+
+  const TABS = [['posta', 'Posta', 'posta'], ['campagne', 'Campagne', 'posta'], ['caselle', 'Caselle', 'posta'], ['firma', 'Firma', 'posta'], ['qualita', 'Qualità invio', 'posta'], ['noonframe', 'Di NoonFrame', 'creators']];
+  const tabs = () => TABS.filter((t) => CAN(t[2]));
+  const curTab = () => { const t = tabs(); return t.some((x) => x[0] === P.tab) ? P.tab : ((t[0] || [])[0] || 'noonframe'); };
+  const KIND = { gmail: 'Gmail', hostinger: 'Hostinger', aruba: 'Aruba', microsoft: 'Microsoft', altro: 'Altro provider' };
+  const BOX_ST = { attiva: ['Attiva', 'done'], in_pausa: ['In pausa', 'no'], errore: ['Da sistemare', 'bad'] };
+  const CAMP_ST = { bozza: ['Bozza', 'no'], attiva: ['In corso', 'queued'], in_pausa: ['In pausa', 'wait'], finita: ['Finita', 'done'] };
+  const REC_ST = { in_coda: ['In coda', 'no'], inviata: ['Inviata', 'done'], errore: ['Errore', 'bad'], rifiutata: ['Non consegnata', 'bad'], saltata: ['Saltata', 'no'] };
+  const SEGS = [['oggi', 'Iscritti oggi'], ['7', 'Ultimi 7 giorni'], ['30', 'Ultimi 30 giorni'], ['tutti', 'Tutti gli utenti'], ['clienti', 'Hanno comprato'], ['gratis', 'Non hanno mai comprato']];
+  const EMAIL1 = /^[^\s@<>,;"]+@[^\s@<>,;"]+\.[^\s@<>,;"]+$/;
+  const EMAIL_IN = /[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}/;
+  const n0 = (x) => (+x || 0).toLocaleString('it-IT');
+  const pct = (a, b) => (b ? Math.round((a / b) * 1000) / 10 : 0).toLocaleString('it-IT') + '%';
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  const boxes = () => (P.all && P.all.boxes) || [];
+  const boxOf = (id) => boxes().find((b) => b.id === id) || null;
+  const unread = () => boxes().reduce((s, b) => s + (+b.unread || 0), 0);
+  const loading = () => el('div', { class: 'loading' }, 'Caricamento…');
+  const btn = (label, fn, cls, attrs) => el('button', Object.assign({ class: 'btn ' + (cls || ''), type: 'button', onclick: fn }, attrs || {}), label);
+  const debounce = (fn, ms) => { let t; return (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms); }; };
+  const main = () => $('#main');
+  const here = () => S.view === 'mail';
+  function paintNow() { if (here()) renderPosta(main()); }
+  // pulsante che chiede conferma al primo tocco
+  function armed(e, text) { const b = e.currentTarget; if (b.dataset.armed) return true; if (!b.dataset.label) b.dataset.label = b.textContent; b.dataset.armed = '1'; b.textContent = text; setTimeout(() => { if (document.body.contains(b)) { delete b.dataset.armed; b.textContent = b.dataset.label || b.textContent; } }, 6000); return false; }
+
+  // ---------------------------------------------------------------- la funzione «posta» su Supabase
+  async function call(op, body) {
+    if (!READY) throw { code: 'auth' };
+    const { data, error } = await sb.functions.invoke('posta', { body: Object.assign({ op }, body || {}) });
+    if (error) {
+      let msg = '', st = 0;
+      try { st = error.context.status; msg = (await error.context.json()).error || ''; } catch (e) { /* risposta non leggibile */ }
+      throw { code: 'posta', message: msg || (st === 404 ? 'La funzione della posta non è pubblicata.' : navigator.onLine ? 'La posta non risponde: riprova tra poco.' : 'Connessione assente: controlla internet e riprova.') };
+    }
+    return data;
+  }
+  // sul dispositivo restano solo elenco delle caselle e prima pagina della posta in arrivo, per aprire subito (si cancellano con Esci)
+  const ck = (k) => (CACHE_NS ? CACHE_NS + '|posta|' + k : '');
+  async function cached(k) { const key = ck(k); if (!key) return null; const c = await NFC.get(key); return c && c.v !== undefined ? c : null; }
+  function keep(k, v) { const key = ck(k); if (key) NFC.set(key, { at: Date.now(), v }); }
+
+  async function loadAll() { P.all = await call('all'); keep('all', P.all); paintBadge(); }
+  const tkey = () => P.view + '|' + P.box + '|' + P.q;
+  async function loadThreads() {
+    const k = tkey();
+    const r = await call('threads', { view: P.view, box: P.box || null, q: P.q });
+    if (k !== tkey()) return false;   // nel frattempo hai cambiato vista o ricerca
+    const old = P.threads;
+    P.threads = r.threads; P.more = r.more; P.tk = k;
+    if (k === 'arrivo||') keep('threads', r);
+    // la conversazione aperta ha messaggi nuovi: si ricarica
+    if (P.sel && old) {
+      const a = old.find((t) => t.box === P.sel.box && t.key === P.sel.key), b = r.threads.find((t) => t.box === P.sel.box && t.key === P.sel.key);
+      if (a && b && a.last_at !== b.last_at) { await loadThread(P.sel.box, P.sel.key).catch(() => {}); paintDetail(); }
+    }
+    return true;
+  }
+  async function loadThread(box, key) { const r = await call('thread', { box, key }); if (P.sel && P.sel.box === box && P.sel.key === key) P.thread = r.messages; }
+  async function loadSig(force) {
+    if (!boxes().length) return;
+    if (!P.sigBox || !boxOf(P.sigBox)) P.sigBox = boxes()[0].id;
+    if (!force && P.sig[P.sigBox]) return;
+    const r = await call('sig', { id: P.sigBox });
+    P.sig[P.sigBox] = { sig: r.sig || {}, logo: r.logo || null };
+  }
+  async function fetchTab(t, force) {
+    if (t === 'noonframe') { if (force || !S.cr) S.cr = await sql('creators'); return; }
+    if (t === 'posta') {
+      if (force) { try { await Promise.race([call('sync', { box: P.box || null }), sleep(20000)]); } catch (e) { /* si mostra lo stesso quello che c'e' */ } }
+      await Promise.all([loadAll(), loadThreads()]);
+      if (P.sel && force) await loadThread(P.sel.box, P.sel.key).catch(() => {});
+    } else if (t === 'campagne') await Promise.all([loadAll(), call('campaigns').then((r) => { P.camps = r.campaigns; })]);
+    else if (t === 'caselle') await loadAll();
+    else if (t === 'firma') { if (force || !P.all) await loadAll(); await loadSig(force); }
+    else if (t === 'qualita') { const [q] = await Promise.all([call('quality', { days: P.qdays, q: P.oq }), P.all ? null : loadAll()]); P.qual = q; }
+  }
+  function switchTab(k) {
+    if (P.tab === k) return;
+    P.tab = k; S.err = null; P.flash = null; paintNow();
+    fetchTab(k, false).then(() => { if (P.tab === k) paintNow(); }, (e) => { if (P.tab === k) { S.err = explain(e); paintNow(); } });
+  }
+
+  // numero delle email da leggere accanto a «Email» nel menu
+  function paintBadge() {
+    const b = document.querySelector('#nav .nav-i[data-view="mail"]'); if (!b) return;
+    let s = b.querySelector('.badge');
+    if (!s) { s = el('span', { class: 'badge' }); b.append(s); }
+    const n = CAN('posta') ? unread() : 0;
+    s.hidden = !n; s.textContent = n > 99 ? '99+' : String(n || '');
+    s.title = n ? n + (n === 1 ? ' email da leggere' : ' email da leggere') : '';
+  }
+
+  // ---------------------------------------------------------------- pagina
+  function renderPosta(m) {
+    const t = P.tab = curTab();
+    const right = [];
+    if (t === 'posta' && boxes().length) right.push(btn('Aggiorna', syncNow, 'pst-sync', { title: 'Legge subito la posta nuova dalle caselle' }), btn('Scrivi', () => compose(), 'primary'));
+    if (t === 'campagne' && boxes().length) right.push(btn('＋ Nuova campagna', () => campEditor(null), 'primary'));
+    if (t === 'caselle') right.push(btn('Collega una casella', () => connectModal(), 'primary'));
+    if (t === 'noonframe' && S.cr) right.push(btn('＋ Nuova bozza', () => templateModal(null, m), 'primary'));
+    const h = head('Email', ...right);
+    const T = tabs();
+    if (T.length > 1) h.append(el('div', { class: 'pst-tabrow' }, el('div', { class: 'seg pst-tabs', role: 'tablist', 'aria-label': 'Parti della sezione Email' }, ...T.map(([k, l]) => {
+      const n = k === 'posta' ? unread() : 0;
+      return el('button', { type: 'button', role: 'tab', 'aria-selected': String(t === k), 'aria-pressed': String(t === k), onclick: () => switchTab(k) }, l, n ? el('span', { class: 'pst-n' }, n > 99 ? '99+' : n) : null);
+    }))));
+    const err = S.err ? el('div', { class: 'err' }, S.err) : null;
+    if (t !== 'posta') P.ui = null;
+    const body = t === 'posta' ? postaBody(err) : t === 'campagne' ? campagneBody(err) : t === 'caselle' ? caselleBody(err) : t === 'firma' ? firmaBody(err) : t === 'qualita' ? qualitaBody(err) : nfBody(m, err);
+    rc(m, h, body);
+  }
+  const pad = (...kids) => el('div', { class: 'body mail-body pst-pad' }, ...kids);
+  function noBoxes(text) {
+    return el('div', { class: 'pst-hero' }, el('b', null, 'Collega la tua prima casella'),
+      el('p', null, text || 'Gmail, Hostinger, Aruba, Microsoft o un altro provider. Leggi e rispondi alle email da qui, e le campagne partono da lì, a tuo nome.'),
+      btn('Collega una casella', () => { P.tab = 'caselle'; paintNow(); connectModal(); }, 'primary'));
+  }
+
+  // ---------------------------------------------------------------- Posta
+  const VIEWS = [['arrivo', 'In arrivo'], ['da_leggere', 'Da leggere'], ['inviate', 'Inviate'], ['campagne', 'Risposte'], ['archivio', 'Archivio']];
+  function postaBody(err) {
+    if (!P.all) return pad(err, err ? null : loading());
+    if (!boxes().length) return pad(err, noBoxes());
+    const list = el('div', { class: 'pst-list', role: 'list', 'aria-label': 'Email' });
+    const detail = el('div', { class: 'detail pst-detail' });
+    const search = el('input', { class: 'search', type: 'search', placeholder: 'Cerca: nome, email, oggetto', value: P.q, 'aria-label': 'Cerca nella posta', enterkeyhint: 'search' });
+    search.addEventListener('input', debounce(() => { const q = search.value.trim(); if (q !== P.q) { P.q = q; refreshList(); } }, 350));
+    const sel = boxes().length > 1 ? el('select', { class: 'pst-boxsel', 'aria-label': 'Casella' }, el('option', { value: '' }, 'Tutte le caselle'),
+      ...boxes().map((b) => el('option', { value: b.id, selected: P.box === b.id ? true : null }, b.email))) : null;
+    if (sel) sel.addEventListener('change', () => { P.box = sel.value; refreshList(); });
+    const views = el('div', { class: 'seg pst-views', role: 'radiogroup', 'aria-label': 'Cartella' }, ...VIEWS.map(([k, l]) => el('button', { type: 'button', role: 'radio', 'aria-checked': String(P.view === k), 'aria-pressed': String(P.view === k),
+      onclick: () => { if (P.view !== k) { P.view = k; views.querySelectorAll('button').forEach((b) => { const on = b.textContent === l; b.setAttribute('aria-pressed', String(on)); b.setAttribute('aria-checked', String(on)); }); refreshList(); } } }, l)));
+    const warn = boxes().filter((b) => b.status === 'errore');
+    const side = el('div', { class: 'side pst-side' },
+      el('div', { class: 'pst-tools' }, views, el('div', { class: 'pst-find' }, search, sel),
+        warn.length ? el('button', { class: 'pst-warn', type: 'button', onclick: () => switchTab('caselle') }, el('i'), warn.length === 1 ? warn[0].email + ' è da ricollegare' : warn.length + ' caselle da ricollegare') : null),
+      list);
+    const wrap = el('div', { class: 'body split pst-split' + (P.sel ? ' open' : '') }, side, detail);
+    P.ui = { wrap, list, detail };
+    paintList(); paintDetail();
+    return err ? el('div', { class: 'pst-col' }, err, wrap) : wrap;
+  }
+  async function refreshList(silent) {
+    const L = P.ui && P.ui.list;
+    if (!silent) { if (P.tk !== tkey()) { if (L) L.classList.add('busy'); } }
+    try { if (await loadThreads()) paintList(); } catch (e) { if (!silent) toast(explain(e)); }
+    if (L) L.classList.remove('busy');
+  }
+  async function moreThreads(e) {
+    const b = e.currentTarget; b.disabled = true; b.textContent = 'Carico…';
+    const last = (P.threads || []).slice(-1)[0];
+    try {
+      const r = await call('threads', { view: P.view, box: P.box || null, q: P.q, before: last && last.last_at });
+      P.threads = (P.threads || []).concat(r.threads.filter((t) => !P.threads.some((x) => x.box === t.box && x.key === t.key))); P.more = r.more; paintList();
+    } catch (x) { toast(explain(x)); b.disabled = false; b.textContent = 'Carica altre'; }
+  }
+  async function syncNow(e) {
+    const b = e && e.currentTarget; if (b) { b.disabled = true; b.textContent = 'Leggo…'; }
+    try {
+      const r = await call('sync', { box: P.box || null });
+      if (r.errors && r.errors.length) toast(r.errors[0]); else toast(r.added ? (r.added === 1 ? '1 email nuova' : r.added + ' email nuove') : 'Nessuna email nuova');
+      await Promise.all([loadAll(), loadThreads()]);
+    } catch (x) { toast(explain(x)); }
+    paintNow();
+  }
+  const shortWhen = (iso) => {
+    const d = new Date(iso); if (isNaN(d)) return '';
+    const now = new Date();
+    if (d.toDateString() === now.toDateString()) return d.toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' });
+    return d.toLocaleDateString('it-IT', { day: 'numeric', month: 'short', year: d.getFullYear() !== now.getFullYear() ? '2-digit' : undefined });
+  };
+  const names = (list) => (list || []).map((x) => x.name || x.email).filter(Boolean).slice(0, 3).join(', ') + ((list || []).length > 3 ? ' e altri' : '');
+  function paintList() {
+    const L = P.ui && P.ui.list; if (!L) return;
+    if (!P.threads) { rc(L, loading()); return; }
+    if (!P.threads.length) {
+      const fresh = boxes().every((b) => !b.synced_at);
+      rc(L, el('div', { class: 'pst-empty' }, el('b', null, P.q ? 'Nessuna email trovata' : fresh ? 'Sto leggendo la posta' : 'Niente qui'),
+        el('span', null, P.q ? 'Prova con un\'altra parola.' : fresh ? 'La prima lettura della casella richiede un minuto: poi le email compaiono da sole.' : P.view === 'campagne' ? 'Qui arrivano le risposte alle tue campagne.' : P.view === 'da_leggere' ? 'Hai letto tutto.' : '')));
+      return;
+    }
+    const many = boxes().length > 1 && !P.box;
+    rc(L, ...P.threads.map((t) => {
+      const out = t.folder === 'sent';
+      const cur = !!(P.sel && P.sel.box === t.box && P.sel.key === t.key);
+      const b = many ? boxOf(t.box) : null;
+      const tags = [b ? el('span', { class: 'chip' }, b.email.split('@')[0]) : null, t.campaign ? el('span', { class: 'chip pst-c' }, t.campaign) : null,
+        t.kind === 'rimbalzo' ? el('span', { class: 'chip hi' }, 'Tornata indietro') : t.kind === 'automatica' ? el('span', { class: 'chip' }, 'Risposta automatica') : null,
+        t.files ? el('span', { class: 'chip' }, 'Allegati') : null].filter(Boolean);
+      return el('button', { class: 'pst-it' + (t.unread ? ' unread' : ''), type: 'button', role: 'listitem', 'aria-current': String(cur), onclick: () => openThread(t) },
+        el('span', { class: 'pst-it-h' }, el('b', { class: 'pst-who' }, out ? 'A ' + (names(t.to_list) || '—') : (t.from_name || t.from_email || '—')), t.n > 1 ? el('span', { class: 'pst-cnt' }, t.n) : null, el('span', { class: 'pst-when' }, shortWhen(t.last_at))),
+        el('span', { class: 'pst-subj' }, t.subject || '(senza oggetto)'),
+        t.snippet ? el('span', { class: 'pst-snip' }, t.snippet) : null,
+        tags.length ? el('span', { class: 'pst-tags' }, ...tags) : null);
+    }), P.more ? el('button', { class: 'btn sm pst-more', type: 'button', onclick: moreThreads }, 'Carica altre') : null);
+  }
+  async function openThread(t) {
+    P.sel = { box: t.box, key: t.key, subject: t.subject }; P.thread = null;
+    if (t.unread) { const b = boxOf(t.box); if (b) b.unread = Math.max(0, (+b.unread || 0) - t.unread); t.unread = 0; paintBadge(); }
+    if (P.ui) P.ui.wrap.classList.add('open');
+    paintList(); paintDetail();
+    if (matchMedia('(max-width: 900px)').matches) window.scrollTo(0, 0);
+    try { await loadThread(t.box, t.key); } catch (e) { if (P.sel && P.sel.key === t.key) P.thread = { err: explain(e) }; }
+    paintDetail();
+  }
+  function closeThread() { P.sel = null; P.thread = null; if (P.ui) P.ui.wrap.classList.remove('open'); paintList(); paintDetail(); }
+  async function markThread(ch, msg) {
+    const s = P.sel; if (!s) return;
+    try {
+      await call('mark', Object.assign({ box: s.box, key: s.key }, ch));
+      toast(msg);
+      if ('archived' in ch) P.threads = (P.threads || []).filter((t) => !(t.box === s.box && t.key === s.key));
+      else if (ch.seen === false) { const t = (P.threads || []).find((x) => x.box === s.box && x.key === s.key); if (t) t.unread = Math.max(1, +t.unread || 0); }
+      closeThread();
+      refreshList(true); loadAll().then(paintNow, () => {});
+    } catch (e) { toast(explain(e)); }
+  }
+  function paintDetail() {
+    const D = P.ui && P.ui.detail; if (!D) return;
+    if (!P.sel) { rc(D, el('div', { class: 'pst-none' }, el('b', null, 'Scegli un\'email'), el('span', null, 'La leggi qui e rispondi senza uscire dal pannello.'))); return; }
+    const M = P.thread;
+    const arch = P.view === 'archivio';
+    const acts = el('div', { class: 'pst-th-acts' },
+      btn(arch ? 'Rimetti in arrivo' : 'Archivia', () => markThread({ archived: !arch }, arch ? 'Rimessa in arrivo' : 'Archiviata'), 'sm'),
+      M && !M.err && M.some((m) => m.folder === 'inbox') ? btn('Segna da leggere', () => markThread({ seen: false }, 'Segnata da leggere'), 'sm ghost') : null);
+    const top = el('div', { class: 'pst-th-h' }, el('button', { class: 'btn sm ghost pst-back', type: 'button', onclick: closeThread, 'aria-label': 'Torna all\'elenco' }, '‹ Posta'),
+      el('h2', null, P.sel.subject || '(senza oggetto)'), acts);
+    if (!M) { rc(D, el('div', { class: 'pst-th' }, top, loading())); return; }
+    if (M.err) { rc(D, el('div', { class: 'pst-th' }, top, el('div', { class: 'err' }, M.err))); return; }
+    rc(D, el('div', { class: 'pst-th' }, top, ...M.map((m, i) => msgCard(m, i === M.length - 1)), replyBox(M)));
+  }
+  // testo dell'email: link cliccabili (solo http/https e mailto), testo citato nascosto sotto «Mostra il testo citato»
+  const URL_RE = /(https?:\/\/[^\s<>"]+[^\s<>".,;:!?)\]]|www\.[a-z0-9-]+(?:\.[a-z0-9-]+)+[^\s<>"]*[^\s<>".,;:!?)\]]|[a-z0-9._%+-]+@[a-z0-9-]+(?:\.[a-z0-9-]+)+)/gi;
+  const safeUrl = (u) => { try { const x = new URL(u); return /^https?:$/.test(x.protocol) ? x.href : ''; } catch (e) { return ''; } };
+  function linkNode(m) {
+    if (!/^(https?:|www\.)/i.test(m)) return el('a', { href: 'mailto:' + m }, m);
+    const u = safeUrl(/^www\./i.test(m) ? 'https://' + m : m);
+    return u ? el('a', { href: u, target: '_blank', rel: 'noopener noreferrer' }, m) : m;
+  }
+  function linkify(text) {
+    const out = []; let last = 0;
+    String(text || '').replace(URL_RE, (m, _g, at) => { if (at > last) out.push(text.slice(last, at)); out.push(linkNode(m)); last = at + m.length; return m; });
+    if (last < text.length) out.push(text.slice(last));
+    return out;
+  }
+  function splitQuote(t) {
+    const lines = String(t || '').replace(/\r/g, '').split('\n');
+    let cut = lines.length;
+    for (let i = lines.length - 1; i > 0; i--) { if (!lines[i].trim()) continue; if (/^\s*>/.test(lines[i])) cut = i; else break; }
+    const HEAD = /^(il|on|le|am|el) .{6,240}(ha scritto|wrote|a écrit|schrieb|escribió)\s*:?\s*$/i;
+    for (let i = 1; i < Math.min(cut, lines.length); i++) {
+      const l = lines[i].trim(), two = (l + ' ' + (lines[i + 1] || '').trim()).trim();
+      if (HEAD.test(l) || (l && HEAD.test(two)) || /^-{2,}\s*(original message|messaggio originale|messaggio inoltrato|forwarded message)\s*-{2,}/i.test(l) || /^_{10,}$/.test(l)
+        || (/^(da|from):\s.+/i.test(l) && /^(inviato|sent|data|date):/i.test((lines[i + 1] || '').trim()))) { cut = i; break; }
+    }
+    return [lines.slice(0, cut).join('\n').trim(), lines.slice(cut).join('\n').trim()];
+  }
+  function msgCard(m, last) {
+    const me = m.folder === 'sent';
+    const [txt, quote] = splitQuote(m.body_text);
+    const to = names(m.to_list) + (m.cc_list && m.cc_list.length ? ' · Cc ' + names(m.cc_list) : '');
+    const files = (m.attachments || []).filter((f) => f && f.name);
+    const d = el('details', { class: 'pst-msg' + (me ? ' me' : '') + (m.kind && m.kind !== 'normale' ? ' ' + m.kind : ''), open: last || (!me && !m.seen) ? true : null },
+      el('summary', null,
+        el('span', { class: 'pst-av', 'aria-hidden': 'true' }, String(m.from_name || m.from_email || '?').trim().charAt(0).toUpperCase()),
+        el('span', { class: 'pst-msg-who' }, el('b', null, me ? 'Tu' : (m.from_name || m.from_email)), me ? null : el('span', { class: 'muted' }, ' ' + (m.from_name ? m.from_email : '')),
+          el('small', null, 'A ' + (to || '—'))),
+        el('span', { class: 'pst-msg-when', title: full(m.sent_at) }, shortWhen(m.sent_at))),
+      el('div', { class: 'pst-msg-b' },
+        m.kind === 'rimbalzo' ? el('div', { class: 'pst-note bad' }, 'Email tornata indietro: l\'indirizzo non esiste o la casella è piena. Nelle campagne la persona è segnata come non consegnata.') : null,
+        m.kind === 'automatica' ? el('div', { class: 'pst-note' }, 'Risposta automatica (per esempio fuori ufficio).') : null,
+        m.campaign ? el('div', { class: 'pst-note' }, (me ? 'Mandata con la campagna ' : 'Risposta alla campagna ') + '«' + m.campaign + '»') : null,
+        el('div', { class: 'pst-text' }, ...linkify(txt || (quote ? '' : '(Email senza testo)'))),
+        quote ? el('details', { class: 'pst-quote' }, el('summary', null, 'Mostra il testo citato'), el('div', { class: 'pst-text muted' }, ...linkify(quote))) : null,
+        files.length ? el('div', { class: 'pst-files' }, el('span', { class: 'muted' }, files.length === 1 ? 'Allegato' : 'Allegati'),
+          ...files.map((f) => el('span', { class: 'chip' }, f.name + (f.size ? ' · ' + kb(f.size) : ''))), el('small', { class: 'muted' }, 'Gli allegati si aprono dalla casella.')) : null));
+    return d;
+  }
+  const kb = (n) => (n >= 1048576 ? (n / 1048576).toLocaleString('it-IT', { maximumFractionDigits: 1 }) + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB');
+  function replyBox(M) {
+    const b = boxOf(P.sel.box); if (!b || !M.length) return null;
+    if (b.status === 'errore') return el('div', { class: 'pst-reply' }, el('div', { class: 'pst-note bad' }, 'Per rispondere va ricollegata ' + b.email + '.'), btn('Vai a Caselle', () => switchTab('caselle'), 'sm'));
+    const rev = M.slice().reverse();
+    const lastIn = rev.find((m) => m.folder === 'inbox' && m.kind === 'normale') || rev.find((m) => m.folder === 'inbox');
+    const base = lastIn || M[M.length - 1];
+    const to = lastIn ? [lastIn.from_email] : (base.to_list || []).map((x) => x.email).filter(Boolean);
+    if (!to.length) return null;
+    const dk = P.sel.box + '|' + P.sel.key;
+    const ta = el('textarea', { class: 'note pst-reply-t', rows: '5', maxlength: '20000', 'aria-label': 'La tua risposta',
+      placeholder: lastIn ? 'Rispondi a ' + (lastIn.from_name || lastIn.from_email) + '…' : 'Scrivi un seguito a ' + to.join(', ') + '…' });
+    ta.value = P.drafts[dk] || '';
+    ta.addEventListener('input', () => { P.drafts[dk] = ta.value; });
+    const err = el('p', { class: 'pst-err', hidden: true });
+    const send = btn('Invia', async (e) => {
+      const s = e.currentTarget;
+      if (!ta.value.trim()) { ta.focus(); return; }
+      s.disabled = true; s.textContent = 'Invio…'; err.hidden = true;
+      try {
+        await call('send', { box: P.sel.box, reply_id: base.id, to, text: ta.value });
+        delete P.drafts[dk]; toast('Risposta inviata');
+        await loadThread(P.sel.box, P.sel.key).catch(() => {}); paintDetail(); refreshList(true);
+      } catch (x) { err.hidden = false; err.textContent = explain(x); s.disabled = false; s.textContent = 'Invia'; }
+    }, 'primary');
+    return el('div', { class: 'pst-reply' }, el('div', { class: 'pst-reply-h muted' }, 'Da ', el('b', null, b.from_name), ' <' + b.email + '> a ' + to.join(', ')), ta, err,
+      el('div', { class: 'row' }, el('span', { class: 'muted grow pst-hint' }, 'La firma della casella e il testo a cui rispondi si aggiungono da soli.'), send));
+  }
+
+  // finestra a pagina intera o quasi; «sticky»: non si chiude toccando fuori (c'e' del testo da non perdere)
+  function modal(label, cls, sticky) {
+    const close = () => { bg.remove(); document.removeEventListener('keydown', esc); };
+    const esc = (e) => { if (e.key === 'Escape' && !sticky) close(); };
+    document.addEventListener('keydown', esc);
+    const box = el('div', { class: 'modal shop-modal pst-modal ' + (cls || ''), role: 'dialog', 'aria-modal': 'true', 'aria-label': label },
+      el('div', { class: 'row pst-modal-h' }, el('h2', { class: 'grow' }, label), el('button', { class: 'btn sm ghost', type: 'button', onclick: () => close(), 'aria-label': 'Chiudi' }, '✕')));
+    const bg = el('div', { class: 'modal-bg', onclick: (e) => { if (e.target === bg && !sticky) close(); } }, box);
+    document.body.append(bg);
+    return { box, close };
+  }
+  const fld = (label, input, hint) => el('label', { class: 'fld pst-fld' }, el('span', null, label), input, hint ? el('small', { class: 'pst-help' }, hint) : null);
+  const inp = (attrs) => el('input', Object.assign({ class: 'search' }, attrs));
+
+  function compose() {
+    const ok = boxes().filter((b) => b.status !== 'errore');
+    if (!ok.length) { toast('Prima ricollega una casella'); switchTab('caselle'); return; }
+    const m = modal('Nuova email', 'pst-compose', true);
+    const D = P.drafts.__new || (P.drafts.__new = { box: P.box && boxOf(P.box) && boxOf(P.box).status !== 'errore' ? P.box : ok[0].id, to: '', cc: '', subject: '', text: '' });
+    const from = el('select', { 'aria-label': 'Da' }, ...ok.map((b) => el('option', { value: b.id, selected: D.box === b.id ? true : null }, b.from_name + ' · ' + b.email)));
+    const to = inp({ type: 'text', inputmode: 'email', autocapitalize: 'off', spellcheck: 'false', autocomplete: 'off', placeholder: 'nome@esempio.it', value: D.to, 'aria-label': 'A' });
+    const cc = inp({ type: 'text', inputmode: 'email', autocapitalize: 'off', spellcheck: 'false', autocomplete: 'off', placeholder: 'Facoltativo', value: D.cc, 'aria-label': 'Cc' });
+    const subj = inp({ maxlength: '300', value: D.subject, 'aria-label': 'Oggetto' });
+    const text = el('textarea', { class: 'note pst-compose-t', rows: '10', maxlength: '20000', 'aria-label': 'Testo' }); text.value = D.text;
+    const ccRow = fld('Cc', cc); ccRow.hidden = !D.cc;
+    const sync = () => { D.box = from.value; D.to = to.value; D.cc = cc.value; D.subject = subj.value; D.text = text.value; };
+    [from, to, cc, subj, text].forEach((x) => x.addEventListener('input', sync));
+    from.addEventListener('change', sync);
+    const err = el('p', { class: 'pst-err', hidden: true });
+    const send = btn('Invia', async (e) => {
+      sync();
+      const list = (s) => s.split(/[,;\s]+/).map((x) => x.trim().toLowerCase()).filter(Boolean);
+      const T = list(D.to), C = list(D.cc), bad = [...T, ...C].find((x) => !EMAIL1.test(x));
+      const fail = (msg, f) => { err.hidden = false; err.textContent = msg; if (f) f.focus(); };
+      if (!T.length) return fail('Scrivi a chi mandarla.', to);
+      if (bad) return fail('«' + bad + '» non sembra un\'email.', to);
+      if (!D.subject.trim()) return fail('Scrivi l\'oggetto.', subj);
+      if (!D.text.trim()) return fail('Scrivi il testo.', text);
+      const s = e.currentTarget; s.disabled = true; s.textContent = 'Invio…'; err.hidden = true;
+      try {
+        const r = await call('send', { box: D.box, to: T, cc: C, subject: D.subject, text: D.text });
+        delete P.drafts.__new; m.close(); toast('Email inviata');
+        if (P.tab === 'posta' && (P.view === 'inviate' || P.view === 'arrivo')) refreshList(true);
+        return r;
+      } catch (x) { fail(explain(x)); s.disabled = false; s.textContent = 'Invia'; }
+    }, 'primary');
+    m.box.append(fld('Da', from), fld('A', to, 'Più indirizzi separati da una virgola.'), ccRow, ccRow.hidden ? btn('Aggiungi Cc', (e) => { ccRow.hidden = false; e.currentTarget.remove(); cc.focus(); }, 'sm ghost pst-addcc') : null,
+      fld('Oggetto', subj), fld('Testo', text, 'La firma della casella si aggiunge da sola in fondo.'), err,
+      el('div', { class: 'row pst-modal-f' }, btn('Scarta', () => { delete P.drafts.__new; m.close(); }, 'ghost'), el('span', { class: 'grow' }), btn('Chiudi', () => m.close()), send));
+    setTimeout(() => (D.to ? text : to).focus(), 30);
+  }
+
+  // ---------------------------------------------------------------- Caselle
+  const hoursText = (b) => 'dalle ' + b.hour_from + ' alle ' + b.hour_to + (b.weekends ? ', tutti i giorni' : ', dal lunedì al venerdì');
+  function caselleBody(err) {
+    const F = P.flash;   // resta finche' non cambi scheda (la pagina si ridisegna quando arrivano i dati)
+    const flash = F ? el('div', { class: 'mail-state ' + (F.ok ? 'ok' : 'bad') }, el('i'), el('span', null, F.text)) : null;
+    if (!P.all) return pad(flash, err, err ? null : loading());
+    const list = boxes();
+    return pad(flash, err,
+      list.length ? el('ul', { class: 'pst-boxes' }, ...list.map(boxRow)) : noBoxes(),
+      el('section', { class: 'mail-sec pst-how' }, el('h2', null, 'Come funziona'),
+        el('ul', null,
+          el('li', null, 'La posta nuova si legge da sola ogni 2 minuti; con «Aggiorna» nella scheda Posta subito.'),
+          el('li', null, 'Le campagne partono una email alla volta, ogni 1,5-4 minuti, solo nell\'orario della casella e fino al limite del giorno.'),
+          el('li', null, 'Le password restano cifrate nel database e non tornano mai nel pannello.'),
+          el('li', null, 'Le risposte, le email tornate indietro e chi scrive «Disiscrivimi» si collegano da soli alle campagne.'))));
+  }
+  function boxRow(b) {
+    const [st, cls] = BOX_ST[b.status] || [b.status, 'no'];
+    const read = b.sync_error ? el('span', { class: 'pst-bad' }, 'Lettura non riuscita: ' + b.sync_error) : b.synced_at ? 'Posta letta ' + when(b.synced_at) + '.' : 'Prima lettura in corso.';
+    return el('li', null,
+      el('div', { class: 'pst-box-i' },
+        el('div', { class: 'pst-box-t' }, el('b', null, b.from_name), el('span', { class: 'muted' }, b.email), el('span', { class: 'pill ' + cls }, st), el('span', { class: 'chip' }, KIND[b.kind] || b.kind)),
+        el('small', null, n0(b.sent_24h) + ' di ' + n0(b.daily_limit) + ' email delle campagne nelle ultime 24 ore, ' + hoursText(b) + '.'),
+        el('small', null, read),
+        b.status === 'errore' && b.last_error ? el('small', { class: 'pst-bad' }, b.last_error) : null),
+      el('div', { class: 'pst-box-a' },
+        b.status === 'errore' ? btn('Ricollega', () => (b.kind === 'microsoft' ? msStart(b.daily_limit) : passwordModal(b)), 'sm primary')
+          : btn(b.status === 'attiva' ? 'Metti in pausa' : 'Riprendi', async () => {
+            try { await call('box_save', { id: b.id, status: b.status === 'attiva' ? 'in_pausa' : 'attiva' }); toast(b.status === 'attiva' ? 'In pausa: non parte e non si legge niente' : 'Ripresa'); await loadAll(); paintNow(); } catch (e) { toast(explain(e)); }
+          }, 'sm'),
+        btn('Cambia', () => editBox(b), 'sm'),
+        btn('Scollega', () => removeBox(b), 'sm ghost pst-danger')));
+  }
+  const CONNECT = [['gmail', 'Gmail o Google Workspace'], ['hostinger', 'Hostinger'], ['aruba', 'Aruba'], ['microsoft', 'Microsoft 365, Outlook o Hotmail'], ['altro', 'Un altro provider']];
+  const a = (text, href) => el('a', { href, target: '_blank', rel: 'noopener noreferrer' }, text);
+  const HELP = {
+    gmail: () => ['Non è la password solita di Gmail. Prima ', a('attiva la verifica in due passaggi', 'https://myaccount.google.com/signinoptions/two-step-verification'), ', poi ', a('crea una password per le app', 'https://myaccount.google.com/apppasswords'), ' con un nome qualsiasi e incolla qui le 16 lettere.'],
+    hostinger: () => ['La password della casella, la stessa della webmail di Hostinger.'],
+    aruba: () => ['La password della casella, la stessa della webmail di Aruba.'],
+    altro: () => ['La password della casella. I server li trovi nelle istruzioni del provider: posta in arrivo IMAP (porta 993) e posta in uscita SMTP (porta 465).'],
+  };
+  async function msStart(daily) {
+    try { const r = await call('ms_start', { daily_limit: daily || 40 }); location.href = r.url; } catch (e) { toast(explain(e)); throw e; }
+  }
+  function connectModal() {
+    const m = modal('Collega una casella', 'pst-conn', true);
+    const kind = el('select', { 'aria-label': 'Tipo di casella' }, ...CONNECT.map(([k, l]) => el('option', { value: k }, l)));
+    const name = inp({ value: (ME && ME.name) || '', maxlength: '80', autocomplete: 'off', placeholder: 'Mario Rossi' });
+    const email = inp({ type: 'email', inputmode: 'email', autocapitalize: 'off', spellcheck: 'false', autocomplete: 'off', maxlength: '200', placeholder: 'nome@tuodominio.it' });
+    const pw = inp({ type: 'password', autocomplete: 'new-password', maxlength: '300' });
+    const imap = inp({ autocapitalize: 'off', spellcheck: 'false', autocomplete: 'off', placeholder: 'imap.tuoprovider.it' });
+    const smtp = inp({ autocapitalize: 'off', spellcheck: 'false', autocomplete: 'off', placeholder: 'smtp.tuoprovider.it' });
+    const user = inp({ autocapitalize: 'off', spellcheck: 'false', autocomplete: 'off', placeholder: 'Lascia vuoto se è l\'email' });
+    const daily = inp({ type: 'number', min: '1', max: '500', value: '40', inputmode: 'numeric' });
+    const help = el('small', { class: 'pst-help' });
+    const pwRow = el('label', { class: 'fld pst-fld' }, el('span', null, 'Password'), pw, help);
+    const nameRow = fld('Nome che vedono i destinatari', name), emailRow = fld('Email', email);
+    const adv = el('div', { class: 'fgrid two' }, fld('Server posta in arrivo (IMAP)', imap), fld('Server posta in uscita (SMTP)', smtp));
+    const userRow = fld('Utente, se diverso dall\'email', user);
+    const msNote = el('p', { class: 'muted pst-ms' }, 'Si apre la pagina di Microsoft: entri con l\'account della casella e accetti. Poi torni qui con la casella collegata. Nome e indirizzo li prende da Microsoft.');
+    const err = el('p', { class: 'pst-err', hidden: true });
+    const go = el('button', { class: 'btn primary', type: 'submit' }, 'Collega la casella');
+    const setKind = () => {
+      const k = kind.value, ms = k === 'microsoft';
+      [nameRow, emailRow, pwRow].forEach((x) => { x.hidden = ms; });
+      adv.hidden = k !== 'altro'; userRow.hidden = k !== 'altro'; msNote.hidden = !ms;
+      pwRow.firstChild.textContent = k === 'gmail' ? 'Password per le app' : 'Password';
+      rc(help, ...(HELP[k] ? HELP[k]() : []));
+      go.textContent = ms ? 'Collega con Microsoft' : 'Collega la casella';
+      err.hidden = true;
+    };
+    kind.addEventListener('change', setKind);
+    const form = el('form', { class: 'pst-form', novalidate: true },
+      el('p', { class: 'muted pst-lead' }, 'Leggi e rispondi alle email da qui; le campagne partono da questa casella, a tuo nome.'),
+      fld('Tipo di casella', kind), msNote, nameRow, emailRow, pwRow, adv, userRow,
+      fld('Email delle campagne al giorno, al massimo', daily, 'Per una casella mai usata per le campagne parti da 20-30 e sali piano, 10-20 in più a settimana.'),
+      el('p', { class: 'muted pst-hint' }, 'La password resta cifrata nel database e non torna mai nel pannello.'),
+      err, el('div', { class: 'row pst-modal-f' }, el('span', { class: 'grow' }), btn('Annulla', () => m.close()), go));
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault(); err.hidden = true;
+      const fail = (msg, f) => { err.hidden = false; err.textContent = msg; if (f) f.focus(); };
+      const n = Math.round(+daily.value || 0);
+      if (n < 1 || n > 500) return fail('Le email al giorno vanno da 1 a 500.', daily);
+      if (kind.value === 'microsoft') { go.disabled = true; go.textContent = 'Apro Microsoft…'; try { await msStart(n); } catch (x) { fail(explain(x)); go.disabled = false; go.textContent = 'Collega con Microsoft'; } return; }
+      const em = email.value.trim().toLowerCase();
+      if (!name.value.trim()) return fail('Scrivi il nome che vedono i destinatari.', name);
+      if (!EMAIL1.test(em)) return fail('Scrivi un\'email valida.', email);
+      if (!pw.value) return fail(kind.value === 'gmail' ? 'Scrivi la password per le app.' : 'Scrivi la password della casella.', pw);
+      if (kind.value === 'altro' && (!imap.value.trim() || !smtp.value.trim())) return fail('Scrivi i due server della casella.', imap.value.trim() ? smtp : imap);
+      go.disabled = true; go.textContent = 'Controllo la casella…';
+      try {
+        const r = await call('connect', { kind: kind.value, from_name: name.value.trim(), email: em, password: pw.value, imap_host: imap.value.trim(), smtp_host: smtp.value.trim(), username: user.value.trim(), daily_limit: n });
+        pw.value = ''; m.close(); toast('Casella collegata: leggo la posta');
+        await loadAll().catch(() => {}); paintNow();
+        call('sync', { box: r.id }).then(() => Promise.all([loadAll(), P.threads ? loadThreads() : null])).then(paintNow, () => {});
+      } catch (x) { fail(explain(x)); go.disabled = false; go.textContent = 'Collega la casella'; }
+    });
+    m.box.append(form);
+    setKind();
+    setTimeout(() => kind.focus(), 30);
+  }
+  function passwordModal(b) {
+    const m = modal('Ricollega ' + b.email, 'pst-conn', true);
+    const pw = inp({ type: 'password', autocomplete: 'new-password', maxlength: '300' });
+    const err = el('p', { class: 'pst-err', hidden: true });
+    const go = el('button', { class: 'btn primary', type: 'submit' }, 'Ricollega');
+    const form = el('form', { class: 'pst-form', novalidate: true },
+      b.last_error ? el('div', { class: 'pst-note bad' }, b.last_error) : null,
+      el('label', { class: 'fld pst-fld' }, el('span', null, b.kind === 'gmail' ? 'Password per le app' : 'Password'), pw, el('small', { class: 'pst-help' }, ...(HELP[b.kind] || HELP.altro)())),
+      err, el('div', { class: 'row pst-modal-f' }, el('span', { class: 'grow' }), btn('Annulla', () => m.close()), go));
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      if (!pw.value) { pw.focus(); return; }
+      go.disabled = true; go.textContent = 'Controllo la casella…'; err.hidden = true;
+      try { await call('box_password', { id: b.id, password: pw.value }); pw.value = ''; m.close(); toast('Casella ricollegata'); await loadAll(); paintNow(); }
+      catch (x) { err.hidden = false; err.textContent = explain(x); go.disabled = false; go.textContent = 'Ricollega'; }
+    });
+    m.box.append(form);
+    setTimeout(() => pw.focus(), 30);
+  }
+  function editBox(b) {
+    const m = modal('Cambia ' + b.email, 'pst-conn');
+    const name = inp({ value: b.from_name, maxlength: '80' });
+    const daily = inp({ type: 'number', min: '1', max: '500', value: String(b.daily_limit), inputmode: 'numeric' });
+    const hours = (from, to, v) => el('select', null, ...Array.from({ length: to - from + 1 }, (_, i) => el('option', { value: from + i, selected: from + i === v ? true : null }, (from + i) + ':00')));
+    const hf = hours(0, 23, b.hour_from), ht = hours(1, 24, b.hour_to);
+    let we = !!b.weekends;
+    const weB = el('button', { class: 'tgl pst-tgl', type: 'button', role: 'switch', 'aria-checked': String(we), onclick: () => { we = !we; weB.setAttribute('aria-checked', String(we)); } },
+      el('span', null, 'Anche sabato e domenica', el('small', null, 'Le email di lavoro di solito rendono meglio nei giorni feriali.')), el('i'));
+    const err = el('p', { class: 'pst-err', hidden: true });
+    const save = btn('Salva', async (e) => {
+      const n = Math.round(+daily.value || 0);
+      const fail = (msg) => { err.hidden = false; err.textContent = msg; };
+      if (!name.value.trim()) return fail('Scrivi il nome che vedono i destinatari.');
+      if (n < 1 || n > 500) return fail('Le email al giorno vanno da 1 a 500.');
+      if (+ht.value <= +hf.value) return fail('L\'ora di fine deve venire dopo quella d\'inizio.');
+      e.currentTarget.disabled = true;
+      try { await call('box_save', { id: b.id, from_name: name.value.trim(), daily_limit: n, hour_from: +hf.value, hour_to: +ht.value, weekends: we }); m.close(); toast('Salvato'); await loadAll(); paintNow(); }
+      catch (x) { fail(explain(x)); e.currentTarget.disabled = false; }
+    }, 'primary');
+    m.box.append(fld('Nome che vedono i destinatari', name), fld('Email delle campagne al giorno, al massimo', daily, 'Sali piano: 10-20 in più a settimana, guardando le risposte.'),
+      el('div', { class: 'fgrid two' }, fld('Le campagne partono dalle', hf), fld('alle', ht)), weB, err,
+      el('div', { class: 'row pst-modal-f' }, el('span', { class: 'grow' }), btn('Annulla', () => m.close()), save));
+  }
+  function removeBox(b) {
+    const m = modal('Scollegare ' + b.email + '?', 'pst-conn');
+    m.box.append(el('p', { class: 'muted' }, 'Le email lette da questa casella spariscono dal pannello (nella casella resta tutto) e le campagne che la usano si mettono in pausa. Per usarla di nuovo va ricollegata con la password.'),
+      el('div', { class: 'row pst-modal-f' }, el('span', { class: 'grow' }), btn('Annulla', () => m.close()), btn('Scollega', async (e) => {
+        e.currentTarget.disabled = true;
+        try { await call('box_remove', { id: b.id }); m.close(); toast('Casella scollegata'); if (P.sel && P.sel.box === b.id) { P.sel = null; P.thread = null; } P.threads = null; delete P.sig[b.id]; await loadAll(); paintNow(); }
+        catch (x) { toast(explain(x)); e.currentTarget.disabled = false; }
+      }, 'bad')));
+  }
+
+  // ---------------------------------------------------------------- Firma (come in Astral Page)
+  const phoneText = (p) => { const d = String(p || '').replace(/[^\d+]/g, ''); const x = d.match(/^\+39(\d{3})(\d{3})(\d{3,4})$/); return x ? '+39 ' + x[1] + ' ' + x[2] + ' ' + x[3] : d; };
+  const siteText = (s) => String(s || '').replace(/^https?:\/\//, '').replace(/\/$/, '');
+  function normPhone(v) { let d = String(v || '').replace(/[\s.\-/()]/g, ''); if (!d) return ''; if (d.startsWith('00')) d = '+' + d.slice(2); if (/^3\d{8,9}$/.test(d)) d = '+39' + d; return /^\+[1-9]\d{6,14}$/.test(d) ? d : null; }
+  function normSite(v) { let s = String(v || '').trim(); if (!s) return ''; s = s.replace(/^http:\/\//i, 'https://'); if (!/^https:\/\//i.test(s)) s = 'https://' + s; try { const u = new URL(s); return u.hostname.includes('.') ? u.href.replace(/\/$/, '') : null; } catch (e) { return null; } }
+  // una riga del testo in fondo: «Nome (indirizzo)» diventa un link sul nome, «Disiscrizione» il link per disiscriversi (come nella funzione)
+  const SEP = '·|:,–—';
+  const LABEL_RE = new RegExp('(^|[' + SEP + ']\\s*)([^' + SEP + '()\\n]+?)\\s*\\(((?:https?:\\/\\/|www\\.)?[a-z0-9-]+(?:\\.[a-z0-9-]+)+(?:\\/[^\\s()]*)?)\\)', 'gi');
+  const UNSUB_RE = /(^|[^\p{L}])(disiscrizione|disiscriviti)(?![\p{L}(])/giu;
+  function richNodes(line) {
+    const keep = [], put = (node) => '\u0000' + (keep.push(node) - 1) + '\u0000';
+    let t = String(line).replace(LABEL_RE, (_m, pre, label, url) => { const u = safeUrl(/^https?:\/\//i.test(url) ? url : 'https://' + url); return pre + put(u ? el('a', { href: u, target: '_blank', rel: 'noopener noreferrer' }, label.trim()) : label.trim()); });
+    t = t.replace(UNSUB_RE, (_m, pre, w) => pre + put(el('u', { title: 'Diventa il link per disiscriversi' }, w)));
+    const out = [];
+    t.split(/\u0000(\d+)\u0000/).forEach((part, i) => { if (i % 2) out.push(keep[+part]); else if (part) out.push(...linkify(part)); });
+    return out;
+  }
+  function sigNodes(V, logo) {
+    if (!(V.name || V.company || V.footer)) return el('p', { class: 'muted pst-sig-none' }, 'Firma vuota: scrivi almeno il nome.');
+    const site = V.site ? normSite(V.site) : '';
+    const tx = [V.name ? el('b', null, V.name) : null, V.role ? el('span', null, V.role) : null, V.company ? el('span', null, V.company) : null,
+      V.show_phone && V.phone ? el('span', null, phoneText(normPhone(V.phone) || V.phone)) : null,
+      V.site ? (site ? el('a', { href: site, target: '_blank', rel: 'noopener noreferrer' }, siteText(site)) : el('span', null, V.site)) : null].filter(Boolean);
+    const img = V.show_logo && logo ? el('img', { src: 'data:image/png;base64,' + logo, width: String(V.logo_w || 48), height: String(V.logo_h || 48), alt: '' }) : null;
+    const lines = String(V.footer || '').trim().split(/\n+/).filter((l) => l.trim());
+    return el('div', null, img || tx.length ? el('div', { class: 'pst-esig' }, img, tx.length ? el('div', { class: 'pst-esig-tx' }, ...tx) : null) : null,
+      lines.length ? el('p', { class: 'pst-esig-legal' }, ...lines.flatMap((l, i) => [i ? el('br') : null, ...richNodes(l)]).filter(Boolean)) : null);
+  }
+  // rimpicciolisce il logo senza deformarlo (al massimo 320×96, cioe' 160×48 nella firma) e lo rifa' in PNG, sotto i 100 KB
+  function shrinkLogo(file) {
+    // letta come data: (la CSP del pannello non ammette i blob: per le immagini)
+    return new Promise((ok, ko) => {
+      if (file.size > 8 * 1024 * 1024) { ko(new Error('L\'immagine è troppo grande: massimo 8 MB.')); return; }
+      const img = new Image(), rd = new FileReader();
+      img.onload = async () => {
+        for (const s of [1, 0.75, 0.5]) {
+          const k = Math.min(1, 320 / img.naturalWidth, 96 / img.naturalHeight) * s;
+          const w = Math.max(1, Math.round(img.naturalWidth * k)), h = Math.max(1, Math.round(img.naturalHeight * k));
+          const c = document.createElement('canvas'); c.width = w; c.height = h;
+          c.getContext('2d').drawImage(img, 0, 0, w, h);
+          const b64 = c.toDataURL('image/png').split(',')[1] || '';
+          if (b64.length * 0.75 <= 100 * 1024) return ok({ b64, w: Math.max(1, Math.round(w / 2)), h: Math.max(1, Math.round(h / 2)) });
+        }
+        ko(new Error('Il logo è troppo pesante anche rimpicciolito: prova con un PNG più semplice.'));
+      };
+      const bad = () => ko(new Error('Non riesco a leggere l\'immagine: prova con un PNG o un JPG.'));
+      img.onerror = bad; rd.onerror = bad;
+      rd.onload = () => { img.src = String(rd.result || ''); };
+      rd.readAsDataURL(file);
+    });
+  }
+  function firmaBody(err) {
+    if (!P.all) return pad(err, err ? null : loading());
+    if (!boxes().length) return pad(err, noBoxes('La firma va in fondo alle email di ogni casella: prima collegane una.'));
+    const b = boxOf(P.sigBox) || boxes()[0];
+    const S0 = P.sig[b.id];
+    const pick = boxes().length > 1 ? el('div', { class: 'seg pst-sigpick', role: 'radiogroup', 'aria-label': 'Casella' }, ...boxes().map((x) => el('button', { type: 'button', role: 'radio', 'aria-checked': String(x.id === b.id), 'aria-pressed': String(x.id === b.id),
+      onclick: () => { if (x.id === b.id) return; if (P.sigDirty && !window.confirm('Ci sono modifiche non salvate alla firma. Cambiare casella lo stesso?')) return; P.sigDirty = false; P.sigBox = x.id; paintNow(); loadSig(false).then(paintNow, (e) => toast(explain(e))); } }, x.email))) : null;
+    if (!S0) return pad(err, pick, loading());
+    const V = Object.assign({ name: '', role: '', company: '', phone: '', show_phone: false, site: '', show_logo: true, footer: '', logo_w: 48, logo_h: 48 }, S0.sig);
+    let logo = S0.logo, logoNew;   // logoNew: undefined = invariato, null = tolto, testo = nuovo PNG
+    P.sigDirty = false;
+    const prev = el('div');
+    const paintPrev = () => rc(prev, sigNodes(V, logo));
+    const dirty = () => { P.sigDirty = true; saved.textContent = 'Modifiche non salvate'; };
+    const saved = el('span', { class: 'muted pst-saved', 'aria-live': 'polite' });
+    const field = (k, label, attrs, hint) => {
+      const i = attrs && attrs.rows ? el('textarea', Object.assign({ class: 'note' }, attrs)) : inp(attrs || {});
+      i.value = k === 'phone' ? phoneText(V.phone) : k === 'site' ? siteText(V.site) : (V[k] || '');
+      i.addEventListener('input', () => { V[k] = i.value; paintPrev(); dirty(); });
+      return fld(label, i, hint);
+    };
+    const logoBox = el('div', { class: 'pst-logo' + (logo ? '' : ' empty') });
+    const file = el('input', { type: 'file', accept: 'image/png,image/jpeg,image/webp', class: 'pst-file', 'aria-label': 'Logo' });
+    const upB = el('button', { class: 'btn sm', type: 'button', onclick: () => file.click() });
+    const rmB = btn('Togli', () => { logo = null; logoNew = null; paintLogo(); paintPrev(); dirty(); }, 'sm ghost');
+    const logoMsg = el('small', { class: 'pst-help' }, 'PNG, JPG o WEBP. Lo rimpicciolisco io: meglio con lo sfondo trasparente.');
+    const paintLogo = () => { rc(logoBox, logo ? el('img', { src: 'data:image/png;base64,' + logo, alt: 'Logo' }) : el('span', null, 'Logo')); logoBox.classList.toggle('empty', !logo); upB.textContent = logo ? 'Cambia' : 'Carica'; rmB.hidden = !logo; };
+    file.addEventListener('change', async () => {
+      const f = file.files && file.files[0]; file.value = '';
+      if (!f) return;
+      if (!/^image\/(png|jpeg|webp)$/.test(f.type)) { logoMsg.textContent = 'Va bene un PNG, un JPG o un WEBP.'; return; }
+      if (f.size > 5 * 1024 * 1024) { logoMsg.textContent = 'L\'immagine è troppo grande: massimo 5 MB.'; return; }
+      try { const r = await shrinkLogo(f); logo = r.b64; logoNew = r.b64; V.logo_w = r.w; V.logo_h = r.h; V.show_logo = true; logoT.setAttribute('aria-checked', 'true'); logoSub.hidden = false; paintLogo(); paintPrev(); dirty(); logoMsg.textContent = 'Pronto: ricordati di salvare.'; }
+      catch (x) { logoMsg.textContent = x.message; }
+    });
+    const logoSub = el('div', { class: 'pst-sub' }, el('div', { class: 'pst-logo-row' }, logoBox, el('div', { class: 'row' }, upB, rmB, file)), logoMsg);
+    const logoT = el('button', { class: 'tgl pst-tgl', type: 'button', role: 'switch', 'aria-checked': String(!!V.show_logo), onclick: () => { V.show_logo = !V.show_logo; logoT.setAttribute('aria-checked', String(V.show_logo)); logoSub.hidden = !V.show_logo; paintPrev(); dirty(); } },
+      el('span', null, 'Logo in firma'), el('i'));
+    logoSub.hidden = !V.show_logo;
+    const phoneRow = field('phone', 'Cellulare', { type: 'tel', autocomplete: 'tel', placeholder: '+39 333 123 4567', maxlength: '30' });
+    const phoneT = el('button', { class: 'tgl pst-tgl', type: 'button', role: 'switch', 'aria-checked': String(!!V.show_phone), onclick: () => { V.show_phone = !V.show_phone; phoneT.setAttribute('aria-checked', String(V.show_phone)); phoneRow.hidden = !V.show_phone; paintPrev(); dirty(); if (V.show_phone) phoneRow.querySelector('input').focus(); } },
+      el('span', null, 'Cellulare in firma'), el('i'));
+    phoneRow.hidden = !V.show_phone;
+    const msg = el('span', { class: 'pst-err' });
+    const save = btn('Salva la firma', async (e) => {
+      const phone = normPhone(V.phone), site = normSite(V.site);
+      msg.textContent = '';
+      if (phone === null) { msg.textContent = 'Scrivi il cellulare con il prefisso, per esempio +39 333 123 4567.'; return; }
+      if (V.show_phone && !phone) { msg.textContent = 'Scrivi il cellulare, oppure spegni «Cellulare in firma».'; return; }
+      if (site === null) { msg.textContent = 'Il sito non sembra giusto: scrivilo come www.tuosito.it.'; return; }
+      const s = e.currentTarget; s.disabled = true;
+      try {
+        const body = { id: b.id, sig: { name: V.name, role: V.role, company: V.company, phone, show_phone: V.show_phone && !!phone, site, show_logo: V.show_logo, footer: V.footer, logo_w: V.logo_w, logo_h: V.logo_h } };
+        if (logoNew !== undefined) body.logo = logoNew;
+        const r = await call('sig_save', body);
+        P.sig[b.id] = { sig: r.sig, logo }; P.sigDirty = false;
+        toast('Firma salvata'); paintNow();
+      } catch (x) { msg.textContent = explain(x); s.disabled = false; }
+    }, 'primary');
+    paintLogo(); paintPrev();
+    return pad(err, pick,
+      el('div', { class: 'pst-sig' },
+        el('section', { class: 'pst-sig-form' },
+          el('p', { class: 'muted pst-lead' }, 'Va in fondo a tutte le email di ' + b.email + ': quelle che scrivi da qui e quelle delle campagne.'),
+          logoT, logoSub, phoneT, phoneRow,
+          el('div', { class: 'fgrid two' }, field('name', 'Nome e cognome', { maxlength: '80', placeholder: 'Mario Rossi' }), field('role', 'Ruolo', { maxlength: '80', placeholder: 'Founder' })),
+          el('div', { class: 'fgrid two' }, field('company', 'Azienda', { maxlength: '80', placeholder: 'Yunoly' }), field('site', 'Sito', { maxlength: '200', placeholder: 'www.tuosito.it', autocapitalize: 'off', spellcheck: 'false' })),
+          field('footer', 'Testo in fondo', { rows: '5', maxlength: '1200', placeholder: 'Ragione sociale, indirizzo, partita IVA, social' },
+            'Facoltativo. Per un link scrivi il nome e l\'indirizzo tra parentesi, per esempio Instagram (instagram.com/tuonome). La parola Disiscrizione diventa il link per disiscriversi (nelle campagne).'),
+          el('div', { class: 'row' }, save, saved, msg)),
+        el('figure', { class: 'pst-sigmail', 'aria-label': 'Anteprima della firma' },
+          el('div', { class: 'pst-sigmail-h' }, el('span', { class: 'muted' }, 'Da '), b.from_name + ' <' + b.email + '>'),
+          el('div', { class: 'pst-sigmail-b' }, el('i', { class: 'skel', style: 'width:92%' }), el('i', { class: 'skel', style: 'width:97%' }), el('i', { class: 'skel', style: 'width:58%' }), prev),
+          el('figcaption', { class: 'muted' }, 'Anteprima: così la vede chi riceve l\'email.'))));
+  }
+
+  // ---------------------------------------------------------------- Campagne
+  function campagneBody(err) {
+    if (!P.camps || !P.all) return pad(err, err ? null : loading());
+    if (!boxes().length) return pad(err, noBoxes('Le campagne partono da una tua casella, a tuo nome: prima collegane una.'));
+    if (!P.camps.length) return pad(err, el('div', { class: 'pst-hero' }, el('b', null, 'La tua prima campagna'),
+      el('p', null, 'Scrivi un\'email, scegli a chi mandarla (una lista o gli utenti di NoonFrame) e parte da sola dalla tua casella, poche alla volta, con il nome di ognuno e il link per disiscriversi.'),
+      btn('＋ Nuova campagna', () => campEditor(null), 'primary')));
+    return pad(err, el('div', { class: 'pst-camps' }, ...P.camps.map((c) => {
+      const [st, cls] = CAMP_ST[c.status] || [c.status, 'no'];
+      const tot = +c.total || 0;
+      const w = tot ? Math.min(100, Math.round(((tot - (+c.queued || 0)) / tot) * 100)) : 0;
+      const stats = c.status === 'bozza' ? [el('span', { class: 'muted pst-camp-m' }, tot ? n0(tot) + (tot === 1 ? ' persona' : ' persone') + ' · non ancora partita' : 'Bozza da completare')]
+        : [el('span', { class: 'pst-bar', 'aria-hidden': 'true' }, el('i', { style: 'width:' + w + '%' })),
+          el('span', { class: 'pst-camp-m' }, el('span', null, el('b', null, n0(c.sent)), ' inviate di ' + n0(tot)),
+            el('span', null, el('b', null, n0(c.replied)), ' risposte' + (+c.sent ? ' (' + pct(c.replied, c.sent) + ')' : '')),
+            +c.refused ? el('span', { class: 'pst-bad' }, n0(c.refused) + ' non consegnate') : null,
+            +c.errors ? el('span', { class: 'pst-bad' }, n0(c.errors) + ' errori') : null,
+            +c.skipped ? el('span', { class: 'muted' }, n0(c.skipped) + ' saltate') : null,
+            el('span', { class: 'muted' }, c.status === 'finita' ? 'finita ' + when(c.finished_at) : c.started_at ? 'partita ' + when(c.started_at) : ''))];
+      return el('button', { class: 'pst-camp', type: 'button', onclick: () => openCamp(c) },
+        el('div', { class: 'pst-camp-h' }, el('b', null, c.name), el('span', { class: 'pill ' + cls }, st), el('span', { class: 'grow' }), el('span', { class: 'muted' }, c.box_email || 'Nessuna casella')),
+        c.subject ? el('span', { class: 'pst-camp-s' }, c.subject) : null, ...stats);
+    })));
+  }
+  async function openCamp(c) {
+    try { const r = await call('campaign', { id: c.id }); if (r.campaign.status === 'bozza') campEditor(r); else campDetail(r); }
+    catch (e) { toast(explain(e)); }
+  }
+  const reloadCamps = () => call('campaigns').then((r) => { P.camps = r.campaigns; if (P.tab === 'campagne') paintNow(); }, (e) => toast(explain(e)));
+
+  // lista incollata o CSV: titoli in prima riga (email, nome, azienda...) oppure una riga per email («Mario Rossi <mario@x.it>»)
+  function splitCsv(line, d) {
+    const out = []; let cur = '', q = false;
+    for (let i = 0; i < line.length; i++) {
+      const ch = line[i];
+      if (q) { if (ch === '"') { if (line[i + 1] === '"') { cur += '"'; i++; } else q = false; } else cur += ch; }
+      else if (ch === '"') q = true; else if (ch === d) { out.push(cur); cur = ''; } else cur += ch;
+    }
+    out.push(cur); return out.map((x) => x.trim());
+  }
+  const keyOf = (h) => String(h || '').toLowerCase().replace(/[^\p{L}0-9_ ]/gu, ' ').replace(/\s+/g, ' ').trim().slice(0, 30);
+  function parseList(text) {
+    const lines = String(text || '').replace(/\r/g, '').split('\n').map((l) => l.trim()).filter(Boolean);
+    const res = { rows: [], fields: ['nome'], bad: 0, dup: 0, cut: 0 };
+    if (!lines.length) return res;
+    const delim = ['\t', ';', ','].find((d) => { const n = splitCsv(lines[0], d).length; return n > 1 && lines.slice(0, 6).every((l) => splitCsv(l, d).length === n); }) || null;
+    const cells = (l) => (delim ? splitCsv(l, delim) : [l]);
+    let H = null, start = 0;
+    const first = cells(lines[0]);
+    if (delim && !first.some((x) => EMAIL_IN.test(x)) && first.some((x) => /^(e-?mail|email address|indirizzo email|posta)$/i.test(x.trim()))) { H = first.map(keyOf); start = 1; }
+    const seen = new Set();
+    const ei = H ? H.findIndex((h) => /^(e mail|email|email address|indirizzo email|posta)$/.test(h)) : -1;
+    const ni = H ? H.findIndex((h) => /^(nome|name|first name|nome e cognome|full name)$/.test(h)) : -1;
+    if (H) H.forEach((h, i) => { if (i !== ei && i !== ni && h && !res.fields.includes(h)) res.fields.push(h); });
+    for (const l of lines.slice(start)) {
+      const c = cells(l);
+      let email = '', name = '';
+      const fields = {};
+      if (H && ei >= 0) { email = (c[ei] || '').toLowerCase().trim(); name = ni >= 0 ? c[ni] || '' : ''; H.forEach((h, i) => { if (i !== ei && i !== ni && h && c[i]) fields[h] = c[i].slice(0, 200); }); }
+      else {
+        const m = l.match(EMAIL_IN); email = m ? m[0].toLowerCase() : '';
+        const other = delim ? c.filter((x) => !EMAIL_IN.test(x) && x) : [l.replace(EMAIL_IN, '')];
+        name = (other[0] || '').replace(/[<>"';:,()[\]]/g, ' ').replace(/\s+/g, ' ').trim();
+      }
+      if (!EMAIL1.test(email)) { res.bad++; continue; }
+      if (seen.has(email)) { res.dup++; continue; }
+      if (res.rows.length >= 5000) { res.cut++; continue; }
+      seen.add(email);
+      res.rows.push({ email, name: name.slice(0, 120), fields });
+    }
+    return res;
+  }
+  // come la funzione: {nome} e gli altri {campi}; le parti vuote spariscono senza lasciare spazi doppi
+  function fill(t, r) {
+    const f = {}; for (const [k, v] of Object.entries((r && r.fields) || {})) f[k.toLowerCase()] = String(v == null ? '' : v);
+    return String(t || '').replace(/\{\s*([\p{L}0-9_ ]{1,30})\s*\}/gu, (_m, k) => { const key = k.trim().toLowerCase(); return key === 'nome' ? ((r && r.name) || f.nome || '') : (f[key] != null ? f[key] : ''); })
+      .replace(/[ \t]+([,.;:!?])/g, '$1').replace(/[ \t]{2,}/g, ' ');
+  }
+  async function audCounts() {
+    if (P.aud && Date.now() - P.aud.at < 5 * 60e3) return P.aud.n;
+    const n = {};
+    await Promise.all(SEGS.map(([k]) => call('audience', { seg: k }).then((r) => { n[k] = r.n; }, () => { n[k] = null; })));
+    P.aud = { at: Date.now(), n }; return n;
+  }
+
+  function campEditor(R, copy) {
+    const c0 = R ? R.campaign : null;
+    let cid = c0 && !copy ? c0.id : null;
+    const ok = boxes();
+    const m = modal(cid ? 'Campagna: ' + c0.name : copy ? 'Copia di ' + c0.name : 'Nuova campagna', 'pst-camp-ed', true);
+    const name = inp({ maxlength: '120', value: c0 ? (copy ? c0.name + ' (copia)' : c0.name) : '', placeholder: 'Per esempio Lancio dicembre', 'aria-label': 'Nome della campagna' });
+    // senza una scelta: la prima casella che funziona (le altre restano nel menu)
+    const firstOk = (ok.find((b) => b.status === 'attiva') || (ok.length === 1 ? ok[0] : null) || {}).id || '';
+    const from = el('select', { 'aria-label': 'Da quale casella' }, el('option', { value: '' }, '— scegli la casella —'), ...ok.map((b) => el('option', { value: b.id, selected: ((c0 && c0.mailbox_id) || firstOk) === b.id ? true : null },b.from_name + ' · ' + b.email + (b.status === 'errore' ? ' (da ricollegare)' : b.status === 'in_pausa' ? ' (in pausa)' : ''))));
+    const boxNote = el('small', { class: 'pst-help' });
+    // a chi
+    let mode = c0 && c0.audience && c0.audience.kind === 'utenti' ? 'utenti' : 'lista';
+    let seg = c0 && c0.audience && c0.audience.seg ? c0.audience.seg : '30';
+    // lista salvata (solo per le campagne a lista: quelle agli utenti si ricalcolano alla partenza)
+    const savedRows = R && mode === 'lista' ? (R.recipients || []).map((r) => ({ email: r.email, name: r.name || '', fields: r.fields || {} })) : [];
+    let L = { rows: savedRows, fields: ['nome', ...new Set(savedRows.flatMap((r) => Object.keys(r.fields || {})))], bad: 0, dup: 0, cut: 0 };
+    let touched = !!copy && savedRows.length > 0;   // la copia di una campagna manda la sua lista
+    const savedTotal = R && mode === 'lista' ? R.total : 0;
+    const area = el('textarea', { class: 'note pst-list-t', rows: '6', spellcheck: 'false', 'aria-label': 'Lista delle email', placeholder: 'mario@esempio.it\nGiulia Bianchi <giulia@esempio.it>\n\noppure incolla le righe di Excel con i titoli: email, nome, azienda…' });
+    const csv = el('input', { type: 'file', accept: '.csv,.txt,.tsv,text/csv,text/plain', class: 'pst-file', 'aria-label': 'File CSV' });
+    const listInfo = el('div', { class: 'pst-listinfo' });
+    const segBox = el('div', { class: 'ua-segs pst-segs', role: 'radiogroup', 'aria-label': 'Quali utenti' });
+    let counts = null;
+    const modeSeg = el('div', { class: 'seg' });
+    const listPane = el('div', { class: 'pst-pane' }, area, el('div', { class: 'row' }, el('button', { class: 'btn sm', type: 'button', onclick: () => csv.click() }, 'Carica un file CSV'), csv, el('span', { class: 'muted pst-hint' }, 'Al massimo 5.000 email. Chi si è disiscritto viene saltato da solo.')), listInfo);
+    const usersPane = el('div', { class: 'pst-pane' }, segBox, el('small', { class: 'pst-help' }, 'Gli utenti dell\'app che non si sono disiscritti e non sono bloccati. La lista si ricalcola quando la campagna parte.'));
+    const paintList2 = () => {
+      const n = L.rows.length;
+      rc(listInfo, n ? el('span', null, el('b', null, n0(n)), n === 1 ? ' email pronta' : ' email pronte') : (savedTotal && !touched ? el('span', null, el('b', null, n0(savedTotal)), ' email salvate') : el('span', { class: 'muted' }, 'Nessuna email ancora.')),
+        L.dup ? el('span', { class: 'muted' }, ' · ' + n0(L.dup) + ' doppie tolte') : null, L.bad ? el('span', { class: 'pst-bad' }, ' · ' + n0(L.bad) + ' righe senza email valida') : null,
+        L.cut ? el('span', { class: 'pst-bad' }, ' · ' + n0(L.cut) + ' oltre le 5.000, tolte') : null,
+        L.fields.length > 1 ? el('div', { class: 'pst-fields' }, el('span', { class: 'muted' }, 'Campi da usare nel testo:'), ...L.fields.map((f) => el('button', { class: 'chip pst-chip', type: 'button', onclick: () => insert('{' + f + '}') }, '{' + f + '}'))) : null);
+    };
+    const paintSegs = () => rc(segBox, ...SEGS.map(([k, l]) => el('button', { type: 'button', role: 'radio', class: 'ua-seg', 'aria-checked': String(seg === k), onclick: () => { seg = k; paintSegs(); paintPv(); paintGo(); } },
+      el('b', null, counts ? (counts[k] == null ? '—' : n0(counts[k])) : '…'), el('span', null, l))));
+    const paintMode = () => {
+      rc(modeSeg, ...[['lista', 'Una lista o un CSV'], ['utenti', 'Utenti di NoonFrame']].map(([k, l]) => el('button', { type: 'button', 'aria-pressed': String(mode === k), onclick: () => { mode = k; paintMode(); paintPv(); paintGo(); } }, l)));
+      listPane.hidden = mode !== 'lista'; usersPane.hidden = mode !== 'utenti';
+      if (mode === 'utenti' && !counts) audCounts().then((n) => { counts = n; paintSegs(); paintGo(); });
+    };
+    const reparse = () => { L = parseList(area.value); touched = true; paintList2(); paintPv(); paintGo(); };
+    area.addEventListener('input', debounce(reparse, 250));
+    csv.addEventListener('change', async () => { const f = csv.files && csv.files[0]; csv.value = ''; if (!f) return; if (f.size > 3 * 1024 * 1024) { toast('Il file è troppo grande: massimo 3 MB'); return; } area.value = await f.text(); reparse(); });
+    // cosa
+    const subj = inp({ maxlength: '300', value: c0 ? c0.subject || '' : '', placeholder: 'Ciao {nome}, una domanda veloce', 'aria-label': 'Oggetto' });
+    const text = el('textarea', { class: 'note pst-camp-t', rows: '10', maxlength: '20000', 'aria-label': 'Testo' }); text.value = c0 ? c0.body || '' : 'Ciao {nome},\n\n';
+    let lastFocus = text;
+    [subj, text].forEach((x) => x.addEventListener('focus', () => { lastFocus = x; }));
+    function insert(tok) { const x = lastFocus; const s = x.selectionStart == null ? x.value.length : x.selectionStart, e = x.selectionEnd == null ? s : x.selectionEnd; x.value = x.value.slice(0, s) + tok + x.value.slice(e); x.focus(); x.setSelectionRange(s + tok.length, s + tok.length); paintPv(); }
+    const nomeChip = el('div', { class: 'pst-fields' }, el('span', { class: 'muted' }, 'Inserisci:'), el('button', { class: 'chip pst-chip', type: 'button', onclick: () => insert('{nome}') }, '{nome}'),
+      el('span', { class: 'muted' }, 'Se il nome manca, {nome} sparisce senza lasciare spazi.'));
+    // anteprima
+    const pv = el('div', { class: 'pst-pv' });
+    const sample = () => (mode === 'lista' ? L.rows[0] : null) || { name: 'Mario', fields: {} };
+    function paintPv() {
+      const b = boxOf(from.value), s = sample(), sg = b ? P.sig[b.id] : null;
+      rc(pv, el('div', { class: 'pst-pv-h' }, el('span', { class: 'muted' }, 'Da '), b ? b.from_name + ' <' + b.email + '>' : '—', el('br'), el('span', { class: 'muted' }, 'A '), s.email ? (s.name ? s.name + ' <' + s.email + '>' : s.email) : 'Mario <mario@esempio.it>', el('br'),
+        el('span', { class: 'muted' }, 'Oggetto '), el('b', null, fill(subj.value, s).trim() || '—')),
+        el('div', { class: 'pst-pv-b' }, el('div', { class: 'pst-text' }, fill(text.value, s).trim() || ' '),
+          sg ? sigNodes(Object.assign({}, sg.sig), sg.logo) : b ? el('p', { class: 'muted pst-hint' }, 'Carico la firma…') : null,
+          el('p', { class: 'pst-unsub' }, 'Non vuoi più ricevere queste email? ', el('u', null, 'Disiscriviti qui'), '.')));
+      if (b && !sg) loadSigOf(b.id).then(paintPv, () => {});
+      boxNote.textContent = b ? 'Parte ' + hoursText(b) + ', fino a ' + n0(b.daily_limit) + ' email al giorno (le cambi in Caselle).' + (b.status === 'errore' ? ' Questa casella è da ricollegare.' : b.status === 'in_pausa' ? ' Questa casella è in pausa: finché non la riprendi non parte niente.' : '') : '';
+    }
+    [subj, text].forEach((x) => x.addEventListener('input', debounce(paintPv, 150)));
+    from.addEventListener('change', () => { paintPv(); });
+    // pulsanti
+    const err = el('p', { class: 'pst-err', hidden: true });
+    const fail = (msg, f) => { err.hidden = false; err.textContent = msg; if (f) f.focus(); return false; };
+    const howMany = () => (mode === 'utenti' ? (counts && counts[seg] != null ? counts[seg] : null) : touched ? L.rows.length : (L.rows.length || savedTotal));
+    const goB = el('button', { class: 'btn primary', type: 'button' });
+    const paintGo = () => { const n = howMany(); goB.dataset.label = goB.textContent = n ? 'Avvia: ' + n0(n) + (n === 1 ? ' persona' : ' persone') : 'Avvia la campagna'; delete goB.dataset.armed; };
+    async function save(full) {
+      err.hidden = true;
+      if (!name.value.trim()) return fail('Dai un nome alla campagna (lo vedi solo tu).', name);
+      if (full) {
+        if (!from.value) return fail('Scegli da quale casella parte.', from);
+        if (!subj.value.trim()) return fail('Scrivi l\'oggetto.', subj);
+        if (!text.value.trim() || text.value.trim() === 'Ciao {nome},') return fail('Scrivi il testo dell\'email.', text);
+        if (mode === 'lista' && !(touched ? L.rows.length : (L.rows.length || savedTotal))) return fail('Incolla almeno un\'email nella lista.', area);
+      }
+      const body = { name: name.value.trim(), mailbox_id: from.value || null, subject: subj.value, body: text.value };
+      if (cid) body.id = cid;
+      if (mode === 'utenti') body.audience = { kind: 'utenti', seg };
+      else if (touched && L.rows.length) body.audience = { kind: 'lista', rows: L.rows };
+      const r = await call('campaign_save', body);
+      cid = r.id; touched = false;
+      return r;
+    }
+    const busy = (b, on, label) => { b.disabled = on; if (label) b.textContent = label; };
+    const saveB = btn('Salva bozza', async (e) => { const b = e.currentTarget; busy(b, true, 'Salvo…'); try { if (await save(false)) { toast('Bozza salvata'); reloadCamps(); } } catch (x) { fail(explain(x)); } busy(b, false, 'Salva bozza'); });
+    const testB = btn('Manda una prova a me', async (e) => {
+      const b = e.currentTarget; busy(b, true, 'Mando…');
+      try { if (await save(true)) { const r = await call('campaign_test', { id: cid }); toast('Prova mandata a ' + r.to); reloadCamps(); } } catch (x) { fail(explain(x)); }
+      busy(b, false, 'Manda una prova a me');
+    });
+    goB.addEventListener('click', async (e) => {
+      const n = howMany();
+      if (!armed(e, 'Conferma: parte' + (n ? ' per ' + n0(n) + (n === 1 ? ' persona' : ' persone') : ''))) return;
+      busy(goB, true, 'Avvio…');
+      try {
+        if (await save(true)) {
+          const r = await call('campaign_state', { id: cid, action: 'avvia' });
+          m.close(); toast('Campagna partita: ' + n0(r.n) + (r.n === 1 ? ' email' : ' email') + ' in coda'); reloadCamps(); return;
+        }
+      } catch (x) { fail(explain(x)); }
+      busy(goB, false); paintGo();
+    });
+    const delB = cid ? btn('Elimina', async (e) => {
+      if (!armed(e, 'Conferma: elimina')) return;
+      try { await call('campaign_remove', { id: cid }); m.close(); toast('Campagna eliminata'); reloadCamps(); } catch (x) { fail(explain(x)); }
+    }, 'ghost pst-danger') : null;
+    // la lista salvata torna nel riquadro solo se c'e' tutta (si leggono le prime 2.000 persone)
+    const fieldsOf = (r) => L.fields.filter((f) => f !== 'nome').map((f) => (r.fields || {})[f] || '');
+    if (savedTotal && savedTotal > savedRows.length) area.placeholder = 'La lista salvata ha ' + n0(savedTotal) + ' email. Per sostituirla incolla qui quella nuova.';
+    else if (savedRows.length) area.value = [['email', 'nome', ...L.fields.filter((f) => f !== 'nome')].join('\t'), ...savedRows.map((r) => [r.email, r.name || '', ...fieldsOf(r)].join('\t'))].join('\n');
+    m.box.append(
+      el('div', { class: 'pst-ed' },
+        el('div', { class: 'pst-ed-l' },
+          el('div', { class: 'fgrid two' }, fld('Nome della campagna', name, 'Lo vedi solo tu.'), fld('Da quale casella', from)), boxNote,
+          el('div', { class: 'pst-step' }, el('h3', null, 'A chi'), modeSeg, listPane, usersPane),
+          el('div', { class: 'pst-step' }, el('h3', null, 'Cosa'), fld('Oggetto', subj), fld('Testo', text), nomeChip)),
+        el('div', { class: 'pst-ed-r' }, el('h3', null, 'Anteprima'), pv,
+          el('p', { class: 'muted pst-hint' }, 'Le email partono da sole, una ogni 1,5-4 minuti dalla casella scelta. Chi risponde lo trovi in Posta, in «Risposte».'))),
+      err,
+      el('div', { class: 'row pst-modal-f' }, delB, el('span', { class: 'grow' }), btn('Chiudi', () => m.close()), saveB, testB, goB));
+    paintMode(); paintSegs(); paintList2(); paintPv(); paintGo();
+    setTimeout(() => (name.value ? text : name).focus(), 30);
+  }
+  async function loadSigOf(id) { if (P.sig[id]) return; const r = await call('sig', { id }); P.sig[id] = { sig: r.sig || {}, logo: r.logo || null }; }
+
+  function campDetail(R) {
+    const c = R.campaign;
+    const m = modal(c.name, 'pst-camp-det');
+    const recs = R.recipients || [];
+    const cnt = (f) => recs.filter(f).length;
+    const sent = cnt((r) => r.sent_at), replied = cnt((r) => r.replied_at), bounced = cnt((r) => r.bounced_at || r.status === 'rifiutata'), errs = cnt((r) => r.status === 'errore'), queued = cnt((r) => r.status === 'in_coda'), skipped = cnt((r) => r.status === 'saltata');
+    const [st, cls] = CAMP_ST[c.status] || [c.status, 'no'];
+    let filt = 'tutti', all = false;
+    const tbl = el('div', { class: 'tblwrap pst-recs' });
+    const F = { tutti: () => true, risposte: (r) => r.replied_at, problemi: (r) => r.status === 'errore' || r.status === 'rifiutata' || r.bounced_at, coda: (r) => r.status === 'in_coda' };
+    const fseg = el('div', { class: 'seg' });
+    const paintT = () => {
+      rc(fseg, ...[['tutti', 'Tutti'], ['risposte', 'Hanno risposto'], ['problemi', 'Non arrivate'], ['coda', 'In coda']].map(([k, l]) => el('button', { type: 'button', 'aria-pressed': String(filt === k), onclick: () => { filt = k; all = false; paintT(); } }, l)));
+      const L = recs.filter(F[filt]), show = all ? L : L.slice(0, 200);
+      rc(tbl, L.length ? el('table', { class: 'tbl' }, el('tbody', null, ...show.map((r) => {
+        const [s, sc] = r.replied_at ? ['Ha risposto', 'done'] : r.bounced_at ? ['Tornata indietro', 'bad'] : REC_ST[r.status] || [r.status, 'no'];
+        return el('tr', null, el('td', null, el('b', null, r.name || r.email), r.name ? el('div', { class: 'muted pst-sm' }, r.email) : null),
+          el('td', null, el('span', { class: 'pill ' + sc, title: r.error || '' }, s)),
+          el('td', { class: 'muted hide-m' }, r.replied_at ? 'risposta ' + when(r.replied_at) : r.sent_at ? 'inviata ' + when(r.sent_at) : ''),
+          el('td', { class: 'muted hide-m pst-sm' }, r.error || ''));
+      }))) : el('p', { class: 'muted' }, 'Nessuno qui.'),
+      L.length > show.length ? btn('Mostra tutti (' + n0(L.length) + ')', () => { all = true; paintT(); }, 'sm') : null);
+    };
+    const act = [];
+    if (c.status === 'attiva') act.push(btn('Metti in pausa', async () => { try { await call('campaign_state', { id: c.id, action: 'pausa' }); m.close(); toast('In pausa'); reloadCamps(); } catch (x) { toast(explain(x)); } }));
+    if (c.status === 'in_pausa') act.push(btn('Riprendi', async () => { try { await call('campaign_state', { id: c.id, action: 'riprendi' }); m.close(); toast('Ripresa'); reloadCamps(); } catch (x) { toast(explain(x)); } }, 'primary'));
+    act.push(btn('Duplica', () => { m.close(); campEditor(R, true); }));
+    if (c.status !== 'attiva') act.push(btn('Elimina', async (e) => { if (!armed(e, 'Conferma: elimina')) return; try { await call('campaign_remove', { id: c.id }); m.close(); toast('Campagna eliminata'); reloadCamps(); } catch (x) { toast(explain(x)); } }, 'ghost pst-danger'));
+    const kpi = (v, l, sub, hot) => el('div', { class: 'kpi' + (hot ? ' hot' : '') }, el('b', null, v), el('span', null, l), sub ? el('small', null, sub) : null);
+    m.box.append(
+      el('div', { class: 'row' }, el('span', { class: 'pill ' + cls }, st), el('span', { class: 'muted' }, 'Da ' + (c.box_email || 'nessuna casella') + (c.started_at ? ' · partita ' + when(c.started_at) : '') + (c.finished_at ? ' · finita ' + when(c.finished_at) : ''))),
+      c.status === 'attiva' && !c.box_email ? el('div', { class: 'pst-note bad' }, 'La casella di questa campagna è stata scollegata: non parte più niente.') : null,
+      el('div', { class: 'pst-kpis' }, kpi(n0(sent) + ' / ' + n0(R.total), 'inviate'), kpi(n0(replied), 'risposte', sent ? pct(replied, sent) : ''), kpi(n0(bounced), 'non consegnate', sent ? pct(bounced, sent) : '', bounced && sent && bounced / sent > 0.05),
+        kpi(n0(queued), 'in coda'), errs ? kpi(n0(errs), 'errori', null, true) : null, skipped ? kpi(n0(skipped), 'saltate', 'disiscritti') : null),
+      R.total > recs.length ? el('p', { class: 'muted pst-hint' }, 'Numeri e lista sulle prime ' + n0(recs.length) + ' persone di ' + n0(R.total) + '.') : null,
+      el('details', { class: 'box pst-msgpv' }, el('summary', null, 'L\'email: ' + (c.subject || '')), el('div', { class: 'pst-text' }, c.body || '')),
+      el('div', { class: 'row' }, fseg), tbl,
+      el('div', { class: 'row pst-modal-f' }, el('span', { class: 'grow' }), ...act));
+    paintT();
+  }
+
+  // ---------------------------------------------------------------- Qualità invio
+  function qualitaBody(err) {
+    const Q = P.qual;
+    const per = el('div', { class: 'seg' }, ...[[7, '7 giorni'], [30, '30 giorni'], [90, '90 giorni']].map(([d, l]) => el('button', { type: 'button', 'aria-pressed': String(P.qdays === d), onclick: () => { if (P.qdays === d) return; P.qdays = d; P.qual = null; paintNow(); fetchTab('qualita').then(paintNow, (e) => { S.err = explain(e); paintNow(); }); } }, l)));
+    if (!Q) return pad(err, el('div', { class: 'row' }, per), err ? null : loading());
+    const T = Q.totals || {};
+    const kpi = (v, l, sub, cls) => el('div', { class: 'kpi' + (cls ? ' ' + cls : '') }, el('b', null, v), el('span', null, l), sub ? el('small', null, sub) : null);
+    const refusedRate = +T.sent ? T.refused / T.sent : 0;
+    const domBad = (Q.domains || []).filter((d) => !d.managed && !d.unknown && (!d.spf.ok || !d.dkim.ok || !d.dmarc.ok));
+    const boxBad = (Q.boxes || []).filter((b) => b.status === 'errore');
+    const advice = boxBad.length ? ['bad', boxBad.length === 1 ? boxBad[0].email + ' è da ricollegare: da lì non parte e non si legge niente.' : boxBad.length + ' caselle sono da ricollegare.']
+      : +T.sent >= 20 && refusedRate > 0.05 ? ['bad', 'Più del 5% delle email non arriva: togli dalle liste gli indirizzi non consegnati prima di mandare altro, altrimenti i provider ti mandano nello spam.']
+      : domBad.length ? ['warn', 'Sistema il DNS qui sotto: senza SPF, DKIM e DMARC le email finiscono più facilmente nello spam.']
+      : +T.sent ? ['ok', 'Tutto in ordine: le email arrivano e i domini sono a posto.'] : ['ok', 'Ancora nessuna campagna in questo periodo. I domini li controllo lo stesso qui sotto.'];
+    const oq = el('input', { class: 'search', type: 'search', placeholder: 'Cerca un\'email', value: P.oq, 'aria-label': 'Cerca tra i disiscritti' });
+    oq.addEventListener('input', debounce(() => { P.oq = oq.value.trim(); call('quality', { days: P.qdays, q: P.oq, dns: false }).then((r) => { P.qual.optouts = r.optouts; paintOpt(); }, (e) => toast(explain(e))); }, 400));
+    const add = el('input', { class: 'search', type: 'email', placeholder: 'nome@esempio.it', 'aria-label': 'Email da disiscrivere', autocapitalize: 'off', spellcheck: 'false' });
+    const optBox = el('div');
+    const paintOpt = () => {
+      const O = P.qual.optouts || {};
+      const list = O.list || [];
+      rc(optBox, list.length ? el('div', { class: 'tblwrap' }, el('table', { class: 'tbl' }, el('tbody', null, ...list.map((o) => el('tr', null,
+        el('td', null, o.email), el('td', { class: 'muted hide-m' }, o.src === 'risposta' ? 'Ha risposto «Disiscrivimi»' : o.src === 'a mano' ? 'Aggiunto a mano' : 'Dal link nell\'email'),
+        el('td', { class: 'muted' }, when(o.at)),
+        el('td', null, btn('Riattiva', async (e) => {
+          if (!armed(e, 'Conferma')) return;
+          try { await call('optout_remove', { email: o.email }); toast('Di nuovo nelle liste'); O.list = list.filter((x) => x !== o); O.total = Math.max(0, (+O.total || 1) - 1); paintOpt(); } catch (x) { toast(explain(x)); }
+        }, 'sm ghost', { title: 'Torna a ricevere le email: fallo solo se te l\'ha chiesto' }))))))) : el('p', { class: 'muted' }, P.oq ? 'Nessuno con questa email.' : 'Ancora nessuno.'));
+    };
+    paintOpt();
+    const domCard = (d) => {
+      if (d.managed) return el('div', { class: 'pst-dom' }, el('b', null, d.domain), el('span', { class: 'muted' }, 'Dominio del provider: SPF, DKIM e DMARC li gestisce lui. Per campagne grandi conviene un dominio tuo.'));
+      if (d.unknown) return el('div', { class: 'pst-dom' }, el('b', null, d.domain), el('span', { class: 'muted' }, 'Non riesco a leggere il DNS adesso: riprova tra poco.'));
+      const chip = (okv, l, title) => el('span', { class: 'pst-ck ' + (okv ? 'ok' : 'bad'), title: title || '' }, el('i'), l);
+      const notes = [d.spf.ok ? null : d.spf.note, d.dkim.ok ? null : d.dkim.note, d.dmarc.ok ? (d.dmarc.note || null) : d.dmarc.note, d.mx && !d.mx.ok ? 'Il dominio non ha record MX: le risposte potrebbero non arrivare.' : null].filter(Boolean);
+      return el('div', { class: 'pst-dom' }, el('b', null, d.domain),
+        el('div', { class: 'pst-cks' }, chip(d.spf.ok, 'SPF', d.spf.value), chip(d.dkim.ok, 'DKIM', d.dkim.selector ? 'selettore ' + d.dkim.selector : ''), chip(d.dmarc.ok, 'DMARC' + (d.dmarc.policy ? ' (p=' + d.dmarc.policy + ')' : ''), d.dmarc.value), d.mx ? chip(d.mx.ok, 'MX', (d.mx.hosts || []).join(', ')) : null),
+        notes.length ? el('ul', { class: 'pst-notes' }, ...notes.map((n) => el('li', null, n))) : null);
+    };
+    const NF = Q.noonframe || {};
+    return pad(err,
+      el('div', { class: 'row' }, per, el('span', { class: 'grow' }), el('span', { class: 'muted pst-hint' }, 'Campagne di tutte le caselle')),
+      el('div', { class: 'mail-state ' + advice[0] }, el('i'), el('span', null, advice[1])),
+      el('div', { class: 'pst-kpis' },
+        kpi(n0(T.sent), 'inviate'),
+        kpi(n0(T.replied), 'risposte', +T.sent ? pct(T.replied, T.sent) + ' delle inviate' : null),
+        kpi(n0(T.refused), 'non consegnate', +T.sent ? pct(T.refused, T.sent) + (+T.bounced ? ' · ' + n0(T.bounced) + ' tornate indietro' : '') : null, refusedRate > 0.05 && +T.sent >= 20 ? 'hot' : ''),
+        kpi(n0((Q.optouts || {}).recent), 'disiscritti', 'in tutto ' + n0((Q.optouts || {}).total)),
+        kpi(n0(T.queued), 'in coda'), +T.errors ? kpi(n0(T.errors), 'errori', 'mai partite', 'hot') : null),
+      (Q.boxes || []).length ? el('section', { class: 'mail-sec' }, el('h2', null, 'Per casella'),
+        el('div', { class: 'tblwrap' }, el('table', { class: 'tbl pst-qt' },
+          el('thead', null, el('tr', null, ...['Casella', 'Oggi', 'Inviate', 'Risposte', 'Non consegnate', 'Ricevute', 'Scritte da te', 'Lettura'].map((h, i) => el('th', { class: i > 1 && i < 7 ? 'hide-m' : null }, h)))),
+          el('tbody', null, ...Q.boxes.map((b) => el('tr', null,
+            el('td', null, el('b', null, b.email), el('div', { class: 'muted pst-sm' }, (KIND[b.kind] || b.kind) + ' · ' + (BOX_ST[b.status] || [b.status])[0])),
+            el('td', null, n0(b.sent_24h) + ' / ' + n0(b.daily_limit)),
+            el('td', { class: 'hide-m' }, n0(b.sent)),
+            el('td', { class: 'hide-m' }, n0(b.replied), +b.autos ? el('small', { class: 'muted' }, ' +' + n0(b.autos) + ' automatiche') : null),
+            el('td', { class: 'hide-m' + (+b.refused ? ' pst-bad' : '') }, n0(b.refused)),
+            el('td', { class: 'hide-m' }, n0(b.received)),
+            el('td', { class: 'hide-m' }, n0(b.manual)),
+            el('td', { class: b.sync_error ? 'pst-bad pst-sm' : 'muted pst-sm' }, b.sync_error ? b.sync_error : b.synced_at ? when(b.synced_at) : '—'))))))) : null,
+      el('section', { class: 'mail-sec' }, el('h2', null, 'Domini'),
+        el('p', { class: 'muted pst-lead' }, 'Se un dominio non ha SPF, DKIM e DMARC i provider (Gmail, Outlook) si fidano meno e mandano le email nello spam.'),
+        (Q.domains || []).length ? el('div', { class: 'pst-doms' }, ...Q.domains.map(domCard)) : el('p', { class: 'muted' }, 'Nessuna casella collegata.')),
+      el('section', { class: 'mail-sec' }, el('div', { class: 'row' }, el('h2', { class: 'grow' }, 'Disiscritti ', el('span', { class: 'muted' }, n0((Q.optouts || {}).total))), oq),
+        el('p', { class: 'muted pst-lead' }, 'Non ricevono più né le campagne né le email di NoonFrame. Valgono per tutte le caselle.'),
+        el('form', { class: 'row pst-addopt', novalidate: true, onsubmit: async (e) => {
+          e.preventDefault();
+          const v = add.value.trim().toLowerCase(); if (!EMAIL1.test(v)) { toast('Scrivi un\'email valida'); add.focus(); return; }
+          try { await call('optout_add', { email: v }); add.value = ''; toast('Non riceverà più email'); const r = await call('quality', { days: P.qdays, q: P.oq, dns: false }); P.qual.optouts = r.optouts; P.qual.totals = r.totals; paintNow(); } catch (x) { toast(explain(x)); }
+        } }, add, el('button', { class: 'btn sm', type: 'submit' }, 'Disiscrivi')),
+        optBox),
+      el('section', { class: 'mail-sec' }, el('h2', null, 'Email di NoonFrame'),
+        el('p', { class: 'muted pst-lead' }, 'Quelle che partono da team@noonframe.com (agli utenti dell\'app e automatiche), nello stesso periodo.'),
+        el('div', { class: 'pst-kpis' }, kpi(n0(NF.sent), 'consegnate al servizio'), kpi(n0(NF.failed), 'non riuscite', null, +NF.failed ? 'hot' : ''), kpi(n0(NF.pending), 'in coda adesso'))));
+  }
+
+  // ---------------------------------------------------------------- Di NoonFrame (le parti di prima: email agli utenti dell'app e automatiche)
+  function nfBody(m, err) {
+    const C = S.cr;
+    if (!C) return pad(err, err ? null : loading());
+    const canSend = CAN('creators_send');
+    const tpls = (C.templates || []).filter((t) => tplKind(t) === 'email');
+    return pad(err,
+      el('p', { class: 'muted pst-lead' }, 'Le email che partono da team@noonframe.com: a gruppi di utenti dell\'app e quelle automatiche dopo l\'iscrizione. Le bozze valgono per tutte e due.'),
+      usersMailBox(m, C, canSend, C.queue || {}), dripBox(m, C, canSend),
+      el('section', { class: 'mail-sec' }, el('h2', null, 'Bozze'),
+        el('div', { class: 'tpl-grid' }, ...(tpls.length ? tpls.map((t) => el('button', { class: 'tpl-card', type: 'button', onclick: () => templateModal(t, m) },
+          el('b', null, t.name), el('span', { class: 'tpl-sub' }, fillName(t.subject, 'Mario')), el('span', { class: 'tpl-body' }, fillName(t.body, 'Mario').slice(0, 160)),
+          el('small', { class: 'muted' }, 'Modificata ' + when(t.updated_at || t.created_at)))) : [el('div', { class: 'empty' }, el('b', null, 'Nessuna bozza'), el('p', null, 'Scrivi la prima: usa {nome} dove va il nome della persona.'))]))));
+  }
+
+  // ---------------------------------------------------------------- registrazione
+  // posta nuova mentre la scheda Posta e' aperta: un controllo al minuto (la funzione legge le caselle ogni 2 minuti)
+  setInterval(() => {
+    if (!READY || !here() || P.tab !== 'posta' || document.visibilityState !== 'visible' || document.querySelector('.modal-bg') || !P.threads) return;
+    Promise.all([loadAll(), loadThreads()]).then(() => { paintList(); paintTabCount(); }, () => {});
+  }, 60000);
+  // solo il numero sulla scheda «Posta», senza ridisegnare la pagina (la risposta che stai scrivendo resta dov'e')
+  function paintTabCount() {
+    const b = here() && document.querySelector('.pst-tabs [role="tab"]'); if (!b) return;
+    let s = b.querySelector('.pst-n'); const n = unread();
+    if (!n) { if (s) s.remove(); return; }
+    if (!s) { s = el('span', { class: 'pst-n' }); b.append(s); }
+    s.textContent = n > 99 ? '99+' : String(n);
+  }
+
+  EXT.push({
+    match: (v) => v === 'mail',
+    allowed: () => CAN('posta') || CAN('creators'),
+    load: async (v, force) => {
+      const t = P.tab = curTab();
+      if (t !== 'noonframe') {
+        if (!P.all) { const c = await cached('all'); if (c && !P.all) { P.all = c.v; paintBadge(); paintNow(); } }
+        if (t === 'posta' && !P.threads && P.view === 'arrivo' && !P.box && !P.q) { const c = await cached('threads'); if (c && !P.threads) { P.threads = c.v.threads; P.more = c.v.more; P.tk = tkey(); paintNow(); } }
+      }
+      await fetchTab(t, force);
+    },
+    render: renderPosta,
+    onEnter: () => {
+      // ritorno da «Collega con Microsoft»: ?casella=collegata oppure ?casella=errore&motivo=...
+      const q = new URLSearchParams(location.search), c = q.get('casella');
+      if (c) {
+        const why = q.get('motivo') || '';
+        q.delete('casella'); q.delete('motivo');
+        history.replaceState(null, '', location.pathname + (q.toString() ? '?' + q : '') + location.hash);
+        if (CAN('posta')) { S.view = 'mail'; P.tab = 'caselle'; P.flash = c === 'collegata' ? { ok: true, text: 'Casella Microsoft collegata: la posta arriva tra un minuto.' } : { ok: false, text: why || 'Il collegamento con Microsoft non è riuscito: riprova.' }; }
+      }
+      // numero delle email da leggere nel menu: subito dal dispositivo, dal server se e' vecchio di oltre 10 minuti
+      if (CAN('posta')) cached('all').then((x) => { if (x && !P.all) { P.all = x.v; paintBadge(); } if (!x || Date.now() - x.at > 10 * 60e3) loadAll().catch(() => {}); });
+    },
+    onLoad: () => paintBadge(),
+  });
+})();
