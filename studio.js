@@ -1,5 +1,5 @@
 // ==================================================================
-// studio.js — le sezioni della società: Home, una pagina per ogni app partner e i Lead dal sito,
+// studio.js — le sezioni della società: Home, una pagina per ogni app nostra oltre a NoonFrame e i Lead dal sito,
 // più il guscio del pannello (menu a gruppi sul computer; barra in alto con le notifiche, schede in basso e menu a foglio sul telefono).
 // Si appoggia ad app.js (el, sql, S, CAN, rc, head, toast, num, ...), caricato prima. Tutto resta dentro questa funzione,
 // così niente si scontra con i nomi di app.js. Le sezioni si registrano in EXT (vedi app.js).
@@ -241,7 +241,7 @@
     const hd = document.querySelector('.nav-h[data-g="app"]'); if (!hd) return;
     document.querySelectorAll('.nav-app').forEach((b) => b.remove());
     let after = hd;
-    // NoonFrame (l'app interna) ha il suo gruppo nel menu: qui solo le app partner non nascoste
+    // NoonFrame ha il suo gruppo nel menu: qui le altre app nostre non nascoste (da dicembre 2026 niente app partner, solo app fatte da noi)
     for (const a of shown(S.apps).filter((x) => x.source !== 'interno')) {
       const b = el('button', { class: 'nav-i nav-app', type: 'button', 'data-view': 'app:' + a.id, 'data-perm': 'launch', onclick: () => go('app:' + a.id) }, appMark(a, 'sm'), a.name);
       after.after(b); after = b;
@@ -457,7 +457,7 @@
       onclick: () => { if (v) PREFS.start = v; else delete PREFS.start; savePrefs(); paintChips(); } }, l)));
     paintChips();
     const BLOCKS = [['hero', 'NoonFrame in grande', 'Entrate al mese, abbonati, obiettivo'], ['sales', 'Vendite', 'Nuovi abbonamenti, rinnovi, ricariche'],
-      ['people', 'Persone', 'Iscritti, uso dell\'app, visite al sito'], ['partners', 'App partner', 'Le altre app del gruppo']];
+      ['people', 'Persone', 'Iscritti, uso dell\'app, visite al sito'], ['partners', 'Le tue app', 'Le altre app che creiamo, oltre a NoonFrame']];
     const list = el('div', { class: 'prof-list' });
     const paintList = () => rc(list, ...BLOCKS.filter(([k]) => k !== 'sales' || CAN('money')).map(([k, l, sub]) => el('button', { class: 'tgl', type: 'button', role: 'switch', 'aria-checked': String(!homeHidden(k)),
       onclick: () => { const h = new Set(PREFS.hide || []); if (h.has(k)) h.delete(k); else h.add(k); PREFS.hide = [...h]; savePrefs(); paintList(); if (S.view === 'home') render(); } },
@@ -634,8 +634,8 @@
     if (S.err) { rc(body, el('div', { class: 'err' }, S.err)); return; }
     const D = S.st; if (!D) { rc(body, el('div', { class: 'loading' }, 'Caricamento…')); return; }
     const apps = shown(D.apps);
-    const own = apps.filter((a) => a.source === 'interno'), partners = apps.filter((a) => a.source !== 'interno');
-    const showP = partners.length && !homeHidden('partners');
+    const own = apps.filter((a) => a.source === 'interno'), others = apps.filter((a) => a.source !== 'interno');
+    const showP = others.length && !homeHidden('partners');
     const none = homeHidden('hero') && (homeHidden('sales') || !CAN('money')) && homeHidden('people') && !showP;
     rc(body, el('div', { class: 'ov hm' },
       D.see ? sumRow(apps) : null,
@@ -644,7 +644,7 @@
       homeHidden('people') ? null : peopleSec(),
       none ? el('div', { class: 'st-empty' }, el('b', null, 'La tua Home è vuota'), el('p', null, 'Hai nascosto tutti i riquadri.'),
         el('button', { class: 'btn', type: 'button', onclick: profileModal }, 'Scegli cosa vedere')) : null,
-      showP ? el('section', { class: 'hm-sec' }, el('div', { class: 'hm-sec-h' }, el('h2', { class: 'td-h' }, 'App partner')), el('div', { class: 'st-apps' }, ...partners.map((a) => appCard(a, D)))) : null,
+      showP ? el('section', { class: 'hm-sec' }, el('div', { class: 'hm-sec-h' }, el('h2', { class: 'td-h' }, 'Le tue app')), el('div', { class: 'st-apps' }, ...others.map((a) => appCard(a, D)))) : null,
       D.see ? null : el('p', { class: 'st-note' }, 'I numeri delle app li vede chi ha il permesso "Numeri".')));
   }
   const perLabel = () => ({ today: 'oggi', 7: 'negli ultimi 7 giorni', 30: 'negli ultimi 30 giorni' })[S.tper] || '';
@@ -740,12 +740,11 @@
   }
   function appCard(a, D) {
     const k = a.k, pv = a.prev;
-    const kind = a.kind === 'nostra' ? 'Nostra' : 'Partner';
-    const kids = [el('div', { class: 'st-app-h' }, appMark(a), el('div', null, el('b', null, a.name), a.tagline ? el('small', null, a.tagline) : null), el('span', { class: 'st-kind' }, kind))];
+    const kids = [el('div', { class: 'st-app-h' }, appMark(a), el('div', null, el('b', null, a.name), a.tagline ? el('small', null, a.tagline) : null))];
     if (!D.see) { kids.push(el('div', { class: 'st-foot' }, 'Apri per vedere la pagina dell\'app')); }
     else if (!k) {
       kids.push(el('div', { class: 'st-empty', style: 'padding:14px' }, el('b', null, 'Ancora nessun numero'),
-        el('p', { style: 'font-size:12.5px' }, a.source === 'api' ? 'La chiave per il loro server c\'è: i numeri arrivano al primo invio.' : 'Scrivili a mano o collega il loro server dalla pagina dell\'app.')));
+        el('p', { style: 'font-size:12.5px' }, a.source === 'api' ? 'La chiave per il server dell\'app c\'è: i numeri arrivano al primo invio.' : 'Scrivili a mano o collega il server dell\'app dalla sua pagina.')));
     } else {
       const series = (a.series || []).filter((r) => r.mrr != null).map((r) => +r.mrr);
       const dm = pv ? pctDelta(k.mrr, pv.mrr) : null;
@@ -773,10 +772,10 @@
     if (a.source === 'interno') return 'Dal database di NoonFrame, in tempo reale';
     if (!k) return '';
     const d = k.d ? 'dato del ' + longDay(k.d) : '';
-    return (k.src === 'api' ? 'Dal loro server' : 'Scritto a mano') + (d ? ', ' + d : '');
+    return (k.src === 'api' ? 'Dal server dell\'app' : 'Scritto a mano') + (d ? ', ' + d : '');
   }
 
-  // ---------------------------------------------------------------- pagina di un'app (le partner; NoonFrame ha il suo gruppo nel menu)
+  // ---------------------------------------------------------------- pagina di un'app nostra (NoonFrame ha il suo gruppo nel menu)
   function renderApp(main) {
     const id = S.view.slice(4);
     const D = S.appd[id];
@@ -786,18 +785,18 @@
     const btns = [];
     if (edit && a.source !== 'interno') {
       btns.push(el('button', { class: 'btn primary', type: 'button', onclick: () => metricsModal(a, D, null) }, 'Scrivi i numeri'));
-      btns.push(el('button', { class: 'btn', type: 'button', onclick: () => connModal(a, D) }, a.source === 'api' ? 'Server collegato' : 'Collega il loro server'));
+      btns.push(el('button', { class: 'btn', type: 'button', onclick: () => connModal(a, D) }, a.source === 'api' ? 'Server collegato' : 'Collega il server'));
     }
     if (edit) btns.push(el('button', { class: 'btn ghost', type: 'button', onclick: () => appModal(D.app) }, 'Modifica'));
     const hdr = el('div', { class: 'head st-apphead', style: '--ac:' + a.color },
-      el('div', { class: 'ttl' }, el('div', { class: 'st-ah' }, appMark(a, 'lg'), el('h1', null, a.name), el('span', { class: 'st-kind' }, a.kind === 'nostra' ? 'Nostra' : 'Partner')),
+      el('div', { class: 'ttl' }, el('div', { class: 'st-ah' }, appMark(a, 'lg'), el('h1', null, a.name)),
         el('p', null, [a.tagline, a.site ? a.site.replace(/^https:\/\//, '') : null].filter(Boolean).join(' — '))), ...btns);
     const body = el('div', { class: 'body' });
     rc(main, hdr, body);
     if (S.err) { rc(body, el('div', { class: 'err' }, S.err)); return; }
     if (!D) { rc(body, el('div', { class: 'loading' }, 'Caricamento…')); return; }
     if (a.source === 'interno') { renderNoonFrame(body, a); return; }
-    renderPartner(body, a, D);
+    renderOwn(body, a, D);
   }
   function latestBy(rows) {
     const out = {}, at = {};
@@ -827,7 +826,7 @@
       CAN('launch') ? growthBox() : null,
       el('p', { class: 'st-note' }, 'I numeri di NoonFrame arrivano dal suo database, senza gli account del team e di prova.')));
   }
-  function renderPartner(body, a, D) {
+  function renderOwn(body, a, D) {
     const rows = D.rows || [];
     const last = rows[rows.length - 1] || null;
     const L = latestBy(rows), prev = prevBy(rows, L.at);
@@ -835,9 +834,9 @@
     if (!rows.length) {
       rc(body, el('div', { class: 'ov' },
         el('div', { class: 'st-empty' }, el('b', null, 'Ancora nessun numero di ' + a.name),
-          el('p', null, D.can_edit ? 'Puoi scriverli a mano (MRR, abbonati, utenti) quando li hai, oppure collegare il loro server: una chiamata al giorno e i grafici si riempiono da soli.' : 'Quando qualcuno del team scrive i numeri o collega il loro server, qui compaiono MRR, abbonati e utenti.'),
+          el('p', null, D.can_edit ? 'Puoi scriverli a mano (MRR, abbonati, utenti) quando li hai, oppure collegare il server dell\'app: una chiamata al giorno e i grafici si riempiono da soli.' : 'Quando qualcuno del team scrive i numeri o collega il server dell\'app, qui compaiono MRR, abbonati e utenti.'),
           D.can_edit ? el('div', { class: 'row' }, el('button', { class: 'btn primary', type: 'button', onclick: () => metricsModal(a, D, null) }, 'Scrivi i primi numeri'),
-            el('button', { class: 'btn', type: 'button', onclick: () => connModal(a, D) }, 'Collega il loro server')) : null),
+            el('button', { class: 'btn', type: 'button', onclick: () => connModal(a, D) }, 'Collega il server')) : null),
         goalsCard(a, D, null), conn));
       return;
     }
@@ -847,7 +846,7 @@
     const chartBox = el('section', { class: 'card st-chartcard', style: '--ac:' + a.color });
     const paint = () => {
       const M = APP_M.find((x) => x[0] === m);
-      const pts = rows.filter((r) => r[m] != null).map((r) => ({ d: r.d, v: +r[m], note: r.src === 'api' ? 'dal loro server' : 'a mano' }));
+      const pts = rows.filter((r) => r[m] != null).map((r) => ({ d: r.d, v: +r[m], note: r.src === 'api' ? 'dal server' : 'a mano' }));
       const g = m === 'mrr' ? nextGoal(D.app.goals, L.k.mrr) : null;
       const tabs = el('div', { class: 'st-tabs', role: 'tablist' }, ...avail.map(([k, l]) => el('button', { type: 'button', role: 'tab', 'aria-selected': String(k === m), onclick: () => { m = k; S.apm[a.id] = k; paint(); } }, l)));
       const lastPt = pts[pts.length - 1];
@@ -866,7 +865,7 @@
         el('td', null, el('span', { class: 'st-src' + (r.src === 'api' ? ' api' : '') }, r.src === 'api' ? 'server' : 'a mano')))))));
     rc(body, el('div', { class: 'ov' },
       kpiRow(L.k, prev, a.color, L.at, last.d),
-      el('p', { class: 'st-note', style: 'margin-top:-8px' }, 'Ultimo dato del ' + longDay(last.d) + (last.src === 'api' ? ', arrivato dal loro server.' : ', scritto a mano.')),
+      el('p', { class: 'st-note', style: 'margin-top:-8px' }, 'Ultimo dato del ' + longDay(last.d) + (last.src === 'api' ? ', arrivato dal server dell\'app.' : ', scritto a mano.')),
       chartBox,
       goalsCard(a, D, L.k),
       el('section', { class: 'card' }, el('h2', null, 'Tutti i dati', D.can_edit ? el('span', { class: 'muted', style: 'font-weight:500;font-size:12px' }, 'Clicca una riga per correggerla') : null), tbl),
@@ -876,7 +875,7 @@
     const gs = ((D.app && D.app.goals) || []).filter((g) => +g.mrr > 0);
     if (!D.can_own || !gs.length) return null;
     const mrr = last ? +last.mrr || 0 : 0;
-    return el('section', { class: 'card' }, el('h2', null, 'Obiettivi dell\'accordo', D.app.stake ? el('span', { class: 'muted', style: 'font-weight:500;font-size:12px' }, D.app.stake) : null),
+    return el('section', { class: 'card' }, el('h2', null, 'Obiettivi'),
       el('div', { style: 'display:grid;gap:12px' }, ...gs.map((g) => {
         const done = mrr >= +g.mrr, p = Math.max(0, Math.min(100, mrr / g.mrr * 100));
         return el('div', { class: 'st-goal', style: '--ac:' + a.color },
@@ -889,11 +888,11 @@
     if (!D.can_edit) return null;
     const ap = D.app;
     const state = ap.source === 'api'
-      ? el('div', { class: 'st-state ' + (ap.last_push ? 'ok' : 'wait') }, el('i'), el('span', null, ap.last_push ? 'Collegato: l\'ultimo invio dal loro server è arrivato ' + when(ap.last_push) + '.' : 'La chiave c\'è (finisce con …' + ap.token_hint + '), ma dal loro server non è ancora arrivato niente.'))
+      ? el('div', { class: 'st-state ' + (ap.last_push ? 'ok' : 'wait') }, el('i'), el('span', null, ap.last_push ? 'Collegato: l\'ultimo invio dal server è arrivato ' + when(ap.last_push) + '.' : 'La chiave c\'è (finisce con …' + ap.token_hint + '), ma dal server non è ancora arrivato niente.'))
       : el('div', { class: 'st-state' }, el('i'), el('span', null, 'Per ora i numeri si scrivono a mano.'));
     return el('section', { class: 'card st-conn' }, el('h2', { style: 'margin:0' }, 'Da dove arrivano i numeri'), state,
-      el('p', { class: 'st-note' }, 'Con la chiave il loro server manda ogni giorno MRR, abbonati e utenti a questo pannello: niente accessi al loro database, solo i numeri.'),
-      el('div', { class: 'row' }, el('button', { class: 'btn', type: 'button', onclick: () => connModal(a, D) }, ap.source === 'api' ? 'Istruzioni e chiave' : 'Collega il loro server')));
+      el('p', { class: 'st-note' }, 'Con la chiave il server dell\'app manda ogni giorno MRR, abbonati e utenti a questo pannello: niente accessi al suo database, solo i numeri.'),
+      el('div', { class: 'row' }, el('button', { class: 'btn', type: 'button', onclick: () => connModal(a, D) }, ap.source === 'api' ? 'Istruzioni e chiave' : 'Collega il server')));
   }
   async function reloadApp(id) { try { S.appd[id] = await sql('app', { id }); S.st = null; S.err = null; } catch (e) { toast(explain(e)); } if (S.view === 'app:' + id) render(); }
 
@@ -935,7 +934,7 @@
   }
 
   function devText(a, token) {
-    return 'Ciao! Per vedere i numeri di ' + a.name + ' nel nostro pannello ci basta una chiamata al giorno dal vostro server (va bene un cron alle 6 di mattina).\n\n'
+    return 'Per vedere i numeri di ' + a.name + ' nel pannello basta una chiamata al giorno dal server dell\'app (va bene un cron alle 6 di mattina).\n\n'
       + 'URL: ' + PUSH_URL + '\n'
       + 'Header: apikey: ' + SB_KEY + '\n'
       + 'Header: Content-Type: application/json\n\n'
@@ -978,7 +977,7 @@
       bt.disabled = false;
     } }, ap.source === 'api' ? 'Crea una chiave nuova' : 'Crea la chiave');
     stModal('Collega il server di ' + a.name, [
-      el('p', { style: 'margin:0;color:var(--text2)' }, 'Il loro server manda i numeri una volta al giorno con una chiave che crei qui. La chiave serve solo a scrivere i numeri di ' + a.name + ': non apre nient\'altro del pannello.'),
+      el('p', { style: 'margin:0;color:var(--text2)' }, 'Il server dell\'app manda i numeri una volta al giorno con una chiave che crei qui. La chiave serve solo a scrivere i numeri di ' + a.name + ': non apre nient\'altro del pannello.'),
       tokBox,
       el('div', { class: 'row' }, mk, el('button', { class: 'btn', type: 'button', onclick: () => copy(devText(a, token), 'Istruzioni copiate: la chiave mandala a parte') }, 'Copia le istruzioni (senza chiave)')),
       el('details', { class: 'box', style: 'margin:0' }, el('summary', null, 'Esempio per lo sviluppatore'), code),
@@ -990,28 +989,28 @@
 
   function appModal(app) {
     const isNew = !app, own = CAN('founders');
-    app = app || { name: '', kind: 'partner', tagline: '', site: '', color: APP_COLORS[((S.apps || []).length) % APP_COLORS.length][0], stake: '', goals: [] };
+    app = app || { name: '', kind: 'nostra', tagline: '', site: '', color: APP_COLORS[((S.apps || []).length) % APP_COLORS.length][0], stake: '', goals: [] };
     const name = inp({ value: app.name, maxlength: '60', placeholder: 'Nome dell\'app' });
-    const kind = el('select', { class: 'search', disabled: app.id === 'noonframe' }, el('option', { value: 'nostra', selected: app.kind === 'nostra' }, 'Nostra (la facciamo noi)'), el('option', { value: 'partner', selected: app.kind === 'partner' }, 'Partner (ne abbiamo una quota)'));
+    // da dicembre 2026 le app sono solo nostre: niente scelta del tipo; le vecchie app partner tengono il loro tipo e la loro quota
+    const kind = app.kind === 'partner' ? 'partner' : 'nostra';
     const tag = inp({ value: app.tagline || '', maxlength: '140', placeholder: 'Cosa fa, in una riga' });
     const site = inp({ type: 'url', value: app.site || '', maxlength: '300', placeholder: 'https://…' });
     const cur = String(app.color || '').toUpperCase();
     const sw = el('div', { class: 'st-sw', role: 'radiogroup', 'aria-label': 'Colore dell\'app' }, ...APP_COLORS.map(([c, l], i) =>
       el('label', { title: l }, el('input', { type: 'radio', name: 'appcol', value: c, checked: cur === c || (!APP_COLORS.some((x) => x[0] === cur) && i === 0), 'aria-label': l }), el('span', { style: '--sc:' + c }))));
-    const stake = own ? inp({ value: app.stake || '', maxlength: '80', placeholder: 'es. 12% in vesting + bonus fino al 22%' }) : null;
     const goalsBox = el('div', { class: 'st-goals' });
     const goalRow = (g) => {
       const v = inp({ inputmode: 'decimal', value: g && g.mrr ? String(g.mrr) : '', placeholder: 'MRR (€)', style: 'width:120px' });
-      const l = inp({ value: (g && g.label) || '', maxlength: '60', placeholder: 'Cosa succede (es. +2% di quote)', style: 'flex:1' });
+      const l = inp({ value: (g && g.label) || '', maxlength: '60', placeholder: 'Nome del traguardo (facoltativo)', style: 'flex:1' });
       const r = el('div', { class: 'row' }, v, l, el('button', { class: 'iconbtn', type: 'button', title: 'Togli', 'aria-label': 'Togli obiettivo', onclick: () => r.remove() }, '×'));
       r._v = v; r._l = l; return r;
     };
     (app.goals || []).forEach((g) => goalsBox.append(goalRow(g)));
     const kids = [
-      el('div', { class: 'st-fields' }, fld('Nome', name), fld('Tipo', kind)),
+      fld('Nome', name),
       fld('Descrizione', tag), fld('Sito', site, 'Facoltativo'), fld('Colore', sw, 'Lo usano i grafici e il menu. I colori sono scelti per restare distinguibili tra loro.'),
     ];
-    if (own) kids.push(fld('Quota', stake, 'La vedi solo tu'), el('div', { class: 'fld' }, el('span', null, 'Obiettivi di MRR'), goalsBox,
+    if (own) kids.push(el('div', { class: 'fld' }, el('span', null, 'Obiettivi di MRR'), goalsBox,
       el('button', { class: 'btn sm', type: 'button', style: 'align-self:flex-start', onclick: () => goalsBox.append(goalRow(null)) }, '+ Obiettivo'),
       el('small', { class: 'muted' }, 'Compaiono come traguardi nella pagina dell\'app e nella Home. Li vedi solo tu.')));
     stModal(isNew ? 'Nuova app' : 'Modifica ' + app.name, kids, (close) => [
@@ -1020,10 +1019,10 @@
       }) : null,
       el('button', { class: 'btn', type: 'button', onclick: close }, 'Annulla'),
       el('button', { class: 'btn primary', type: 'button', onclick: async (e) => { const bt = e.currentTarget;
-        const arg = { op: 'app', id: isNew ? null : app.id, name: name.value.trim(), kind: kind.value, tagline: tag.value.trim(), site: site.value.trim(), color: (sw.querySelector('input:checked') || {}).value, title: name.value.trim() };
+        const arg = { op: 'app', id: isNew ? null : app.id, name: name.value.trim(), kind, tagline: tag.value.trim(), site: site.value.trim(), color: (sw.querySelector('input:checked') || {}).value, title: name.value.trim() };
         if (!arg.name) { toast('Scrivi il nome'); name.focus(); return; }
         if (own) {
-          arg.stake = stake.value.trim();
+          arg.stake = app.stake || '';   // il server la riscrive: si manda quella che c'è
           const goals = []; let bad = false;
           goalsBox.querySelectorAll('.row').forEach((r) => { const p = parseN(r._v.value, true); if (!p.ok || (r._v.value.trim() && !p.v)) bad = true; else if (p.v) goals.push({ mrr: p.v, label: r._l.value.trim() }); });
           if (bad) { toast('Controlla gli importi degli obiettivi'); return; }

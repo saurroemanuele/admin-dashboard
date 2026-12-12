@@ -1329,7 +1329,7 @@ const PERMS = [
   ['messages', 'Messaggi agli utenti', 'Pubblicare avvisi e novità nella home dell\'app'],
   ['beta', 'Aggiornamenti: controlla ora', 'Ricontrollare subito beta, stabile e installer'],
   ['team', 'Team e permessi', 'Aggiungere persone e vedere il registro delle azioni'],
-  ['apps', 'App del portafoglio', 'Aggiungere le app, scrivere i numeri delle app partner e collegare il loro server'],
+  ['apps', 'Le nostre app', 'Aggiungere le app, scriverne i numeri e collegarne il server'],
   ['satellite', 'Pagine satellite: gestirle tutte', 'Creare pagine e account e scrivere i numeri di tutte le pagine. Senza, ognuno aggiorna solo le pagine che gestisce'],
   ['sat_access', 'Pagine satellite: accessi', 'Vedere e cambiare email, telefono e password degli account. Ogni apertura resta nel registro. Lo decide solo il proprietario', 'satellite'],
   ['yunoly_leads', 'Lead dal sito', 'Investitori, founder e creator che scrivono da yunoly.com, con email e telefono. Lo decide solo il proprietario'],
