@@ -268,13 +268,11 @@
   async function loadApps(force) { if (force || !S.apps) S.apps = await sql('apps'); return S.apps; }
   async function navApps(force) {
     try { await loadApps(force); } catch (e) { return; }
-    const hd = document.querySelector('.nav-h[data-g="app"]'); if (!hd) return;
+    const sec = document.querySelector('.nav-g[data-g="prodotto"]'); if (!sec) return;
     document.querySelectorAll('.nav-app').forEach((b) => b.remove());
-    let after = hd;
-    // NoonFrame ha il suo gruppo nel menu: qui le altre app nostre non nascoste (da dicembre 2026 niente app partner, solo app fatte da noi)
+    // in fondo al reparto Prodotto le altre app nostre non nascoste (NoonFrame e' l'app di tutto il menu; da dicembre 2026 niente app partner)
     for (const a of shown(S.apps).filter((x) => x.source !== 'interno')) {
-      const b = el('button', { class: 'nav-i nav-app', type: 'button', 'data-view': 'app:' + a.id, 'data-perm': 'launch', onclick: () => go('app:' + a.id) }, appMark(a, 'sm'), a.name);
-      after.after(b); after = b;
+      sec.append(el('button', { class: 'nav-i nav-app', type: 'button', 'data-view': 'app:' + a.id, 'data-perm': 'launch', onclick: () => go('app:' + a.id) }, appMark(a, 'sm'), a.name));
     }
     paintMe(); applyFold(); markCurrent();
   }
@@ -288,7 +286,7 @@
   // Senza una scelta: Fatturato, Email, Segnalazioni; chi non ha un permesso riceve la sezione dopo nella lista.
   const HOME_T = ['home', 'Home'];
   const TAB_KEY = 'nf.admin.tabs';
-  const DEF_T = ['revenue', 'mail', 'reports', 'users', 'today', 'overview', 'status'];
+  const DEF_T = ['revenue', 'mail', 'reports', 'users', 'overview', 'status'];
   const SHORT_T = { overview: 'Uso', mail: 'Email', team: 'Team', shop: 'Crediti', apis: 'API', leads: 'Lead' };
   const navText = (b) => (b ? [...b.childNodes].filter((n) => n.nodeType === 3).map((n) => n.textContent).join('').trim() : '');
   function tabChoices() {   // le sezioni che questa persona puo' aprire, nell'ordine del menu
@@ -807,7 +805,7 @@
     if (!sh) { sh = el('div', { class: 'msheet', id: 'msheet', role: 'dialog', 'aria-label': 'Menu' }); document.body.append(sh); }
     if (!ME) return;
     const groups = []; let g = { hd: null, rows: [] };
-    for (const x of document.querySelectorAll('#nav > .nav-h, #nav > .nav-i')) {
+    for (const x of document.querySelectorAll('#nav .nav-h, #nav .nav-i')) {   // i reparti (.nav-g) e le loro voci, in ordine
       if (x.classList.contains('nav-h')) { if (g.rows.length) groups.push(g); g = { hd: x, rows: [] }; continue; }
       const v = x.dataset.view; if (x.hidden || !v || v === 'home' || !allowed(v)) continue;
       const bd = x.querySelector('.badge'), n = bd && !bd.hidden ? bd.textContent : '';
@@ -947,7 +945,7 @@
     const cmp = (now, before) => { const d = (+now || 0) - (+before || 0); return el('small', { class: 'td-cmp ' + (d > 0 ? 'td-up' : d < 0 ? 'td-dn' : '') }, (d > 0 ? '+' : '') + num(d) + ' rispetto a ' + prev); };
     const tile = (v, label, sub, view) => { const can = view && allowed(view);
       return el(can ? 'button' : 'div', { class: 'kpi td-k' + (can ? ' td-go' : ''), type: can ? 'button' : null, onclick: can ? () => go(view) : null }, el('b', null, num(v)), el('span', null, label), sub || null); };
-    return el('section', { class: 'hm-sec' }, secHead('Persone ' + perLabel(), 'Tutti i dettagli', 'today'),
+    return el('section', { class: 'hm-sec' }, secHead('Persone ' + perLabel(), 'Tutti gli utenti', 'users'),
       el('div', { class: 'kpis' },
         tile(T.signups, 'Nuovi iscritti', cmp(T.signups, T.signups_prev), 'users'),
         tile(T.active, 'Hanno usato l\'app', cmp(T.active, T.active_prev)),
@@ -1440,7 +1438,7 @@
       await Promise.all(jobs.filter(Boolean));
     },
     render: renderHome,
-    onEnter: () => { if (PREFS.start && allowed(PREFS.start)) S.view = PREFS.start; setupFold(); setupShell(); navApps(true); paintMeBtn(); setTimeout(maybeFirstInstall, 1200); },
+    onEnter: () => { if (PREFS.start && PREFS.start !== 'today' && allowed(PREFS.start)) S.view = PREFS.start; setupFold(); setupShell(); navApps(true); paintMeBtn(); setTimeout(maybeFirstInstall, 1200); },
     onLogin: (card) => {   // schermata "Accedi": sul telefono conviene installare prima di entrare (su iPhone l'app ha un accesso suo)
       if (!card || installed() || !(PHONE_OS() || MOBILE.matches)) return;
       card.append(el('button', { class: 'btn gate-inst', type: 'button', onclick: () => instGuide(false) }, I.inst(), 'Installa l\'app sul telefono'),

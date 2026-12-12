@@ -222,12 +222,12 @@ button.avatar:hover { opacity: .88; }
   box-shadow: 0 0 0 2px var(--search-bg); }
 .ntf-c[hidden] { display: none; }
 
-/* ---- menu a sinistra (computer). In alto Home, Email e Lead; poi i gruppi NoonFrame, Le tue app e Soldi, sempre aperti;
-   in fondo Team e permessi, lo stato dei servizi (sostituisce la voce «Stato») e «Riduci» */
-.nav { grid-column: 1; grid-row: 2; background: var(--bg); border-right: 1px solid var(--line); padding: 14px 12px 0; gap: 1px; overflow-x: hidden; overflow-y: auto; scrollbar-width: none; }
+/* ---- menu a sinistra (computer), diviso per reparti (dic 2026): Home in alto, poi un riquadro per reparto (Marketing, Clienti,
+   Prodotto, Vendite, Costi, Azienda) su fondo grigio chiaro; in fondo lo stato dei servizi (sostituisce la voce «Stato») e «Riduci» */
+.nav { grid-column: 1; grid-row: 2; background: var(--bg2); border-right: 1px solid var(--line); padding: 14px 12px 0; gap: 10px; overflow-x: hidden; overflow-y: auto; scrollbar-width: none; }
 .nav::-webkit-scrollbar { display: none; }
 .nav .brand, .nav-foot { display: none; }
-.nav-i { position: relative; flex: none; min-height: 36px; padding: 0 10px; border-radius: 10px; gap: 12px; font-weight: 500; font-size: 14px; color: var(--text2); white-space: nowrap; transition: background .12s, color .12s; }
+.nav-i { position: relative; flex: none; min-height: 34px; padding: 0 10px; border-radius: 10px; gap: 12px; font-weight: 500; font-size: 14px; color: var(--text2); white-space: nowrap; transition: background .12s, color .12s; }
 .nav-i svg { width: 18px; height: 18px; color: var(--text3); transition: color .12s; }
 .nav-i:hover { background: var(--hover); color: var(--text); }
 .nav-i:hover svg { color: var(--text); }
@@ -239,15 +239,18 @@ button.avatar:hover { opacity: .88; }
 .nav-i .badge[hidden] { display: none; }
 .nav-i[aria-current="page"] .badge { background: var(--bg); }
 .nav-i .badge.bad { background: var(--bug-soft); color: var(--bug); }
-.nav-h { display: flex; align-items: center; gap: 8px; flex: none; margin: 20px 10px 4px; padding: 0; border-top: 0; font-size: 12.5px; font-weight: 600; letter-spacing: 0; text-transform: none;
+.nav-h { display: flex; align-items: center; gap: 8px; flex: none; margin: 4px 10px 4px; padding: 0; border-top: 0; font-size: 11px; font-weight: 600; letter-spacing: .07em; text-transform: uppercase;
   color: var(--text3); white-space: nowrap; cursor: default; user-select: none; }
+/* un reparto: riquadro bianco con il bordo sottile; sparisce se non hai nessuna delle sue sezioni (app.js nasconde il titolo) */
+.nav-g { flex: none; display: flex; flex-direction: column; gap: 1px; padding: 6px; border: 1px solid var(--line); border-radius: 14px; background: var(--bg); }
+.nav-g:has(> .nav-h[hidden]) { display: none; }
+.nav > .nav-i:hover { background: var(--bg); }
 .nav-h:hover { color: var(--text3); }
 .nav-h::after { content: none; display: none; }
 .nav-h-ic { width: 16px; height: 16px; border-radius: 4px; flex: none; }
 /* in fondo: stato dei servizi (porta a Stato) e il tasto per ridurre il menu */
-.nav-end { position: sticky; bottom: 0; z-index: 1; display: flex; align-items: center; gap: 4px; margin: auto -12px 0; padding: 10px 12px 12px; background: var(--bg); border-top: 1px solid var(--line); }
+.nav-end { position: sticky; bottom: 0; z-index: 1; display: flex; align-items: center; gap: 4px; margin: auto -12px 0; padding: 10px 12px 12px; background: var(--bg2); border-top: 1px solid var(--line); }
 .nav { padding-bottom: 0; }
-.nav-i:last-of-type { margin-bottom: 16px; }
 .nav-st { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; min-height: 36px; padding: 0 10px; border: 0; border-radius: 10px; background: transparent; color: var(--text2);
   font: 500 13px/1.2 var(--font); text-align: left; cursor: pointer; transition: background .12s, color .12s; }
 .nav-st span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -255,10 +258,10 @@ button.avatar:hover { opacity: .88; }
 .nav-st.ok i { background: var(--ok); box-shadow: 0 0 0 3px var(--ok-soft); }
 .nav-st.bad { color: var(--bug); }
 .nav-st.bad i { background: var(--bug); box-shadow: 0 0 0 3px var(--bug-soft); }
-.nav-st:hover, .nav-st[aria-current="page"] { background: var(--hover); color: var(--text); }
+.nav-st:hover, .nav-st[aria-current="page"] { background: var(--bg); color: var(--text); }
 .nav-st.bad:hover { color: var(--bug); }
 .nav-railb { width: 36px; height: 36px; flex: none; display: grid; place-items: center; padding: 0; border: 0; border-radius: 10px; background: transparent; color: var(--text3); cursor: pointer; transition: background .12s, color .12s; }
-.nav-railb:hover { background: var(--hover); color: var(--text); }
+.nav-railb:hover { background: var(--bg); color: var(--text); }
 .nav-railb svg { width: 18px; height: 18px; transition: transform .2s; }
 .nav-tip { position: fixed; z-index: 90; transform: translateY(-50%); display: flex; align-items: center; gap: 8px; padding: 7px 10px; border-radius: 8px; background: var(--paper); color: var(--ink);
   font: 500 12.5px/1.2 var(--font); white-space: nowrap; pointer-events: none; box-shadow: var(--shadow); }
@@ -266,17 +269,17 @@ button.avatar:hover { opacity: .88; }
 .nav-tip[hidden] { display: none; }
 @media (min-width: 901px) {
   .app { transition: grid-template-columns .2s cubic-bezier(.2,0,0,1); }
-  /* «Team e permessi» scende in fondo, sopra lo stato dei servizi; titolo «Team e sistema» e voce «Stato» restano per il foglio del telefono */
-  .nav-h[data-g="team"], .nav-i[data-view="status"] { display: none; }
-  .nav-i[data-view="team"] { margin-top: auto; margin-bottom: 8px; }
-  .nav:has(.nav-i[data-view="team"]:not([hidden])) .nav-end { margin-top: 0; }
+  /* «Stato» resta per il foglio del telefono: sul computer c'e' la riga in fondo; senza «Team e permessi» il reparto Azienda sparisce */
+  .nav-i[data-view="status"] { display: none; }
+  .nav-g[data-g="azienda"]:not(:has(.nav-i[data-view="team"]:not([hidden]))) { display: none; }
   /* menu ridotto alle icone: le etichette compaiono passandoci sopra (.nav-tip) */
   body.rail .app { grid-template-columns: 68px minmax(0, 1fr); }
   body.rail .nav { padding-left: 10px; padding-right: 10px; }
   body.rail .nav-i { justify-content: center; gap: 0; padding: 0; font-size: 0; }
   body.rail .nav-i .badge { position: absolute; top: 6px; right: 9px; min-width: 0; width: 8px; height: 8px; padding: 0; font-size: 0; background: var(--accent); box-shadow: 0 0 0 2px var(--bg); }
   body.rail .nav-i .badge.bad { background: var(--bug); }
-  body.rail .nav-h { height: 1px; margin: 12px 8px; font-size: 0; gap: 0; background: var(--line); }
+  body.rail .nav-g { padding: 4px; border-radius: 12px; }
+  body.rail .nav-g > .nav-h { display: none; }
   body.rail .nav-h-ic { display: none; }
   body.rail .nav-end { flex-direction: column; margin-left: -10px; margin-right: -10px; padding: 8px 10px 12px; gap: 2px; }
   body.rail .nav-st { flex: none; width: 100%; justify-content: center; padding: 0; }

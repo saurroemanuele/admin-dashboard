@@ -20,7 +20,7 @@
 <link rel="preload" href="/fonts/host-grotesk-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/app.css?v=33">
 <link rel="stylesheet" href="/studio.css?v=3">
-<link rel="stylesheet" href="/yunoly.css?v=15">
+<link rel="stylesheet" href="/yunoly.css?v=16">
 <link rel="stylesheet" href="/posta.css?v=2">
 <link rel="stylesheet" href="/agenti.css?v=1">
 </head>
@@ -42,26 +42,40 @@
   <div class="nav-bg" id="navBg"></div>
   <nav class="nav" id="nav" aria-label="Sezioni">
     <div class="brand"><span class="brand-mk" id="brandMk" aria-hidden="true">Y</span><span class="brand-wm"><b id="brandName">Yunoly</b><small>Admin</small></span></div>
+    <!-- menu per reparti (dic 2026): ogni reparto è un riquadro; tieni .nav-h e .nav-i dentro il loro <section> (il foglio Menu del telefono li legge in quest'ordine) -->
     <button class="nav-i" type="button" data-view="home"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V20a1 1 0 0 0 1 1h4v-6h4v6h4a1 1 0 0 0 1-1V9.5"/></svg>Home</button>
-    <button class="nav-i" type="button" data-view="mail" data-perm="creators" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/></svg>Email</button>
     <button class="nav-i" type="button" data-view="agents" data-perm="agents" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="7" r="3"/><circle cx="17" cy="9" r="2.5"/><path d="M2 20c0-3.3 2.7-6 6-6s6 2.7 6 6M14.5 20c.2-2.6 1.4-4.6 4-4.6 1.9 0 3.5 1.6 3.5 4.6"/></svg>Agenti</button>
-    <button class="nav-i" type="button" data-view="leads" data-perm="yunoly_leads" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4h16v13H9l-5 4z"/><path d="M8 9h8M8 13h5"/></svg>Lead dal sito</button>
-    <div class="nav-h" data-g="noonframe"><img class="nav-h-ic" src="/apps/noonframe.png" alt="">NoonFrame</div>
-    <button class="nav-i" type="button" data-view="today" data-perm="launch" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>Oggi</button>
-    <button class="nav-i" type="button" data-view="users" data-perm="users" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="9" cy="8" r="4"/><path d="M2 21c0-4 3-7 7-7s7 3 7 7M17 3.5a4 4 0 0 1 0 8M22 21c0-3-1.5-5.5-4-6.5"/></svg>Utenti</button>
-    <button class="nav-i" type="button" data-view="reports" data-perm="reports" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 4h16v12H8l-4 4z"/></svg>Segnalazioni<span class="badge" id="badge" hidden></span></button>
-    <button class="nav-i" type="button" data-view="overview"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>Uso dell'app</button>
-    <button class="nav-i" type="button" data-view="shop" data-perm="shop" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.8 4.6L18 9.4l-4.2 1.8L12 16l-1.8-4.8L6 9.4l4.2-1.8z"/><path d="M19 15l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8z"/></svg>Crediti e offerte</button>
-    <button class="nav-i" type="button" data-view="updates"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5M12 7v5l3 2"/></svg>Aggiornamenti</button>
-    <div class="nav-h" data-g="app">Le tue app</div>
-    <!-- le altre app nostre arrivano dal database (studio.js); NoonFrame ha il suo gruppo qui sopra -->
-    <div class="nav-h" data-g="soldi">Soldi</div>
-    <button class="nav-i" type="button" data-view="revenue" data-perm="money" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 17l5-5 4 4 8-8"/><path d="M14 8h6v6"/></svg>Fatturato</button>
-    <button class="nav-i" type="button" data-view="money" data-perm="money" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="6" width="20" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/><path d="M6 12h.01M18 12h.01"/></svg>Costi AI</button>
-    <button class="nav-i" type="button" data-view="apis" data-perm="money" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 7h3a5 5 0 0 1 0 10h-3M9 17H6A5 5 0 0 1 6 7h3M8 12h8"/></svg>API e fornitori</button>
-    <div class="nav-h" data-g="team">Team e sistema</div>
-    <button class="nav-i" type="button" data-view="team" data-perm="team" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l7 3v5c0 4.5-3 8.3-7 10-4-1.7-7-5.5-7-10V6z"/><path d="M9 12l2 2 4-4"/></svg>Team e permessi</button>
-    <button class="nav-i" type="button" data-view="status"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h4l3-8 4 16 3-8h4"/></svg>Stato<span class="badge bad" id="sbadge" hidden></span></button>
+    <section class="nav-g" data-g="marketing" aria-labelledby="ng-marketing">
+      <div class="nav-h" id="ng-marketing" data-g="marketing">Marketing</div>
+      <button class="nav-i" type="button" data-view="mail" data-perm="creators" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/></svg>Email</button>
+      <button class="nav-i" type="button" data-view="leads" data-perm="yunoly_leads" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4h16v13H9l-5 4z"/><path d="M8 9h8M8 13h5"/></svg>Lead dal sito</button>
+    </section>
+    <section class="nav-g" data-g="clienti" aria-labelledby="ng-clienti">
+      <div class="nav-h" id="ng-clienti" data-g="clienti">Clienti</div>
+      <button class="nav-i" type="button" data-view="users" data-perm="users" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="9" cy="8" r="4"/><path d="M2 21c0-4 3-7 7-7s7 3 7 7M17 3.5a4 4 0 0 1 0 8M22 21c0-3-1.5-5.5-4-6.5"/></svg>Utenti</button>
+      <button class="nav-i" type="button" data-view="reports" data-perm="reports" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 4h16v12H8l-4 4z"/></svg>Segnalazioni<span class="badge" id="badge" hidden></span></button>
+    </section>
+    <section class="nav-g" data-g="prodotto" aria-labelledby="ng-prodotto">
+      <div class="nav-h" id="ng-prodotto" data-g="prodotto">Prodotto</div>
+      <button class="nav-i" type="button" data-view="overview"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>Uso dell'app</button>
+      <button class="nav-i" type="button" data-view="updates"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5M12 7v5l3 2"/></svg>Aggiornamenti</button>
+      <!-- le altre app nostre arrivano qui dal database (navApps in studio.js) -->
+    </section>
+    <section class="nav-g" data-g="vendite" aria-labelledby="ng-vendite">
+      <div class="nav-h" id="ng-vendite" data-g="vendite">Vendite</div>
+      <button class="nav-i" type="button" data-view="revenue" data-perm="money" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 17l5-5 4 4 8-8"/><path d="M14 8h6v6"/></svg>Fatturato</button>
+      <button class="nav-i" type="button" data-view="shop" data-perm="shop" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.8 4.6L18 9.4l-4.2 1.8L12 16l-1.8-4.8L6 9.4l4.2-1.8z"/><path d="M19 15l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8z"/></svg>Crediti e offerte</button>
+    </section>
+    <section class="nav-g" data-g="costi" aria-labelledby="ng-costi">
+      <div class="nav-h" id="ng-costi" data-g="costi">Costi</div>
+      <button class="nav-i" type="button" data-view="money" data-perm="money" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="6" width="20" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/><path d="M6 12h.01M18 12h.01"/></svg>Costi AI</button>
+      <button class="nav-i" type="button" data-view="apis" data-perm="money" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 7h3a5 5 0 0 1 0 10h-3M9 17H6A5 5 0 0 1 6 7h3M8 12h8"/></svg>API e fornitori</button>
+    </section>
+    <section class="nav-g" data-g="azienda" aria-labelledby="ng-azienda">
+      <div class="nav-h" id="ng-azienda" data-g="azienda">Azienda</div>
+      <button class="nav-i" type="button" data-view="team" data-perm="team" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l7 3v5c0 4.5-3 8.3-7 10-4-1.7-7-5.5-7-10V6z"/><path d="M9 12l2 2 4-4"/></svg>Team e permessi</button>
+      <button class="nav-i" type="button" data-view="status"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h4l3-8 4 16 3-8h4"/></svg>Stato<span class="badge bad" id="sbadge" hidden></span></button>
+    </section>
     <div class="nav-foot"><div class="me" id="me"></div><span id="upd"></span><div class="nav-acts"><button class="btn sm" id="reload" type="button">Aggiorna</button><button class="btn sm ghost" id="logout" type="button">Esci</button></div></div>
   </nav>
   <div class="main" id="main"><div class="loading">Caricamento…</div></div>
@@ -71,8 +85,8 @@
 
 
 <script src="/supabase.js?v=13"></script>
-<script src="/app.js?v=41"></script>
-<script src="/studio.js?v=18"></script>
+<script src="/app.js?v=42"></script>
+<script src="/studio.js?v=19"></script>
 <script src="/posta.js?v=2"></script>
 <script src="/agenti.js?v=2"></script>
 </body>
