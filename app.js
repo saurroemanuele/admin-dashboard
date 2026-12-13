@@ -120,6 +120,23 @@ let toastT;
 // come replaceChildren, ma senza scrivere "null" per le parti che mancano
 function rc(node, ...kids) { node.replaceChildren(...kids.flat().filter((k) => k != null && k !== false && k !== '')); }
 function toast(m) { document.querySelectorAll('.toast').forEach((t) => t.remove()); const t = el('div', { class: 'toast', role: 'status' }, m); document.body.append(t); clearTimeout(toastT); toastT = setTimeout(() => t.remove(), 2400); }
+// conferma in una finestra del pannello al posto di confirm() del browser: if (!(await askOk('Testo?', { ok: 'Cancella', danger: true }))) return;
+function askOk(text, o = {}) {
+  return new Promise((res) => {
+    const prev = document.activeElement;
+    const done = (v) => { bg.remove(); document.removeEventListener('keydown', key, true); try { if (prev && prev.isConnected) prev.focus(); } catch (e) { /* */ } res(v); };
+    const key = (e) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); done(false); } };
+    const yes = el('button', { class: 'btn ' + (o.danger ? 'danger' : 'primary'), type: 'button', onclick: () => done(true) }, o.ok || 'Conferma');
+    const bg = el('div', { class: 'modal-bg', onclick: (e) => { if (e.target === bg) done(false); } },
+      el('div', { class: 'modal ask', role: 'alertdialog', 'aria-modal': 'true', 'aria-label': o.title || text },
+        o.title ? el('h2', null, o.title) : null,
+        el('p', { class: 'ask-t' }, text),
+        el('div', { class: 'row ask-f' }, el('button', { class: 'btn', type: 'button', onclick: () => done(false) }, o.no || 'Annulla'), yes)));
+    document.addEventListener('keydown', key, true);
+    document.body.append(bg);
+    setTimeout(() => yes.focus(), 20);
+  });
+}
 function lightbox(u) { const lb = el('div', { class: 'lightbox', onclick: () => lb.remove() }, el('img', { src: u, alt: '' })); document.body.append(lb); }
 
 // ------------------------------------------------------------------ navigazione

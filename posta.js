@@ -342,6 +342,28 @@
   }
   const fld = (label, input, hint) => el('label', { class: 'fld pst-fld' }, el('span', null, label), input, hint ? el('small', { class: 'pst-help' }, hint) : null);
   const inp = (attrs) => el('input', Object.assign({ class: 'search' }, attrs));
+  // campo password con il tasto per vederla (occhio), l'avviso per le maiuscole attive e per gli spazi all'inizio o alla fine (copiati per sbaglio)
+  function pwField() {
+    const input = inp({ type: 'password', autocomplete: 'new-password', maxlength: '300', spellcheck: 'false', autocapitalize: 'off', autocorrect: 'off' });
+    const tog = el('button', { class: 'pw-eye', type: 'button' });
+    const icon = (on) => {
+      const s = svgEl('svg', { viewBox: '0 0 24 24', width: '18', height: '18', fill: 'none', stroke: 'currentColor', 'stroke-width': '1.8', 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'aria-hidden': 'true' });
+      (on ? ['M3 3l18 18', 'M10.6 5.1A9.8 9.8 0 0 1 12 5c6.4 0 10 7 10 7a17.6 17.6 0 0 1-3.2 4.2', 'M6.6 6.6C3.9 8.4 2 12 2 12s3.6 7 10 7c1.8 0 3.4-.5 4.8-1.3', 'M9.9 9.9a3 3 0 0 0 4.2 4.2']
+        : ['M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z', 'M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z']).forEach((d) => s.append(svgEl('path', { d })));
+      return s;
+    };
+    const paint = () => { const on = input.type === 'text', t = on ? 'Nascondi la password' : 'Mostra la password'; tog.setAttribute('aria-pressed', String(on)); tog.setAttribute('aria-label', t); tog.title = t; rc(tog, icon(on)); };
+    tog.addEventListener('mousedown', (e) => e.preventDefault());   // il cursore resta nel campo
+    tog.addEventListener('click', (e) => { e.preventDefault(); input.type = input.type === 'password' ? 'text' : 'password'; paint(); input.focus(); });
+    const note = el('small', { class: 'pw-note', hidden: true, 'aria-live': 'polite' });
+    let caps = false;
+    const paintNote = () => { const t = caps ? 'Hai le maiuscole attive.' : input.value !== input.value.trim() ? 'C\'è uno spazio all\'inizio o alla fine della password: controlla che ci vada.' : ''; note.hidden = !t; note.textContent = t; };
+    const capsOf = (e) => { if (e.getModifierState) { caps = e.getModifierState('CapsLock'); paintNote(); } };
+    input.addEventListener('keydown', capsOf); input.addEventListener('keyup', capsOf);
+    input.addEventListener('input', paintNote); input.addEventListener('blur', () => { caps = false; paintNote(); });
+    paint();
+    return { input, box: el('div', { class: 'pw-box' }, input, tog), note };
+  }
 
   function compose() {
     const ok = boxes().filter((b) => b.status !== 'errore');
@@ -418,8 +440,8 @@
   const a = (text, href) => el('a', { href, target: '_blank', rel: 'noopener noreferrer' }, text);
   const HELP = {
     gmail: () => ['Non è la password solita di Gmail. Prima ', a('attiva la verifica in due passaggi', 'https://myaccount.google.com/signinoptions/two-step-verification'), ', poi ', a('crea una password per le app', 'https://myaccount.google.com/apppasswords'), ' con un nome qualsiasi e incolla qui le 16 lettere.'],
-    hostinger: () => ['La password della casella, la stessa della webmail di Hostinger.'],
-    aruba: () => ['La password della casella, la stessa della webmail di Aruba.'],
+    hostinger: () => ['La password della casella email, la stessa della webmail di Hostinger. Non è la password del tuo account Hostinger.'],
+    aruba: () => ['La password della casella, la stessa della webmail di Aruba. Non è la password dell\'area clienti.'],
     altro: () => ['La password della casella. I server li trovi nelle istruzioni del provider: posta in arrivo IMAP (porta 993) e posta in uscita SMTP (porta 465).'],
   };
   async function msStart(daily) {
@@ -430,14 +452,15 @@
     const kind = el('select', { 'aria-label': 'Tipo di casella' }, ...CONNECT.map(([k, l]) => el('option', { value: k }, l)));
     const name = inp({ value: (ME && ME.name) || '', maxlength: '80', autocomplete: 'off', placeholder: 'Mario Rossi' });
     const email = inp({ type: 'email', inputmode: 'email', autocapitalize: 'off', spellcheck: 'false', autocomplete: 'off', maxlength: '200', placeholder: 'nome@tuodominio.it' });
-    const pw = inp({ type: 'password', autocomplete: 'new-password', maxlength: '300' });
+    const PW = pwField(), pw = PW.input;
     const imap = inp({ autocapitalize: 'off', spellcheck: 'false', autocomplete: 'off', placeholder: 'imap.tuoprovider.it' });
     const smtp = inp({ autocapitalize: 'off', spellcheck: 'false', autocomplete: 'off', placeholder: 'smtp.tuoprovider.it' });
     const user = inp({ autocapitalize: 'off', spellcheck: 'false', autocomplete: 'off', placeholder: 'Lascia vuoto se è l\'email' });
     const daily = inp({ type: 'number', min: '1', max: '500', value: '40', inputmode: 'numeric' });
     const help = el('small', { class: 'pst-help' });
-    const pwRow = el('label', { class: 'fld pst-fld' }, el('span', null, 'Password'), pw, help);
-    const nameRow = fld('Nome che vedono i destinatari', name), emailRow = fld('Email', email);
+    const pwRow = el('label', { class: 'fld pst-fld' }, el('span', null, 'Password'), PW.box, PW.note, help);
+    const found = el('small', { class: 'pst-found', hidden: true, 'aria-live': 'polite' });
+    const nameRow = fld('Nome che vedono i destinatari', name), emailRow = el('label', { class: 'fld pst-fld' }, el('span', null, 'Email'), email, found);
     const adv = el('div', { class: 'fgrid two' }, fld('Server posta in arrivo (IMAP)', imap), fld('Server posta in uscita (SMTP)', smtp));
     const userRow = fld('Utente, se diverso dall\'email', user);
     const msNote = el('p', { class: 'muted pst-ms' }, 'Si apre la pagina di Microsoft: entri con l\'account della casella e accetti. Poi torni qui con la casella collegata. Nome e indirizzo li prende da Microsoft.');
@@ -453,6 +476,25 @@
       err.hidden = true;
     };
     kind.addEventListener('change', setKind);
+    // dall'email il tipo di casella giusto (record MX del dominio: noonframe.com -> Hostinger); Microsoft solo come proposta, perche' cambia la finestra
+    let lastDom = '', dt = null;
+    const kindName = (k) => (CONNECT.find((x) => x[0] === k) || [])[1] || '';
+    const detect = async () => {
+      const em = email.value.trim().toLowerCase(), dom = em.split('@')[1] || '';
+      if (!EMAIL1.test(em) || dom === lastDom || kind.value === 'microsoft') return;
+      lastDom = dom;
+      let r = null; try { r = await call('detect', { email: em }); } catch (e) { return; }
+      if (!r || (email.value.trim().toLowerCase().split('@')[1] || '') !== dom) return;
+      if (!r.kind) { found.hidden = true; return; }
+      if (r.kind === 'microsoft') { found.hidden = false; rc(found, dom + ' usa Microsoft. ', btn('Collega con Microsoft', () => { kind.value = 'microsoft'; setKind(); }, 'sm')); return; }
+      const was = kind.value;
+      if (r.kind === 'altro' && r.imap_host) { if (!imap.value.trim()) imap.value = r.imap_host; if (!smtp.value.trim()) smtp.value = r.smtp_host; }
+      if (was !== r.kind) { kind.value = r.kind; setKind(); }
+      found.hidden = false;
+      rc(found, r.provider ? dom + ' usa ' + r.provider + ': ho già scritto i server.' : was !== r.kind ? dom + ' usa ' + kindName(r.kind) + ': ho scelto ' + kindName(r.kind) + ' per te.' : dom + ' usa ' + kindName(r.kind) + '.');
+    };
+    email.addEventListener('input', () => { clearTimeout(dt); dt = setTimeout(detect, 700); });
+    email.addEventListener('change', () => { clearTimeout(dt); detect(); });
     const form = el('form', { class: 'pst-form', novalidate: true },
       el('p', { class: 'muted pst-lead' }, 'Leggi e rispondi alle email da qui; le campagne partono da questa casella, a tuo nome.'),
       fld('Tipo di casella', kind), msNote, nameRow, emailRow, pwRow, adv, userRow,
@@ -476,7 +518,7 @@
         pw.value = ''; m.close(); toast('Casella collegata: leggo la posta');
         await loadAll().catch(() => {}); paintNow();
         call('sync', { box: r.id }).then(() => Promise.all([loadAll(), P.threads ? loadThreads() : null])).then(paintNow, () => {});
-      } catch (x) { fail(explain(x)); go.disabled = false; go.textContent = 'Collega la casella'; }
+      } catch (x) { fail(explain(x), /password/i.test(explain(x)) ? pw : null); go.disabled = false; go.textContent = 'Collega la casella'; }
     });
     m.box.append(form);
     setKind();
@@ -484,12 +526,12 @@
   }
   function passwordModal(b) {
     const m = modal('Ricollega ' + b.email, 'pst-conn', true);
-    const pw = inp({ type: 'password', autocomplete: 'new-password', maxlength: '300' });
+    const PW = pwField(), pw = PW.input;
     const err = el('p', { class: 'pst-err', hidden: true });
     const go = el('button', { class: 'btn primary', type: 'submit' }, 'Ricollega');
     const form = el('form', { class: 'pst-form', novalidate: true },
       b.last_error ? el('div', { class: 'pst-note bad' }, b.last_error) : null,
-      el('label', { class: 'fld pst-fld' }, el('span', null, b.kind === 'gmail' ? 'Password per le app' : 'Password'), pw, el('small', { class: 'pst-help' }, ...(HELP[b.kind] || HELP.altro)())),
+      el('label', { class: 'fld pst-fld' }, el('span', null, b.kind === 'gmail' ? 'Password per le app' : 'Password'), PW.box, PW.note, el('small', { class: 'pst-help' }, ...(HELP[b.kind] || HELP.altro)())),
       err, el('div', { class: 'row pst-modal-f' }, el('span', { class: 'grow' }), btn('Annulla', () => m.close()), go));
     form.addEventListener('submit', async (e) => {
       e.preventDefault();
@@ -592,7 +634,7 @@
     const b = boxOf(P.sigBox) || boxes()[0];
     const S0 = P.sig[b.id];
     const pick = boxes().length > 1 ? el('div', { class: 'seg pst-sigpick', role: 'radiogroup', 'aria-label': 'Casella' }, ...boxes().map((x) => el('button', { type: 'button', role: 'radio', 'aria-checked': String(x.id === b.id), 'aria-pressed': String(x.id === b.id),
-      onclick: () => { if (x.id === b.id) return; if (P.sigDirty && !window.confirm('Ci sono modifiche non salvate alla firma. Cambiare casella lo stesso?')) return; P.sigDirty = false; P.sigBox = x.id; paintNow(); loadSig(false).then(paintNow, (e) => toast(explain(e))); } }, x.email))) : null;
+      onclick: async () => { if (x.id === b.id) return; if (P.sigDirty && !(await askOk('Ci sono modifiche non salvate alla firma.', { title: 'Cambiare casella lo stesso?', ok: 'Cambia casella' }))) return; P.sigDirty = false; P.sigBox = x.id; paintNow(); loadSig(false).then(paintNow, (e) => toast(explain(e))); } }, x.email))) : null;
     if (!S0) return pad(err, pick, loading());
     const V = Object.assign({ name: '', role: '', company: '', phone: '', show_phone: false, site: '', show_logo: true, footer: '', logo_w: 48, logo_h: 48 }, S0.sig);
     let logo = S0.logo, logoNew;   // logoNew: undefined = invariato, null = tolto, testo = nuovo PNG

@@ -455,7 +455,7 @@
     rc(hr, kids);
   }
   async function setPaused(p) {
-    if (p && !window.confirm('Fermare tutti gli agenti? Smettono di fare giri e di rispondere finché non li riaccendi.')) return;
+    if (p && !(await askOk('Smettono di fare giri e di rispondere finché non li riaccendi.', { title: 'Fermare tutti gli agenti?', ok: 'Ferma tutti', danger: true }))) return;
     try { await call('pause', { paused: p }); toast(p ? 'Agenti fermati' : 'Agenti riaccesi'); await loadState(true); paint(); } catch (e) { toast(why(e)); }
   }
   function paintBanner() {
@@ -764,7 +764,7 @@
       el('div', { class: 'ag-it-t' }, i.title), compact ? null : body, acts.length ? el('div', { class: 'row ag-it-a' }, acts) : null);
   }
   async function itemAct(i, action) {
-    if (action === 'undo' && !window.confirm('Annullare quello che ha fatto ' + ((DEPT[i.agent] || {}).name || 'l\'agente') + '? Torna tutto com\'era prima.')) return;
+    if (action === 'undo' && !(await askOk('Torna tutto com\'era prima.', { title: 'Annullare quello che ha fatto ' + ((DEPT[i.agent] || {}).name || 'l\'agente') + '?', ok: 'Annulla l\'azione', no: 'Lascia così' }))) return;
     try { await call('item', { id: i.id, action }); toast(action === 'undo' ? 'Annullato' : action === 'reject' ? 'Proposta scartata' : 'Segnato come visto'); await loadState(true); paint(); } catch (e) { toast(why(e)); }
   }
   function todoPane() {

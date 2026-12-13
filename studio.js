@@ -278,6 +278,114 @@
   }
   paintBrand();
 
+  // ---------------------------------------------------------------- menu a tendina e finestre (dic 2026: «sono quelle basi, davvero orribili»)
+  // Sul computer la lista di un <select> e' nostra (quella del sistema su Windows esce bianca e grezza, anche col tema scuro). Il <select> vero resta:
+  // valore, «change», etichette, frecce a menu chiuso e cambi fatti dal codice funzionano come prima; si sostituisce solo la lista che si apre.
+  // Sul telefono resta quella del sistema (su iPhone e Android e' gia' fatta bene). data-native su un antenato la lascia del sistema anche qui.
+  const FINE = window.matchMedia('(pointer: fine)');
+  let SEL = null, selTA = '', selTAt = 0, selMO = null;
+  const selOk = (t) => !!t && t.tagName === 'SELECT' && FINE.matches && !t.multiple && !(t.size > 1) && !t.disabled && !t.closest('[data-native]');
+  function selClose(back) {
+    if (!SEL) return;
+    const { sel, pop } = SEL; SEL = null;
+    pop.remove(); sel.classList.remove('sel-open');
+    if (selMO) { selMO.disconnect(); selMO = null; }
+    if (back && sel.isConnected) sel.focus({ preventScroll: true });
+  }
+  function selAct(i, scroll) {
+    if (!SEL || !SEL.items.length) return;
+    i = Math.max(0, Math.min(SEL.items.length - 1, i)); SEL.act = i;
+    SEL.items.forEach((it, k) => it.row.classList.toggle('act', k === i));
+    if (scroll) SEL.items[i].row.scrollIntoView({ block: 'nearest' });
+  }
+  function selPick(i) {
+    if (!SEL) return;
+    const { sel, items } = SEL, it = items[i]; if (!it) return;
+    const changed = sel.selectedIndex !== it.idx;
+    sel.selectedIndex = it.idx;
+    selClose(true);
+    if (changed) { sel.dispatchEvent(new Event('input', { bubbles: true })); sel.dispatchEvent(new Event('change', { bubbles: true })); }
+  }
+  function selOpen(sel) {
+    selClose(false);
+    const lab = sel.getAttribute('aria-label') || (sel.labels && sel.labels[0] ? sel.labels[0].textContent.trim().slice(0, 80) : '');
+    const pop = el('div', { class: 'sel-pop', role: 'listbox', 'aria-label': lab });
+    const items = [];
+    const add = (o, inGroup) => {
+      if (o.hidden) return;
+      const on = o.index === sel.selectedIndex;
+      const row = el('div', { class: 'sel-o' + (on ? ' on' : '') + (o.disabled ? ' off' : '') + (inGroup ? ' in' : ''), role: 'option', 'aria-selected': String(on), 'aria-disabled': o.disabled ? 'true' : null }, o.textContent);
+      pop.append(row);
+      if (o.disabled) return;
+      const k = items.length; items.push({ row, idx: o.index, txt: o.textContent.trim().toLowerCase() });
+      row.addEventListener('mousemove', () => { if (SEL && SEL.act !== k) selAct(k, false); });
+      row.addEventListener('click', () => selPick(k));
+    };
+    for (const c of sel.children) {
+      if (c.tagName === 'OPTGROUP') { pop.append(el('div', { class: 'sel-g', role: 'presentation' }, c.label)); for (const o of c.children) if (o.tagName === 'OPTION') add(o, true); }
+      else if (c.tagName === 'OPTION') add(c, false);
+    }
+    if (!items.length) return;
+    document.body.append(pop);
+    // sotto il campo; sopra se sotto non c'e' spazio
+    const r = sel.getBoundingClientRect(), vh = window.innerHeight, vw = window.innerWidth;
+    pop.style.minWidth = Math.round(r.width) + 'px';
+    const below = vh - r.bottom - 10, above = r.top - 10, up = below < Math.min(pop.scrollHeight, 220) && above > below;
+    pop.style.maxHeight = Math.max(120, Math.min(380, up ? above : below)) + 'px';
+    pop.style.left = Math.round(Math.max(8, Math.min(r.left, vw - pop.offsetWidth - 8))) + 'px';
+    if (up) { pop.classList.add('up'); pop.style.bottom = Math.round(vh - r.top + 6) + 'px'; } else pop.style.top = Math.round(r.bottom + 6) + 'px';
+    sel.classList.add('sel-open');
+    SEL = { sel, pop, items, act: 0 };
+    const cur = items.findIndex((it) => it.idx === sel.selectedIndex);
+    selAct(cur < 0 ? 0 : cur, true);
+    // se il campo sparisce (la finestra si chiude da sola) la lista va via con lui
+    selMO = new MutationObserver(() => { if (SEL && !SEL.sel.isConnected) selClose(false); });
+    selMO.observe(document.body, { childList: true, subtree: true });
+  }
+  function selKey(e) {
+    const k = e.key, n = SEL.items.length;
+    const stop = () => { e.preventDefault(); e.stopPropagation(); };
+    if (k === 'Escape') { stop(); selClose(true); return; }
+    if (k === 'Tab') { selClose(false); return; }   // il campo resta attivo: Tab va al campo dopo
+    if (k === 'ArrowDown') { stop(); selAct(SEL.act + 1, true); return; }
+    if (k === 'ArrowUp') { stop(); if (e.altKey) selPick(SEL.act); else selAct(SEL.act - 1, true); return; }
+    if (k === 'Home' || k === 'PageUp') { stop(); selAct(k === 'Home' ? 0 : SEL.act - 8, true); return; }
+    if (k === 'End' || k === 'PageDown') { stop(); selAct(k === 'End' ? n - 1 : SEL.act + 8, true); return; }
+    if (k === 'Enter' || (k === ' ' && !selTA)) { stop(); selPick(SEL.act); return; }
+    if (k.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) {   // scrivi le prime lettere per saltare alla voce
+      stop();
+      const now = Date.now(); selTA = (now - selTAt > 700 ? '' : selTA) + k.toLowerCase(); selTAt = now;
+      const from = selTA.length === 1 ? SEL.act + 1 : SEL.act;
+      for (let j = 0; j < n; j++) { const q = (from + j) % n; if (SEL.items[q].txt.startsWith(selTA)) { selAct(q, true); break; } }
+      setTimeout(() => { if (Date.now() - selTAt >= 700) selTA = ''; }, 720);
+      return;
+    }
+    if (!e.ctrlKey && !e.metaKey) e.preventDefault();   // la lista aperta non cambia il campo con altri tasti
+  }
+  window.addEventListener('mousedown', (e) => {
+    const t = e.target;
+    if (SEL && SEL.pop.contains(t)) { e.preventDefault(); return; }   // il campo resta attivo mentre scegli
+    if (SEL && t !== SEL.sel) selClose(false);
+    if (e.button !== 0 || !selOk(t)) return;
+    e.preventDefault();
+    if (SEL && SEL.sel === t) { selClose(true); return; }
+    t.focus({ preventScroll: true });
+    selOpen(t);
+  }, true);
+  window.addEventListener('keydown', (e) => {
+    if (SEL && e.target === SEL.sel) { selKey(e); return; }
+    if (!selOk(e.target)) return;
+    if (e.key === ' ' || e.key === 'Enter' || e.key === 'F4' || ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && e.altKey)) { e.preventDefault(); e.stopPropagation(); selOpen(e.target); }
+  }, true);
+  window.addEventListener('focusout', (e) => { if (SEL && e.target === SEL.sel) selClose(false); }, true);
+  window.addEventListener('resize', () => selClose(false));
+  window.addEventListener('scroll', (e) => {
+    if (SEL && !(e.target instanceof Node && SEL.pop.contains(e.target))) selClose(false);
+    // finestre: la riga del titolo prende una linea sottile quando il contenuto scorre sotto
+    const m = e.target;
+    if (m && m.classList && m.classList.contains('modal')) m.classList.toggle('m-scrolled', m.scrollTop > 2);
+  }, true);
+
   // ---------------------------------------------------------------- telefono: barra in alto, schede in basso, menu che sale dal basso
   // Sul computer resta il menu a sinistra. Sotto i 900 px lo stesso menu (#nav) diventa un foglio che si apre da "Menu".
   const MOBILE = matchMedia('(max-width: 900px)');
@@ -1180,7 +1288,7 @@
         for (const [k, l, , isMoney] of APP_M) { const r = parseN(box[k].value, isMoney); box[k].classList.toggle('bad', !r.ok); if (!r.ok) bad = bad || l; else { arg[k] = r.v == null ? '' : String(r.v); if (r.v != null) any = true; } }
         if (bad) { toast('Controlla il numero: ' + bad); return; }
         if (!any) { toast('Scrivi almeno un numero'); return; }
-        if (!isNew && row.d !== day.value && (D.rows || []).some((r) => r.d === day.value)) { if (!confirm('Per quel giorno c\'è già un dato: lo sostituisco?')) return; }
+        if (!isNew && row.d !== day.value && (D.rows || []).some((r) => r.d === day.value)) { if (!(await askOk('Per quel giorno c\'è già un dato. Lo sostituisco?', { ok: 'Sostituisci' }))) return; }
         bt.disabled = true;
         try {
           await sql('app_save', arg);
@@ -1229,7 +1337,7 @@
     };
     paintTok();
     const mk = el('button', { class: 'btn primary', type: 'button', onclick: async (e) => { const bt = e.currentTarget;
-      if (ap.source === 'api' && !confirm('Creo una chiave nuova? Quella di prima smette subito di funzionare.')) return;
+      if (ap.source === 'api' && !(await askOk('Quella di prima smette subito di funzionare.', { title: 'Creo una chiave nuova?', ok: 'Crea la chiave' }))) return;
       bt.disabled = true;
       try { const r = await sql('app_save', { op: 'token', id: a.id }); token = r.token; ap.source = 'api'; ap.token_hint = r.token_hint; ap.token_at = r.token_at; paintTok(); mk.textContent = 'Crea una chiave nuova'; S.appd[a.id] = null; S.st = null; }
       catch (er) { toast(explain(er)); }
@@ -1418,7 +1526,7 @@
         el('div', null, el('h3', null, 'Nota'), note, el('div', { class: 'row', style: 'margin-top:8px' },
           el('button', { class: 'btn sm', type: 'button', onclick: () => save({ nota: note.value }, 'Nota salvata') }, 'Salva la nota'))),
         el('div', { style: 'margin-top:auto;padding-top:12px' }, el('button', { class: 'btn sm ghost', type: 'button', onclick: async () => {
-          if (!window.confirm('Cancellare il lead di ' + l.nome + '? Non si può annullare.')) return;
+          if (!(await askOk('Non si può annullare.', { title: 'Cancellare il lead di ' + l.nome + '?', ok: 'Cancella', danger: true }))) return;
           try { await sql('yunoly_lead_delete', { id: l.id }); close(); leadsReload(main, 'Lead cancellato'); } catch (e) { toast(explain(e)); }
         } }, 'Cancella questo lead')));
     }

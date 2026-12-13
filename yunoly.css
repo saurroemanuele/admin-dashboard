@@ -181,6 +181,71 @@ html[data-theme="dark"] .pill.try, html[data-theme="dark"] .up-c.beta b { color:
 .asg-pop { background: var(--pop); border: 1px solid var(--line2); box-shadow: var(--shadow); border-radius: 14px; }
 .toast { background: #16181d; color: #f4f5f7; border: 0; border-radius: 14px; padding: 12px 16px; box-shadow: var(--shadow); font-weight: 500; font-size: 13.5px; }
 
+/* ---- finestre curate (dic 2026, Emanuele: «sono quelle basi, davvero orribili»): si aprono con un movimento leggero, il titolo (la prima riga)
+   e i pulsanti (l'ultima riga, o .pst-modal-f) restano fermi mentre il contenuto scorre, la «X» e' un tasto tondo, campi ed errori uguali dappertutto */
+.modal-bg { -webkit-backdrop-filter: blur(3px); backdrop-filter: blur(3px); animation: m-bg .18s ease-out; }
+.modal { --mp: 24px; --mpb: 24px; max-height: calc(100dvh - 32px); overflow-y: auto; overscroll-behavior: contain; animation: m-in .24s cubic-bezier(.2, .8, .2, 1); }
+@keyframes m-bg { from { opacity: 0; } }
+@keyframes m-in { from { opacity: 0; transform: translateY(10px) scale(.985); } }
+.modal:not(.ask) > :first-child { position: sticky; top: calc(-1 * var(--mp)); z-index: 4; margin: calc(-1 * var(--mp)) calc(-1 * var(--mp)) 0; padding: 20px var(--mp) 12px;
+  background: var(--pop); border-bottom: 1px solid transparent; transition: border-color .15s; }
+.modal.m-scrolled:not(.ask) > :first-child { border-bottom-color: var(--line); }
+.modal:not(.ask) > .row:last-child, .modal .pst-modal-f { position: sticky; bottom: calc(-1 * var(--mpb)); z-index: 4; margin: 4px calc(-1 * var(--mp)) calc(-1 * var(--mpb));
+  padding: 14px var(--mp) max(18px, calc(var(--mpb) - 6px)); background: var(--pop); border-top: 1px solid var(--line); gap: 8px; }
+.modal h2 { font-size: 18px; line-height: 1.3; }
+.modal .btn[aria-label="Chiudi"] { flex: none; width: 34px; height: 34px; min-height: 34px; padding: 0; justify-content: center; border-radius: 50%; border: 0; background: var(--raised); color: var(--text2); font-size: 13px; }
+.modal .btn[aria-label="Chiudi"]:hover { background: var(--line); color: var(--text); }
+.modal .btn[aria-label="Chiudi"] { position: relative; font-size: 0; }   /* la «X» disegnata: il carattere ✕ usciva sfocato */
+.modal .btn[aria-label="Chiudi"]::before, .modal .btn[aria-label="Chiudi"]::after { content: ''; position: absolute; left: 50%; top: 50%; width: 13px; height: 1.6px; border-radius: 1px; background: currentColor; transform: translate(-50%, -50%) rotate(45deg); }
+.modal .btn[aria-label="Chiudi"]::after { transform: translate(-50%, -50%) rotate(-45deg); }
+html[data-theme="dark"] .modal .btn[aria-label="Chiudi"]:hover { background: var(--line2); }
+.modal .fld { gap: 6px; }
+.modal .fld > span:first-child { font-size: 12.5px; font-weight: 600; color: var(--text); }
+.modal .search, .modal select, .modal input.search { height: 40px; border-radius: 11px; }
+.modal textarea, .modal .note { border-radius: 12px; }
+.modal input[type="number"] { -moz-appearance: textfield; }
+.modal input[type="number"]::-webkit-inner-spin-button, .modal input[type="number"]::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+.btn.danger { background: var(--bug); border-color: var(--bug); color: #fff; }
+.btn.danger:hover:not(:disabled) { background: var(--bug); border-color: var(--bug); filter: brightness(1.08); }
+/* conferma (askOk in app.js) al posto di confirm() del browser */
+.modal.ask { width: min(420px, 100%); gap: 6px; padding: 22px 22px 18px; }
+.modal.ask h2 { font-size: 17px; }
+.ask-t { margin: 0; color: var(--text2); font-size: 14px; line-height: 1.5; }
+.modal.ask > .ask-t:first-child { color: var(--text); font-size: 15px; font-weight: 500; }
+.ask-f { justify-content: flex-end; gap: 8px; margin-top: 16px; }
+/* menu a tendina sul computer (studio.js): la lista che si apre sotto un <select> */
+.sel-pop { position: fixed; z-index: 400; min-width: 160px; max-width: min(440px, calc(100vw - 16px)); overflow-y: auto; overscroll-behavior: contain; padding: 5px;
+  background: var(--pop); border: 1px solid var(--line2); border-radius: 13px; box-shadow: 0 2px 6px rgba(0,0,0,.06), 0 14px 36px rgba(0,0,0,.14); animation: sel-in .14s cubic-bezier(.2, .8, .2, 1); }
+html[data-theme="dark"] .sel-pop { box-shadow: 0 2px 6px rgba(0,0,0,.4), 0 16px 40px rgba(0,0,0,.55); }
+.sel-pop.up { animation-name: sel-up; }
+@keyframes sel-in { from { opacity: 0; transform: translateY(-4px) scale(.985); } }
+@keyframes sel-up { from { opacity: 0; transform: translateY(4px) scale(.985); } }
+.sel-o { position: relative; display: flex; align-items: center; min-height: 34px; padding: 6px 12px 6px 34px; border-radius: 9px; color: var(--text); font-size: 13.5px; line-height: 1.3; cursor: pointer; user-select: none; }
+.sel-o.act { background: var(--hover); }
+html[data-theme="dark"] .sel-o.act { background: var(--line2); }
+.sel-o.on { font-weight: 600; }
+.sel-o.on::before { content: ''; position: absolute; left: 13px; top: 50%; width: 10px; height: 5px; border: solid var(--accent); border-width: 0 0 2px 2px; transform: translateY(-75%) rotate(-45deg); }
+html[data-theme="dark"] .sel-o.on::before { border-color: var(--accent-ink); }
+.sel-o.off { color: var(--text3); cursor: default; }
+.sel-o.in { padding-left: 42px; }
+.sel-o.in.on::before { left: 21px; }
+.sel-g { padding: 9px 12px 4px; color: var(--text3); font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; }
+select.sel-open { border-color: var(--accent); box-shadow: 0 0 0 3px var(--ring); }
+/* campo password con il tasto per vederla (posta.js) */
+.pw-box { position: relative; display: flex; }
+.pw-box > input { flex: 1; min-width: 0; width: 100%; padding-right: 46px; }
+.pw-box > input::-ms-reveal, .pw-box > input::-ms-clear { display: none; }
+.pw-eye { position: absolute; top: 50%; right: 4px; transform: translateY(-50%); display: grid; place-items: center; width: 36px; height: 32px; padding: 0; border: 0; border-radius: 9px; background: transparent; color: var(--text3); cursor: pointer; }
+.pw-eye:hover { background: var(--hover); color: var(--text); }
+.pw-eye[aria-pressed="true"] { color: var(--accent-ink); }
+.pw-note { color: var(--wait); font-size: 12px; }
+@media (prefers-reduced-motion: reduce) { .modal-bg, .modal, .sel-pop { animation: none; } }
+@media (max-width: 900px) {
+  .modal { --mpb: calc(22px + env(safe-area-inset-bottom)); max-height: calc(100dvh - 24px - env(safe-area-inset-top)); animation-name: m-up; }
+  @keyframes m-up { from { transform: translateY(40px); opacity: .4; } }
+  .modal .search, .modal select, .modal input.search { height: 44px; }
+}
+
 /* accesso */
 .gate { background: var(--bg2); }
 .gate-card { border-radius: 20px; padding: 32px; border: 1px solid var(--line); background: var(--bg); box-shadow: var(--shadow); gap: 14px; }
