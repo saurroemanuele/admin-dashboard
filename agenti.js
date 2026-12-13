@@ -4,7 +4,7 @@
 // Testi degli agenti e degli utenti: sempre con el() (nodi di testo), link solo http/https.
 (function () {
   'use strict';
-  const AG_V = 4;   // si alza quando cambia ufficio3d.js (il modulo si carica con ?v=)
+  const AG_V = 5;   // si alza quando cambia ufficio3d.js (il modulo si carica con ?v=)
   const DEPTS = [
     { id: 'coordinatore', office: 'yunoly', tag: 'Report e smistamento dei lavori', name: 'Coordinatore', short: 'Coordinatore', color: '#3987E5', role: 'Fa da tramite tra te e tutti i reparti: legge tutto, novità comprese, smista i lavori e ogni mattina ti manda il report.', freq: 'Report ogni mattina alle 8', model: 'Opus 5.5 per il report, Sonnet 5.5 in chat' },
     { id: 'legale', office: 'yunoly', tag: 'Termini, privacy, licenze, AI Act', name: 'Legale', short: 'Legale', color: '#9085E9', role: 'Termini e privacy, licenze dei modelli nuovi, email di marketing, AI Act. Sempre aggiornato: legge ogni novità della piattaforma e cerca le novità di legge.', freq: 'Lunedì e giovedì alle 7.40, e appena arrivano novità', model: 'Opus 5.5 per i giri e i verdetti, Sonnet 5.5 in chat' },
@@ -14,11 +14,12 @@
     { id: 'scout', office: 'noonframe', tag: 'Modelli nuovi di video, foto e audio', name: 'Scout modelli', short: 'Scout', color: '#C98500', role: 'Cerca ogni giorno modelli nuovi di video, foto e audio, solo da fornitori che possono rispettare il GDPR.', freq: 'Ogni giorno alle 6.30', model: 'Sonnet 5.5 con ricerca web' },
     { id: 'integrazione', office: 'noonframe', tag: 'Porta i modelli approvati in NoonFrame', name: 'Integrazione', short: 'Integrazione', color: '#008300', role: 'Prepara il modello approvato in NoonFrame: rotta, prezzo con almeno il 40% di margine; lo accende quando i controlli sono ok.', freq: 'Quando arriva un modello approvato', model: 'Sonnet 5.5' },
     { id: 'marketing', office: 'noonframe', tag: 'Vetrina dello Studio', name: 'Marketing prodotto', short: 'Marketing', color: '#D55181', role: 'Decide come presentare un modello nuovo nello Studio: vetrina, testi nelle 6 lingue, cosa mettere in primo piano.', freq: 'Quando entra un modello e ogni lunedì', model: 'Sonnet 5.5' },
+    { id: 'architetto', office: 'yunoly', tag: 'Trasforma le idee in piani', name: 'Agent Architect', short: 'Architect', color: '#5B6CF0', role: 'Legge le idee pronte nel second brain e scrive i piani BUILD_PLAN da portare in Claude Code: specifica, costi, soglie, cosa fare se va storto, al massimo 3 decisioni per te. Progetta, non costruisce.', freq: 'Quando un\'idea è pronta per un piano', model: 'Opus 5.5 per i piani' },
     { id: 'email', office: 'yunoly', tag: 'Campagne e caselle', name: 'Email marketing', short: 'Email', color: '#9AA0A8', role: 'In arrivo: campagne e caselle dalla sezione Email.', freq: '', model: '', soon: true },
   ];
   const DEPT = Object.fromEntries(DEPTS.map((d) => [d.id, d]));
   // @ in chat: gli stessi nomi che capisce il server (funzione agenti, mentions)
-  const AT_ALIAS = { privacy: 'gdpr', legal: 'legale', security: 'sicurezza', feedback: 'segnalazioni', modelli: 'scout', coordinatrice: 'coordinatore', coord: 'coordinatore', mkt: 'marketing', integratore: 'integrazione' };
+  const AT_ALIAS = { privacy: 'gdpr', legal: 'legale', security: 'sicurezza', feedback: 'segnalazioni', modelli: 'scout', coordinatrice: 'coordinatore', coord: 'coordinatore', mkt: 'marketing', integratore: 'integrazione', architect: 'architetto', architetta: 'architetto', piani: 'architetto' };
   const atId = (w) => { w = String(w || '').toLowerCase(); return w === 'tutti' || w === 'all' ? 'tutti' : DEPT[w] && !DEPT[w].soon ? w : AT_ALIAS[w] || null; };
   const norm = (t) => String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
   const ST = {
@@ -782,7 +783,9 @@
       el('div', { class: 'ag-dlist' }, DEPTS.filter((d) => d.office === o).map(deptRow)))));
   }
   function deptRow(d) {
-    const a = agentOf(d.id), s = statusOf(d.id), open = A.openDept === d.id, lr = a && a.last_run;
+    const a = agentOf(d.id), s = statusOf(d.id), lr = a && a.last_run;
+    if (!d.soon && A.st && !A.off && !a) d = Object.assign({}, d, { soon: true });   // reparto nuovo che il server non conosce ancora: «In arrivo»
+    const open = A.openDept === d.id;
     const paused = !!(A.st && A.st.paused);
     // a destra solo quello che conta: al lavoro, da vedere, problema, spento (la pausa la dice l'avviso in alto)
     const chip = d.soon ? ['In arrivo', 'no'] : s === 'lavora' || s === 'attenzione' || s === 'problema' ? [ST[s][0], ST[s][1]] : a && !a.enabled ? ['Spento', 'no'] : null;

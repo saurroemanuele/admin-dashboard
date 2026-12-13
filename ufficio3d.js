@@ -42,6 +42,7 @@ const LAYOUT = {
   integrazione: { x: 12.5, z: -2.55, ry: PI },
   marketing: { x: 14.9, z: -2.55, ry: PI },
   segnalazioni: { x: 15.25, z: 2.25, ry: PI / 2 },
+  architetto: { x: 5.35, z: 0.75, ry: PI / 2 },
 };
 const MEET = { x: 1.4, z: 1.3 };
 const SKIN = [0xf1d0b5, 0xd9a47e, 0xa8714f, 0xe8bf9d, 0x7a4b31, 0xf3d6c2, 0xc58d68, 0x8d5a3b, 0xe0b090];
