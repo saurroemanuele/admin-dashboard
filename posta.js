@@ -496,6 +496,7 @@
           el('li', null, 'La posta nuova si legge da sola ogni 2 minuti; con «Aggiorna» nella scheda Posta subito.'),
           el('li', null, 'Le campagne partono una email alla volta, ogni 1,5-4 minuti, solo nell\'orario della casella e fino al limite del giorno.'),
           el('li', null, 'Le password restano cifrate nel database e non tornano mai nel pannello.'),
+          el('li', null, 'Muse risponde solo dalle caselle con «Muse può rispondere» acceso (in Cambia), e solo dopo il tuo ok sul testo esatto.'),
           el('li', null, 'Le risposte, le email tornate indietro e chi scrive «Disiscrivimi» si collegano da soli alle campagne.'))));
   }
   function boxRow(b) {
@@ -503,7 +504,7 @@
     const read = b.sync_error ? el('span', { class: 'pst-bad' }, 'Lettura non riuscita: ' + b.sync_error) : b.synced_at ? 'Posta letta ' + when(b.synced_at) + '.' : 'Prima lettura in corso.';
     return el('li', null,
       el('div', { class: 'pst-box-i' },
-        el('div', { class: 'pst-box-t' }, boxDot(b.id), el('b', null, b.from_name), el('span', { class: 'muted' }, b.email), el('span', { class: 'pill ' + cls }, st), el('span', { class: 'chip' }, KIND[b.kind] || b.kind)),
+        el('div', { class: 'pst-box-t' }, boxDot(b.id), el('b', null, b.from_name), el('span', { class: 'muted' }, b.email), el('span', { class: 'pill ' + cls }, st), el('span', { class: 'chip' }, KIND[b.kind] || b.kind), b.muse_send ? el('span', { class: 'chip', title: 'Muse scrive le risposte e le manda solo dopo il tuo ok' }, 'Muse risponde') : null),
         el('small', null, n0(b.sent_24h) + ' di ' + n0(b.daily_limit) + ' email delle campagne nelle ultime 24 ore, ' + hoursText(b) + '.'),
         el('small', null, read),
         b.status === 'errore' && b.last_error ? el('small', { class: 'pst-bad' }, b.last_error) : null),
@@ -631,6 +632,10 @@
     let we = !!b.weekends;
     const weB = el('button', { class: 'tgl pst-tgl', type: 'button', role: 'switch', 'aria-checked': String(we), onclick: () => { we = !we; weB.setAttribute('aria-checked', String(we)); } },
       el('span', null, 'Anche sabato e domenica', el('small', null, 'Le email di lavoro di solito rendono meglio nei giorni feriali.')), el('i'));
+    // Muse (13 dic 2026, fase 2): scrive la bozza, la legge a Emanuele e la manda solo dopo il suo ok sul testo esatto. Spento di base.
+    let mu = !!b.muse_send;
+    const muB = el('button', { class: 'tgl pst-tgl', type: 'button', role: 'switch', 'aria-checked': String(mu), onclick: () => { mu = !mu; muB.setAttribute('aria-checked', String(mu)); } },
+      el('span', null, 'Muse può rispondere da questa casella', el('small', null, 'Scrive la bozza, te la legge e la manda solo dopo il tuo ok sul testo esatto. Mai da sola, al massimo 10 al giorno.')), el('i'));
     const err = el('p', { class: 'pst-err', hidden: true });
     const save = btn('Salva', async (e) => {
       const n = Math.round(+daily.value || 0);
@@ -639,11 +644,11 @@
       if (n < 1 || n > 500) return fail('Le email al giorno vanno da 1 a 500.');
       if (+ht.value <= +hf.value) return fail('L\'ora di fine deve venire dopo quella d\'inizio.');
       e.currentTarget.disabled = true;
-      try { await call('box_save', { id: b.id, from_name: name.value.trim(), daily_limit: n, hour_from: +hf.value, hour_to: +ht.value, weekends: we }); m.close(); toast('Salvato'); await loadAll(); paintNow(); }
+      try { await call('box_save', { id: b.id, from_name: name.value.trim(), daily_limit: n, hour_from: +hf.value, hour_to: +ht.value, weekends: we, muse_send: mu }); m.close(); toast(mu !== !!b.muse_send ? (mu ? 'Salvato: Muse può rispondere, sempre dopo il tuo ok' : 'Salvato: Muse non risponde più da questa casella') : 'Salvato'); await loadAll(); paintNow(); }
       catch (x) { fail(explain(x)); e.currentTarget.disabled = false; }
     }, 'primary');
     m.box.append(fld('Nome che vedono i destinatari', name), fld('Email delle campagne al giorno, al massimo', daily, 'Sali piano: 10-20 in più a settimana, guardando le risposte.'),
-      el('div', { class: 'fgrid two' }, fld('Le campagne partono dalle', hf), fld('alle', ht)), weB, err,
+      el('div', { class: 'fgrid two' }, fld('Le campagne partono dalle', hf), fld('alle', ht)), weB, muB, err,
       el('div', { class: 'row pst-modal-f' }, el('span', { class: 'grow' }), btn('Annulla', () => m.close()), save));
   }
   function removeBox(b) {
