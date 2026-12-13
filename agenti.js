@@ -4,19 +4,19 @@
 // Testi degli agenti e degli utenti: sempre con el() (nodi di testo), link solo http/https.
 (function () {
   'use strict';
-  const AG_V = 5;   // si alza quando cambia ufficio3d.js (il modulo si carica con ?v=)
+  const AG_V = 6;   // si alza quando cambia ufficio3d.js (il modulo si carica con ?v=)
   const DEPTS = [
-    { id: 'coordinatore', office: 'yunoly', tag: 'Report e smistamento dei lavori', name: 'Coordinatore', short: 'Coordinatore', color: '#3987E5', role: 'Fa da tramite tra te e tutti i reparti: legge tutto, novità comprese, smista i lavori e ogni mattina ti manda il report.', freq: 'Report ogni mattina alle 8', model: 'Opus 5.5 per il report, Sonnet 5.5 in chat' },
+    { id: 'coordinatore', office: 'yunoly', lead: true, tag: 'Report e smistamento dei lavori', name: 'Coordinatore', short: 'Coordinatore', color: '#3987E5', role: 'Fa da tramite tra te e tutti i reparti: legge tutto, novità comprese, smista i lavori e ogni mattina ti manda il report.', freq: 'Report ogni mattina alle 8', model: 'Opus 5.5 per il report, Sonnet 5.5 in chat' },
     { id: 'legale', office: 'yunoly', tag: 'Termini, privacy, licenze, AI Act', name: 'Legale', short: 'Legale', color: '#9085E9', role: 'Termini e privacy, licenze dei modelli nuovi, email di marketing, AI Act. Sempre aggiornato: legge ogni novità della piattaforma e cerca le novità di legge.', freq: 'Lunedì e giovedì alle 7.40, e appena arrivano novità', model: 'Opus 5.5 per i giri e i verdetti, Sonnet 5.5 in chat' },
     { id: 'sicurezza', office: 'yunoly', tag: 'Database, permessi, chiavi', name: 'Sicurezza', short: 'Sicurezza', color: '#E66767', role: 'Database, permessi, chiavi in scadenza, lavori pianificati e servizi: i dati non devono poter uscire. Nel giro guarda per prime le novità.', freq: 'Ogni giorno alle 7', model: 'Sonnet 5.5' },
     { id: 'gdpr', office: 'yunoly', tag: 'Consensi, dati vecchi, fornitori', name: 'Privacy e GDPR', short: 'GDPR', color: '#199E70', role: 'Consensi, pulizia dei dati vecchi, fornitori con il DPA, disiscrizioni rispettate. Sempre aggiornato: legge ogni novità della piattaforma e quelle del Garante e dell\'EDPB.', freq: 'Ogni giorno alle 7.30, e appena arrivano novità', model: 'Sonnet 5.5 con ricerca web' },
-    { id: 'segnalazioni', office: 'noonframe', tag: 'Bug e idee degli utenti', name: 'Segnalazioni', short: 'Segnalazioni', color: '#D95926', role: 'Legge bug e idee degli utenti, trova i doppioni, propone le priorità e trova quelle ferme.', freq: 'Alle 9 e alle 18, solo se è arrivato qualcosa', model: 'Sonnet 5.5' },
-    { id: 'scout', office: 'noonframe', tag: 'Modelli nuovi di video, foto e audio', name: 'Scout modelli', short: 'Scout', color: '#C98500', role: 'Cerca ogni giorno modelli nuovi di video, foto e audio, solo da fornitori che possono rispettare il GDPR.', freq: 'Ogni giorno alle 6.30', model: 'Sonnet 5.5 con ricerca web' },
-    { id: 'integrazione', office: 'noonframe', tag: 'Porta i modelli approvati in NoonFrame', name: 'Integrazione', short: 'Integrazione', color: '#008300', role: 'Prepara il modello approvato in NoonFrame: rotta, prezzo con almeno il 40% di margine; lo accende quando i controlli sono ok.', freq: 'Quando arriva un modello approvato', model: 'Sonnet 5.5' },
-    { id: 'marketing', office: 'noonframe', tag: 'Vetrina dello Studio', name: 'Marketing prodotto', short: 'Marketing', color: '#D55181', role: 'Decide come presentare un modello nuovo nello Studio: vetrina, testi nelle 6 lingue, cosa mettere in primo piano.', freq: 'Quando entra un modello e ogni lunedì', model: 'Sonnet 5.5' },
-    { id: 'analista', office: 'noonframe', tag: 'Numeri d\'uso, cosa funziona e cosa no', name: 'Data Analyst', short: 'Analyst', color: '#0E9AA8', role: 'Guarda come le persone usano NoonFrame, solo numeri aggregati: dove si fermano i nuovi, le funzioni che non usa nessuno o che falliscono. Ti manda un report con le proposte: decidi tu quali approvare.', freq: 'Ogni giorno un controllo veloce, il lunedì il report completo', model: 'Opus 5.5 per il report, Sonnet 5.5 in chat' },
-    { id: 'designer', office: 'noonframe', tag: 'Progetta le modifiche approvate', name: 'Designer', short: 'Designer', color: '#B45BD8', role: 'Prende le proposte che hai approvato e le progetta: specifica e anteprima. Poi le passa a Legale, GDPR e Sicurezza.', freq: 'Quando approvi una proposta', model: 'Opus 5.5 per i design, Sonnet 5.5 in chat' },
-    { id: 'operativo', office: 'noonframe', tag: 'Costruisce, prova e mette online', name: 'Operativo', short: 'Operativo', color: '#7C6A46', role: 'Costruisce le modifiche che hanno passato i controlli, le prova e fa gli screen. Quello che si vede o si paga aspetta il tuo ok, il resto va online da solo e lo puoi annullare.', freq: 'Quando una modifica passa i controlli', model: 'Claude Code su GitHub' },
+    { id: 'segnalazioni', office: 'noonframe', team: 'clienti', tag: 'Bug e idee degli utenti', name: 'Segnalazioni', short: 'Segnalazioni', color: '#D95926', role: 'Legge bug e idee degli utenti, trova i doppioni, propone le priorità e trova quelle ferme.', freq: 'Alle 9 e alle 18, solo se è arrivato qualcosa', model: 'Sonnet 5.5' },
+    { id: 'scout', office: 'noonframe', team: 'modelli', tag: 'Modelli nuovi di video, foto e audio', name: 'Scout modelli', short: 'Scout', color: '#C98500', role: 'Cerca ogni giorno modelli nuovi di video, foto e audio, solo da fornitori che possono rispettare il GDPR.', freq: 'Ogni giorno alle 6.30', model: 'Sonnet 5.5 con ricerca web' },
+    { id: 'integrazione', office: 'noonframe', team: 'modelli', tag: 'Porta i modelli approvati in NoonFrame', name: 'Integrazione', short: 'Integrazione', color: '#008300', role: 'Prepara il modello approvato in NoonFrame: rotta, prezzo con almeno il 40% di margine; lo accende quando i controlli sono ok.', freq: 'Quando arriva un modello approvato', model: 'Sonnet 5.5' },
+    { id: 'marketing', office: 'noonframe', team: 'modelli', tag: 'Vetrina dello Studio', name: 'Marketing prodotto', short: 'Marketing', color: '#D55181', role: 'Decide come presentare un modello nuovo nello Studio: vetrina, testi nelle 6 lingue, cosa mettere in primo piano.', freq: 'Quando entra un modello e ogni lunedì', model: 'Sonnet 5.5' },
+    { id: 'analista', office: 'noonframe', team: 'prodotto', tag: 'Numeri d\'uso, cosa funziona e cosa no', name: 'Data Analyst', short: 'Analyst', color: '#0E9AA8', role: 'Guarda come le persone usano NoonFrame, solo numeri aggregati: dove si fermano i nuovi, le funzioni che non usa nessuno o che falliscono. Ti manda un report con le proposte: decidi tu quali approvare.', freq: 'Ogni giorno un controllo veloce, il lunedì il report completo', model: 'Opus 5.5 per il report, Sonnet 5.5 in chat' },
+    { id: 'designer', office: 'noonframe', team: 'prodotto', tag: 'Progetta le modifiche approvate', name: 'Designer', short: 'Designer', color: '#B45BD8', role: 'Prende le proposte che hai approvato e le progetta: specifica e anteprima. Poi le passa a Legale, GDPR e Sicurezza.', freq: 'Quando approvi una proposta', model: 'Opus 5.5 per i design, Sonnet 5.5 in chat' },
+    { id: 'operativo', office: 'noonframe', team: 'prodotto', tag: 'Costruisce, prova e mette online', name: 'Operativo', short: 'Operativo', color: '#7C6A46', role: 'Costruisce le modifiche che hanno passato i controlli, le prova e fa gli screen. Quello che si vede o si paga aspetta il tuo ok, il resto va online da solo e lo puoi annullare.', freq: 'Quando una modifica passa i controlli', model: 'Claude Code su GitHub' },
     { id: 'architetto', office: 'yunoly', tag: 'Trasforma le idee in piani', name: 'Agent Architect', short: 'Architect', color: '#5B6CF0', role: 'Legge le idee pronte nel second brain e scrive i piani BUILD_PLAN da portare in Claude Code: specifica, costi, soglie, cosa fare se va storto, al massimo 3 decisioni per te. Progetta, non costruisce.', freq: 'Quando un\'idea è pronta per un piano', model: 'Opus 5.5 per i piani' },
     { id: 'email', office: 'yunoly', tag: 'Campagne e caselle', name: 'Email marketing', short: 'Email', color: '#9AA0A8', role: 'In arrivo: campagne e caselle dalla sezione Email.', freq: '', model: '', soon: true },
   ];
@@ -39,7 +39,7 @@
   // from: la scheda da cui hai aperto una chat sul telefono (la freccia indietro ci torna)
   const A = S.ag = { st: null, off: false, offWhy: '', tab: 'chat', from: '', thread: 'generale', msgs: {}, more: {}, draft: {}, sending: '', conv: false, seenH: null, seenM: {}, menu: false, openDept: '', room: 'tutto',
     chg: {}, rep: {}, note: {}, ask: {}, dev: {}, coh: {}, open: {}, win: null, busy: '' };   // modifiche e report aperti, note che stai scrivendo
-  let office = null, officeErr = '', officeLoading = null, root = null, pollT = 0, convFor = '', convHost = null, headEl = null;
+  let office = null, officeErr = '', officeLoading = null, officeSig = '', root = null, pollT = 0, convFor = '', convHost = null, headEl = null;
   // sul computer la chat sta sempre a destra (colonna fissa); sul telefono e' una scheda
   const desk = () => !MOBILE.matches, chatShown = () => desk() || A.tab === 'chat';
   const officeHost = el('div', { class: 'ag3' });
@@ -143,6 +143,20 @@
   }
 
   // ---------------------------------------------------------------- ufficio 3D
+  // In DEPTS: `office` = in quale ufficio siede, `team` = la fila dentro l'ala di un'app (modelli, prodotto, clienti), `lead` = accanto
+  // alla sala riunioni. I posti li calcola ufficio3d.js: per un reparto nuovo basta aggiungerlo a DEPTS.
+  // Le scrivanie: i reparti aperti; quelli che il server non conosce ancora restano "in arrivo" (scrivania pronta, nessuno seduto).
+  const officeDepts = () => DEPTS.filter((d) => !closedDept(d.id)).map((d) => (!d.soon && A.st && !A.off && !agentOf(d.id) ? Object.assign({}, d, { soon: true }) : d));
+  const deskSig = () => officeDepts().map((d) => d.id + (d.soon ? '?' : '')).join(',');
+  // stato dei reparti e tabellone dei lavori; se cambia l'elenco dei reparti (chiuso, riaperto, nuovo) l'ufficio si ridisegna con i posti giusti
+  function syncOffice() {
+    if (!office) return;
+    if (deskSig() !== officeSig) { try { office.destroy(); } catch (e) { /* */ } office = null; startOffice(); return; }
+    office.update(statusMap());
+    if (!office.board) return;
+    const p = prod(), all = (p && p.changes) || [];
+    office.board(p ? { on: opsOn(), steps: FLOW.map((k) => ({ label: STAGE[k][0], n: all.filter((c) => c.stage === k).length, tone: k === 'proposta' || k === 'anteprima' ? 'tu' : k === 'online' ? 'ok' : '' })) } : null);
+  }
   function startOffice() {
     if (office || officeLoading || officeErr) return;
     const gl = (() => { try { const c = document.createElement('canvas'); return !!(c.getContext('webgl2') || c.getContext('webgl')); } catch (e) { return false; } })();
@@ -151,8 +165,9 @@
       officeLoading = null;
       if (S.view !== 'agents') return;
       A.room = 'tutto';
-      office = mod.mount(officeHost, { depts: DEPTS, onPick: pick, onRoom: (r) => { A.room = r; paintRooms(); } });
-      office.update(statusMap());
+      officeSig = deskSig();
+      office = mod.mount(officeHost, { depts: officeDepts(), brain: allowed('brain'), onPick: pick, onRoom: (r) => { A.room = r; paintRooms(); } });
+      syncOffice();
       paintOfficeMsg(); paintRooms();
     }).catch((e) => { console.error(e); officeLoading = null; officeErr = 'L\'ufficio 3D non si è caricato: ricarica la pagina.'; paintOfficeMsg(); });
   }
@@ -175,6 +190,8 @@
     m.textContent = officeErr || (office ? '' : 'Sto preparando l\'ufficio…'); m.hidden = !!office && !officeErr;
   }
   function pick(id) {
+    if (id === 'brain') { if (allowed('brain')) go('brain'); return; }   // la teca nella sede apre la sezione Second brain
+    if (id === 'lavori') { A.tab = 'lavori'; A.conv = false; A.from = ''; paint(); const t = root && root.querySelector('.ag-tabs'); if (t && t.scrollIntoView) t.scrollIntoView({ block: 'nearest' }); return; }   // il tabellone apre la scheda Lavori
     if (DEPT[id] && !DEPT[id].soon && !usable(DEPT[id])) { toast(DEPT[id].name + (closedDept(id) ? ' è chiuso: si riapre da Reparti.' : ' arriva presto.')); return; }
     if (id === 'email') { if (allowed('mail')) go('mail'); else toast('Email marketing arriva presto.'); return; }
     openThread(id);   // sul telefono la chat si apre a tutto schermo
@@ -442,7 +459,7 @@
     if (!root || !document.body.contains(root)) return;
     if (A.thread !== 'generale' && !usable(DEPT[A.thread])) { A.thread = 'generale'; A.conv = false; }   // reparto chiuso nel frattempo
     paintHead(); paintBanner(); paintTabs();
-    if (office) office.update(statusMap());
+    syncOffice();
     const pane = root.querySelector('.ag-pane'), side = root.querySelector('.ag-side');
     const tabPane = () => { if (convHost === pane) { convFor = ''; convHost = null; } pane.className = 'ag-pane'; rc(pane, A.tab === 'todo' ? todoPane() : A.tab === 'lavori' ? lavoriPane() : A.tab === 'reparti' ? deptPane() : A.tab === 'modelli' ? modelsPane() : activityPane()); };
     if (desk()) { if (A.tab === 'chat') A.tab = 'todo'; paintChat(side); tabPane(); closeSheet(); syncBody(); paintWin(); return; }
