@@ -620,7 +620,7 @@
   const verBusy = () => {   // non si ricarica sotto le mani: finestre aperte, campi in uso, ritorno dal login con Google
     const a = document.activeElement;
     if (a && (/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName) || a.isContentEditable)) return true;
-    if (document.querySelector('.modal-bg, .drawer-bg, .cmdk-bg, #acct') || document.body.classList.contains('menu-open')) return true;
+    if (document.querySelector('.modal-bg, .drawer-bg, .cmdk-bg, #acct') || document.body.classList.contains('menu-open') || document.body.classList.contains('no-ptr')) return true;   // no-ptr: chat degli Agenti a tutto schermo
     const n = $('#ntf'); if (n && !n.hidden) return true;
     const c = document.querySelector('.gate-code'); if (c && c.value) return true;
     return /[?&](code|error)=/.test(location.search);
@@ -655,7 +655,7 @@
   function ptrBlocked(t) {
     if (!MOBILE.matches || ptrBusy || !ME || window.scrollY > 0) return true;
     const app = document.querySelector('.app'); if (!app || app.hidden) return true;
-    if (document.querySelector('.modal-bg, .drawer-bg, .cmdk-bg, #acct') || document.body.classList.contains('menu-open')) return true;
+    if (document.querySelector('.modal-bg, .drawer-bg, .cmdk-bg, #acct') || document.body.classList.contains('menu-open') || document.body.classList.contains('no-ptr')) return true;   // no-ptr: chat degli Agenti a tutto schermo
     const n = $('#ntf'); if (n && !n.hidden) return true;
     for (let x = t; x && x !== document.body; x = x.parentElement) if (x.scrollTop > 0) return true;   // dentro un riquadro gia' scorso
     return false;

@@ -27,15 +27,20 @@
   const SEV = { critico: ['Critico', 'bad'], attenzione: ['Da vedere', 'new'], info: ['Info', 'queued'], ok: ['Ok', 'done'] };
   const KIND = { controllo: 'Controllo', proposta: 'Proposta', azione: 'Fatto da solo', compito: 'Passaggio', report: 'Report' };
   const STAGES = [['trovato', 'Trovati'], ['controlli', 'Controlli'], ['integrazione', 'Integrazione'], ['marketing', 'Vetrina'], ['attivo', 'Attivi']];
-  const TABS = [['chat', 'Chat'], ['todo', 'Da vedere'], ['reparti', 'Reparti'], ['modelli', 'Modelli nuovi'], ['attivita', 'Attività']];
+  // [id, nome, nome corto per il telefono]
+  const TABS = [['chat', 'Chat'], ['todo', 'Da vedere'], ['reparti', 'Reparti'], ['modelli', 'Modelli nuovi', 'Modelli'], ['attivita', 'Attività']];
   SUB.Agenti = 'Il tuo team di agenti AI su NoonFrame. Tocca una scrivania per parlare con un reparto, il tavolo al centro per parlare con tutti.';
 
-  const A = S.ag = { st: null, off: false, offWhy: '', tab: 'chat', thread: 'generale', msgs: {}, more: {}, draft: {}, sending: '', conv: false, seenH: null, seenM: {}, menu: false, openDept: '', room: 'tutto' };
+  // from: la scheda da cui hai aperto una chat sul telefono (la freccia indietro ci torna)
+  const A = S.ag = { st: null, off: false, offWhy: '', tab: 'chat', from: '', thread: 'generale', msgs: {}, more: {}, draft: {}, sending: '', conv: false, seenH: null, seenM: {}, menu: false, openDept: '', room: 'tutto' };
   let office = null, officeErr = '', officeLoading = null, root = null, pollT = 0, convFor = '', convHost = null, headEl = null;
   // sul computer la chat sta sempre a destra (colonna fissa); sul telefono e' una scheda
   const desk = () => !MOBILE.matches, chatShown = () => desk() || A.tab === 'chat';
   const officeHost = el('div', { class: 'ag3' });
   const MOBILE = window.matchMedia('(max-width: 900px)');
+  // icone a linea (stesso tratto di quelle del pannello)
+  const IC = { back: 'M15 5l-7 7 7 7', send: 'M12 19V5M5.5 11.5L12 5l6.5 6.5', next: 'M9 6l6 6-6 6', down: 'M6 9l6 6 6-6' };
+  const ico = (d, w) => { const s = svgEl('svg', { viewBox: '0 0 24 24', width: w || 20, height: w || 20, fill: 'none', stroke: 'currentColor', 'stroke-width': '2', 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'aria-hidden': 'true' }); s.append(svgEl('path', { d })); return s; };
 
   // ---------------------------------------------------------------- server
   async function call(op, body) {
@@ -151,10 +156,9 @@
   }
   function pick(id) {
     if (id === 'email') { if (allowed('mail')) go('mail'); else toast('Email marketing arriva presto.'); return; }
-    openThread(id);
+    openThread(id);   // sul telefono la chat si apre a tutto schermo
     if (office) office.focus(id);
-    if (desk()) { const ta = root && root.querySelector('.ag-side .ag-ta'); if (ta) ta.focus({ preventScroll: true }); return; }
-    const c = root && root.querySelector('.ag-tabs'); if (c) root.scrollTo({ top: Math.max(0, c.offsetTop - 8), behavior: 'smooth' });
+    if (desk()) { const ta = root && root.querySelector('.ag-side .ag-ta'); if (ta) ta.focus({ preventScroll: true }); }
   }
 
   // ---------------------------------------------------------------- poll: piu' spesso quando qualcuno lavora
@@ -223,6 +227,7 @@
   function closeCard() { if (cardEl) { cardEl.remove(); cardEl = null; } }
   function atCard(id, anchor) {
     const same = cardEl && cardEl.dataset.id === id && cardEl._from === anchor; closeCard(); if (same) return;
+    if (!desk()) { deptSheet(id); return; }   // sul telefono la scheda sale dal basso
     const d = DEPT[id], a = agentOf(id);
     cardEl = el('div', { class: 'ag-atc', role: 'dialog', 'aria-label': d.name, 'data-id': id },
       el('div', { class: 'ag-atc-h' }, avS(id), el('div', null, el('b', null, d.name), el('small', null, subLine(id)))),
@@ -256,6 +261,117 @@
     const pre = v.slice(0, c), ins = (pre && !/\s$/.test(pre) ? ' ' : '') + '@' + id + ' ';
     ta.value = pre + ins + v.slice(c); ta.focus(); const p = c + ins.length; ta.setSelectionRange(p, p);
     ta.dispatchEvent(new Event('input'));
+  }
+
+  // ---------------------------------------------------------------- telefono: foglio che sale dal basso (dettagli di un reparto, stato e spesa)
+  // Sta sopra la chat a tutto schermo e sotto la barra in basso del pannello, come il foglio "Menu"; si chiude
+  // toccando fuori, con Esc, trascinandolo giu' o toccando una barra.
+  let sheetEl = null;
+  function openSheet(key, build) {
+    closeCard();
+    if (sheetEl) { sheetEl.remove(); sheetEl = null; }
+    const panel = el('div', { class: 'ag-sh', role: 'dialog', 'aria-modal': 'true', tabindex: '-1' });
+    sheetEl = el('div', { class: 'ag-sheet', 'data-k': key, onclick: (e) => { if (e.target === e.currentTarget) closeSheet(); } }, panel);
+    sheetEl._build = build; sheetEl._panel = panel;
+    fillSheet(); document.body.append(sheetEl); syncBody(); dragSheet(panel);
+    void sheetEl.offsetWidth; sheetEl.classList.add('on');
+    panel.focus({ preventScroll: true });
+  }
+  function fillSheet() {
+    if (!sheetEl) return;
+    const p = sheetEl._panel, top = p.scrollTop;
+    rc(p, el('div', { class: 'ag-grab', 'aria-hidden': 'true' }), sheetEl._build());
+    p.scrollTop = top;
+    const h = p.querySelector('.ag-shh b'); if (h) p.setAttribute('aria-label', h.textContent);
+  }
+  function closeSheet() {
+    if (!sheetEl) return;
+    const s = sheetEl; sheetEl = null;
+    s._panel.style.transform = ''; s.classList.remove('on'); s.style.pointerEvents = 'none';
+    setTimeout(() => s.remove(), 300); syncBody();
+  }
+  function dragSheet(p) {
+    let y0 = null, dy = 0;
+    p.addEventListener('touchstart', (e) => { y0 = p.scrollTop <= 0 && e.touches.length === 1 ? e.touches[0].clientY : null; dy = 0; }, { passive: true });
+    p.addEventListener('touchmove', (e) => {
+      if (y0 == null) return;
+      dy = e.touches[0].clientY - y0;
+      if (dy <= 0) { p.style.transform = ''; return; }
+      p.style.transition = 'none'; p.style.transform = 'translateY(' + Math.round(dy) + 'px)';
+      if (e.cancelable) e.preventDefault();
+    }, { passive: false });
+    const end = () => { if (y0 == null) return; y0 = null; p.style.transition = ''; if (dy > 90) closeSheet(); else p.style.transform = ''; };
+    p.addEventListener('touchend', end); p.addEventListener('touchcancel', end);
+  }
+  document.addEventListener('keydown', (e) => { if (sheetEl && e.key === 'Escape') { e.stopPropagation(); closeSheet(); } }, true);
+  document.addEventListener('pointerdown', (e) => { if (sheetEl && e.target.closest && e.target.closest('.tabbar, .mbar')) closeSheet(); }, true);
+  // classi sul body: chat a tutto schermo aperta (niente "tira giu' per aggiornare" li' dentro)
+  function syncBody() {
+    const conv = S.view === 'agents' && !!root && !desk() && A.tab === 'chat' && A.conv;
+    document.body.classList.toggle('ag-convon', conv);
+    document.body.classList.toggle('no-ptr', conv || !!sheetEl);
+    if (!conv) document.body.classList.remove('ag-kbon');
+  }
+  // tastiera aperta (iPhone e Android): la chat si adatta allo spazio che resta, cosi' il campo non finisce sotto la tastiera
+  const VV = window.visualViewport;
+  function kbFit() {
+    if (!VV) return;
+    const open = document.body.classList.contains('ag-convon') && innerHeight - VV.height > 120;
+    const was = document.body.classList.contains('ag-kbon');
+    if (open) { const s = document.documentElement.style; s.setProperty('--ag-vt', VV.offsetTop + 'px'); s.setProperty('--ag-vh', VV.height + 'px'); }
+    document.body.classList.toggle('ag-kbon', open);
+    if (open && !was) { const b = root && root.querySelector('.ag-pane .ag-msgs'); if (b) b.scrollTop = b.scrollHeight; }
+  }
+  if (VV) { VV.addEventListener('resize', kbFit); VV.addEventListener('scroll', kbFit); }
+
+  // stato in breve, accanto al titolo sul telefono
+  function phoneState() {
+    if (A.off) return ['Non accesi', 'no'];
+    if (!A.st) return ['…', 'no'];
+    if (A.st.paused) return ['In pausa', 'no'];
+    if (+A.st.spent_usd >= +A.st.cap_usd) return ['Tetto raggiunto', 'bad'];
+    return overall();
+  }
+  function statusSheet() {
+    const [t, c] = phoneState(), st = A.st, paused = !!(st && st.paused);
+    const out = [el('div', { class: 'ag-shh' }, el('div', null, el('b', null, 'Agenti'), el('small', null, el('i', { class: 'ag-stc-d ' + c }), t)))];
+    if (A.off) out.push(el('p', { class: 'ag-shp' }, A.offWhy || 'Il server è pronto ma non ancora pubblicato: l\'ufficio si accende da solo appena lo è.'));
+    if (st) {
+      const cap = +st.cap_usd || 50, sp = +st.spent_usd || 0, p = Math.min(100, sp / cap * 100);
+      out.push(el('div', { class: 'ag-kv' }, el('div', { class: 'ag-kv-r ag-kv-bud' }, el('span', null, 'Spesa del mese'), el('b', null, money(sp) + ' di ' + money(cap)),
+        el('i', null, el('b', { style: 'width:' + p.toFixed(1) + '%', class: p >= 90 ? 'hi' : '' })))));
+      if (paused) out.push(el('p', { class: 'ag-shp' }, 'Niente giri e niente risposte finché non li riaccendi.'));
+      else if (sp >= cap) out.push(el('p', { class: 'ag-shp' }, 'Ripartono da soli il 1° del mese.'));
+      out.push(el('div', { class: 'ag-sha' }, paused
+        ? el('button', { class: 'btn primary', type: 'button', onclick: () => { closeSheet(); setPaused(false); } }, 'Riaccendi tutti')
+        : el('button', { class: 'btn bad', type: 'button', onclick: () => { closeSheet(); setPaused(true); } }, 'Ferma tutti')));
+    }
+    out.push(el('p', { class: 'ag-shn' }, 'Tocca una scrivania per parlare con un reparto.'));
+    return out;
+  }
+  function deptSheet(id) { if (DEPT[id] && !DEPT[id].soon) openSheet('dept:' + id, () => deptSheetBody(id)); }
+  function deptSheetBody(id) {
+    const d = DEPT[id], a = agentOf(id), s = statusOf(id), lr = a && a.last_run, paused = !!(A.st && A.st.paused);
+    const inConv = A.tab === 'chat' && A.conv;
+    const kv = (k, v, cls) => el('div', { class: 'ag-kv-r' }, el('span', null, k), el('b', cls ? { class: cls } : null, v));
+    const acts = [];
+    if (!(inConv && A.thread === id)) acts.push(el('button', { class: 'btn primary', type: 'button', onclick: () => { closeSheet(); openThread(id); } }, 'Apri la chat'));
+    if (inConv && A.thread !== id) acts.push(el('button', { class: 'btn', type: 'button', onclick: () => { closeSheet(); insertAt(id); } }, A.thread === 'generale' ? 'Scrivigli qui' : 'Chiamalo qui'));
+    acts.push(el('button', { class: 'btn', type: 'button', disabled: A.off || s === 'spento' || s === 'lavora' || paused, onclick: () => runNow(id) }, s === 'lavora' ? 'Al lavoro…' : 'Fai un giro adesso'));
+    return [
+      el('div', { class: 'ag-shh' }, avS(id), el('div', null, el('b', null, d.name), el('small', null, subLine(id)))),
+      el('p', { class: 'ag-shp' }, d.role),
+      el('div', { class: 'ag-sha' }, acts),
+      el('div', { class: 'ag-kv' },
+        kv('Prossimo giro', !a || !a.enabled ? 'Spento' : paused ? 'In pausa' : nextText(a.next_run_at)),
+        kv('Speso', a ? money(a.spent_usd) + ' questo mese' : '—'),
+        kv('Modello', (a && a.model_label) || d.model),
+        a && a.news_mode ? kv('Novità', a.news_unread ? a.news_unread + ' da leggere' : 'Aggiornato su tutto', a.news_unread ? 'ag-nw-un' : 'ag-nw-ok') : null,
+        a && a.open_items ? kv('Da vedere', String(a.open_items)) : null,
+        el('label', { class: 'ag-kv-r ag-kv-sw' }, el('span', null, 'Reparto acceso'),
+          el('span', { class: 'ag-sw' }, el('input', { type: 'checkbox', checked: !!(a && a.enabled), disabled: A.off || !a, onchange: (e) => setEnabled(id, e.target.checked) }), el('span')))),
+      lr ? el('div', { class: 'ag-dx-last' }, el('small', null, 'Ultimo giro ' + when(lr.at)), lr.summary ? el('p', null, lr.summary) : null) : null,
+    ];
   }
 
   // ---------------------------------------------------------------- pagina
@@ -303,9 +419,10 @@
     if (office) office.update(statusMap());
     const pane = root.querySelector('.ag-pane'), side = root.querySelector('.ag-side');
     const tabPane = () => { if (convHost === pane) { convFor = ''; convHost = null; } pane.className = 'ag-pane'; rc(pane, A.tab === 'todo' ? todoPane() : A.tab === 'reparti' ? deptPane() : A.tab === 'modelli' ? modelsPane() : activityPane()); };
-    if (desk()) { if (A.tab === 'chat') A.tab = 'todo'; paintChat(side); tabPane(); return; }
+    if (desk()) { if (A.tab === 'chat') A.tab = 'todo'; paintChat(side); tabPane(); closeSheet(); syncBody(); return; }
     if (side.firstChild) { if (convHost === side) { convFor = ''; convHost = null; } side.className = 'ag-side'; rc(side); }
     if (A.tab === 'chat') paintChat(pane); else tabPane();
+    syncBody(); fillSheet();
   }
   function overall() {
     if (A.off) return ['Server spento', 'no'];
@@ -320,6 +437,12 @@
   }
   function paintHead() {
     const hr = document.querySelector('.ag-hr'); if (!hr) return;
+    if (!desk()) {   // telefono: solo una pillola con lo stato; spesa, Ferma e Riaccendi stanno nel foglio che apre
+      const [t, c] = phoneState();
+      rc(hr, el('button', { class: 'ag-stc', type: 'button', 'aria-haspopup': 'dialog', title: 'Stato e spesa degli agenti', onclick: () => openSheet('stato', statusSheet) },
+        el('i', { class: 'ag-stc-d ' + c }), t, ico(IC.down, 14)));
+      return;
+    }
     const kids = [];
     if (!(A.st && A.st.paused)) { const [t, c] = overall(); kids.push(el('span', { class: 'pill ' + c }, t)); }
     if (A.st) {
@@ -337,7 +460,8 @@
   function paintBanner() {
     const b = root.querySelector('.ag-banner');
     let msg = null;
-    if (A.off) msg = [el('span', null, el('b', null, 'Gli agenti non sono ancora accesi.'), ' ', A.offWhy || 'Il server è pronto ma non ancora pubblicato: l\'ufficio si accende da solo appena lo è.')];
+    if (!desk()) msg = null;   // sul telefono lo stato (pausa, tetto, non accesi) lo dice la pillola accanto al titolo
+    else if (A.off) msg = [el('span', null, el('b', null, 'Gli agenti non sono ancora accesi.'), ' ', A.offWhy || 'Il server è pronto ma non ancora pubblicato: l\'ufficio si accende da solo appena lo è.')];
     else if (A.st && A.st.paused) msg = [el('span', null, el('b', null, 'Agenti in pausa.'), ' Niente giri e niente risposte finché non li riaccendi.'), el('button', { class: 'btn sm primary', type: 'button', onclick: () => setPaused(false) }, 'Riaccendi tutti')];
     else if (A.st && +A.st.spent_usd >= +A.st.cap_usd) msg = [el('span', null, el('b', null, 'Tetto di spesa raggiunto.'), ' Gli agenti ripartono il 1° del mese.')];
     b.hidden = !msg; if (msg) rc(b, msg);
@@ -348,8 +472,8 @@
     const t = root.querySelector('.ag-tabs');
     const nTodo = todoItems().filter((i) => i.severity === 'critico' || i.severity === 'attenzione' || i.kind === 'azione' || i.kind === 'proposta').length;
     const nUnread = ((A.st && A.st.threads) || []).reduce((s, x) => s + (x.unread || 0), 0);
-    rc(t, el('div', { class: 'seg ag-seg', role: 'tablist' }, TABS.filter(([k]) => k !== 'chat' || !desk()).map(([k, l]) => el('button', { type: 'button', role: 'tab', 'aria-pressed': String(A.tab === k), onclick: () => { A.tab = k; A.conv = false; paint(); } },
-      l, k === 'todo' && nTodo ? el('i', { class: 'ag-n' }, nTodo) : null, k === 'chat' && nUnread ? el('i', { class: 'ag-n' }, nUnread) : null))));
+    rc(t, el('div', { class: 'seg ag-seg', role: 'tablist' }, TABS.filter(([k]) => k !== 'chat' || !desk()).map(([k, l, ls]) => el('button', { type: 'button', role: 'tab', 'aria-pressed': String(A.tab === k), onclick: () => { A.tab = k; A.conv = false; A.from = ''; paint(); } },
+      !desk() && ls ? ls : l, k === 'todo' && nTodo ? el('i', { class: 'ag-n' }, nTodo) : null, k === 'chat' && nUnread ? el('i', { class: 'ag-n' }, nUnread) : null))));
   }
 
   // ---------------------------------------------------------------- chat
@@ -357,13 +481,15 @@
   // avatar con il pallino di stato
   const avS = (id) => el('span', { class: 'ag-avw' }, id === 'generale' ? el('span', { class: 'ag-av ag-av-g' }, 'G') : av(id),
     id === 'generale' ? null : el('i', { class: 'ag-st', style: '--sc:' + stDot(statusOf(id)) }));
+  // una riga sola: negli elenchi cosa fa il reparto (la pausa la dicono il pallino grigio e lo stato in alto), nelle intestazioni lo stato
   function subLine(id, list) {
     if (id === 'generale') return 'Risponde il coordinatore · @nome per chiamare un reparto';
     const d = DEPT[id], a = agentOf(id), s = statusOf(id);
     if (A.off) return d.tag;
-    if (A.st && A.st.paused && a && a.enabled) return 'In pausa · ' + d.tag;
-    if (s === 'spento') return list ? d.tag : 'Spento · ' + d.tag;
     if (s === 'lavora' || s === 'attenzione' || s === 'problema') return (a && a.label) || ST[s][0];
+    if (list) return d.tag;
+    if (A.st && A.st.paused && a && a.enabled) return 'In pausa';
+    if (s === 'spento') return 'Spento';
     return d.tag;
   }
   function threadRows(onPick) {
@@ -373,11 +499,13 @@
       return el('button', { type: 'button', class: 'ag-tr', role: 'option', 'aria-selected': String(A.thread === id), 'aria-current': String(A.thread === id && (desk() || A.conv)), onclick: () => onPick(id) },
         avS(id),
         el('span', { class: 'ag-tr-t' }, el('b', null, id === 'generale' ? 'Chat generale' : DEPT[id].name),
-          el('small', null, l ? (l.author === 'tu' ? 'Tu: ' : '') + plain(l.body).slice(0, 80) : subLine(id))),
+          el('small', null, l ? (l.author === 'tu' ? 'Tu: ' : '') + plain(l.body).slice(0, 80) : subLine(id, true))),
         el('span', { class: 'ag-tr-r' }, l ? el('small', null, when(l.at)) : null, t.unread ? el('i', { class: 'ag-n' }, t.unread) : null));
     };
-    const out = [row('generale')];
-    for (const [o, t] of OFFICES) out.push(el('div', { class: 'ag-th-h' }, t), ...DEPTS.filter((d) => d.office === o && !d.soon).map((d) => row(d.id)));
+    // gruppi (sul telefono diventano riquadri come nelle impostazioni dell'iPhone; sul computer .ag-tg non si vede)
+    const out = [el('div', { class: 'ag-tg' }, row('generale'))];
+    for (const [o, t] of OFFICES) out.push(el('div', { class: 'ag-th-h' }, ROOM_ICON[o] ? el('img', { src: ROOM_ICON[o], alt: '', width: 16, height: 16 }) : null, t),
+      el('div', { class: 'ag-tg' }, DEPTS.filter((d) => d.office === o && !d.soon).map((d) => row(d.id))));
     return out;
   }
   function threadList() { return el('div', { class: 'ag-th' }, threadRows(openThread)); }
@@ -387,7 +515,7 @@
   document.addEventListener('keydown', (e) => { if (A.menu && e.key === 'Escape') { setMenu(false); const b = root && root.querySelector('.ag-pick'); if (b) b.focus(); } });
   const stDot = (s) => ({ ok: '#22b573', lavora: '#3987e5', attenzione: '#e2a33e', problema: '#e5484d' }[s] || '#9aa0a8');
   function openThread(id) {
-    if (!desk()) A.tab = 'chat';
+    if (!desk()) { if (!(A.tab === 'chat' && A.conv)) A.from = A.tab; A.tab = 'chat'; closeSheet(); }
     A.thread = id; A.conv = true;
     paint();
     if (!A.msgs[id]) refreshThread(id); else markRead(id);
@@ -473,7 +601,8 @@
         ta.value = pre + ins + v.slice(c); ta.focus(); const p = c + ins.length; ta.setSelectionRange(p, p); ta.dispatchEvent(new Event('input')); } }, '@');
     setTimeout(() => { grow(); paintHl(); }, 0);
     return el('div', { class: 'ag-conv' }, el('div', { class: 'ag-ch' }), el('div', { class: 'ag-msgs', 'aria-live': 'polite' }), pop,
-      el('form', { class: 'ag-comp', onsubmit: (e) => { e.preventDefault(); close(); send(id, ta); } }, atBtn, el('div', { class: 'ag-tw' }, hl, ta), el('button', { class: 'btn primary ag-send', type: 'submit' }, 'Invia')));
+      el('form', { class: 'ag-comp', onsubmit: (e) => { e.preventDefault(); close(); send(id, ta); } }, atBtn, el('div', { class: 'ag-tw' }, hl, ta),
+        el('button', { class: 'btn primary ag-send', type: 'submit', 'aria-label': 'Invia' }, ico(IC.send, 20), el('span', { class: 'ag-send-l' }, 'Invia'))));
   }
   // reparti per l'elenco della @: quelli che rispondono, filtrati per nome, soprannome o id
   function atOptions(thread, q) {
@@ -503,7 +632,7 @@
     const h = root && root.querySelector('.ag-ch'); if (!h) return;
     const id = A.thread, s = statusOf(id), running = s === 'lavora';
     const title = id === 'generale' ? 'Chat generale' : DEPT[id].name;
-    const run = id === 'generale' ? null : el('button', { class: 'btn sm ag-run', type: 'button', disabled: A.off || s === 'spento' || running || !!(A.st && A.st.paused), onclick: () => runNow(id) }, running ? 'Al lavoro…' : (MOBILE.matches ? 'Giro' : 'Fai un giro'));
+    const run = id === 'generale' ? null : el('button', { class: 'btn sm ag-run', type: 'button', disabled: A.off || s === 'spento' || running || !!(A.st && A.st.paused), onclick: () => runNow(id) }, running ? 'Al lavoro…' : 'Fai un giro');
     if (desk()) {   // il nome del reparto e' anche il selettore delle chat
       const others = unreadOthers();
       rc(h, el('button', { class: 'ag-pick', type: 'button', 'aria-haspopup': 'listbox', 'aria-expanded': String(!!A.menu), title: 'Cambia chat', onclick: () => setMenu(!A.menu) },
@@ -512,8 +641,11 @@
         run, A.menu ? el('div', { class: 'ag-menu', role: 'listbox', 'aria-label': 'Chat' }, threadRows((x) => { A.menu = false; openThread(x); })) : null);
       return;
     }
-    const back = el('button', { class: 'btn sm ghost ag-back', type: 'button', onclick: () => { A.conv = false; paint(); } }, '‹ Chat');
-    rc(h, back, avS(id), el('div', { class: 'ag-ch-t' }, el('b', null, title), el('small', null, subLine(id))), run);
+    // telefono: freccia indietro, chi e' (toccandolo si aprono i dettagli del reparto, con "Fai un giro adesso")
+    const back = el('button', { class: 'ag-back', type: 'button', 'aria-label': 'Indietro', onclick: () => { A.conv = false; A.tab = A.from || 'chat'; A.from = ''; paint(); } }, ico(IC.back, 24));
+    const t = el('span', { class: 'ag-ch-t' }, el('b', null, title, id === 'generale' ? null : ico(IC.next, 14)), el('small', null, id === 'generale' ? 'Risponde il coordinatore' : subLine(id)));
+    rc(h, back, id === 'generale' ? el('div', { class: 'ag-ch-who' }, avS(id), t)
+      : el('button', { class: 'ag-ch-who', type: 'button', 'aria-haspopup': 'dialog', title: 'Dettagli del reparto', onclick: () => deptSheet(id) }, avS(id), t));
   }
   function paintMsgs() {
     const box = root && root.querySelector('.ag-msgs'); if (!box) return;
@@ -522,7 +654,8 @@
     const kids = [];
     if (A.off) kids.push(el('div', { class: 'ag-empty' }, 'Quando il server degli agenti è acceso, qui parli con ' + (id === 'generale' ? 'tutti i reparti.' : DEPT[id].name + '.')));
     else if (!list) kids.push(el('div', { class: 'ag-empty' }, 'Carico i messaggi…'));
-    else if (!list.length) kids.push(el('div', { class: 'ag-empty' }, el('p', null, id === 'generale' ? 'Nessun messaggio ancora. Prova a chiedere:' : 'Nessun messaggio con ' + DEPT[id].name + '. Prova a chiedere:'),
+    else if (!list.length) kids.push(el('div', { class: 'ag-hello' }, id === 'generale' ? el('span', { class: 'ag-av ag-av-g' }, 'G') : av(id),
+      el('b', null, id === 'generale' ? 'Chat generale' : DEPT[id].name), el('small', null, id === 'generale' ? 'Risponde il coordinatore. Con la @ chiami un reparto.' : DEPT[id].tag),
       el('div', { class: 'ag-sugg' }, suggestions(id).map((q) => el('button', { class: 'btn sm', type: 'button', onclick: () => { const ta = root.querySelector((desk() ? '.ag-side' : '.ag-pane') + ' .ag-conv .ag-ta'); if (!ta) return; ta.value = q; A.draft[id] = q; send(id, ta); } }, q)))));
     else {
       if (A.more[id]) kids.push(el('button', { class: 'btn sm ghost ag-older', type: 'button', onclick: () => older(id) }, 'Messaggi precedenti'));
@@ -612,7 +745,8 @@
   }
 
   // ---------------------------------------------------------------- da vedere
-  function itemCard(i, compact) {
+  // noPill: la card sta gia' sotto un titolo che dice cos'e' (Problemi, Proposte...), l'etichetta ripeterebbe la stessa cosa
+  function itemCard(i, compact, noPill) {
     const d = DEPT[i.agent] || { name: i.agent, color: 'var(--text3)' };
     const sev = SEV[i.severity] || SEV.info;
     const acts = [];
@@ -620,11 +754,11 @@
       if (i.kind === 'azione' && i.can_undo) acts.push(el('button', { class: 'btn sm bad', type: 'button', onclick: () => itemAct(i, 'undo') }, 'Annulla'));
       acts.push(el('button', { class: 'btn sm', type: 'button', onclick: () => itemAct(i, 'seen') }, i.kind === 'azione' ? 'Ok, visto' : 'Visto'));
       if (i.kind === 'proposta') acts.push(el('button', { class: 'btn sm', type: 'button', onclick: () => itemAct(i, 'reject') }, 'Non farlo'));
-      acts.push(el('button', { class: 'btn sm ghost', type: 'button', onclick: () => openThread(i.agent) }, 'Chiedi a ' + d.name));
+      acts.push(el('button', { class: 'btn sm ghost', type: 'button', onclick: () => openThread(i.agent) }, desk() ? 'Chiedi a ' + d.name : 'Chiedi'));
     }
     const body = i.body ? el('details', { class: 'ag-it-d' }, el('summary', null, 'Dettagli'), el('div', { class: 'ag-txt' }, md(i.body))) : null;
     return el('div', { class: 'ag-it' + (compact ? ' compact' : ''), style: '--dc:' + d.color },
-      el('div', { class: 'ag-it-top' }, dot(d.color), el('b', null, d.name), el('span', { class: 'pill ' + sev[1] }, i.kind === 'azione' ? KIND.azione : i.kind === 'controllo' ? sev[0] : (KIND[i.kind] || sev[0])),
+      el('div', { class: 'ag-it-top' }, dot(d.color), el('b', null, d.name), noPill ? null : el('span', { class: 'pill ' + sev[1] }, i.kind === 'azione' ? KIND.azione : i.kind === 'controllo' ? sev[0] : (KIND[i.kind] || sev[0])),
         i.to_agent && DEPT[i.to_agent] ? el('small', null, '→ ' + DEPT[i.to_agent].name) : null, el('small', { class: 'ag-it-w' }, when(i.created_at))),
       el('div', { class: 'ag-it-t' }, i.title), compact ? null : body, acts.length ? el('div', { class: 'row ag-it-a' }, acts) : null);
   }
@@ -638,13 +772,13 @@
     const order = (i) => (i.severity === 'critico' ? 0 : i.kind === 'azione' ? 1 : i.severity === 'attenzione' ? 2 : i.kind === 'proposta' ? 3 : 4);
     if (!it.length) return el('div', { class: 'ag-empty card' }, el('b', null, 'Niente da vedere.'), ' Quando un reparto trova qualcosa o fa un cambio da solo, lo trovi qui.');
     const groups = [['Problemi', (i) => i.severity === 'critico'], ['Fatto dagli agenti', (i) => i.kind === 'azione' && i.severity !== 'critico'], ['Da vedere', (i) => i.severity === 'attenzione' && i.kind !== 'azione'], ['Proposte', (i) => i.kind === 'proposta' && i.severity !== 'critico' && i.severity !== 'attenzione'], ['Altro', (i) => order(i) === 4]];
-    return el('div', { class: 'ag-todo' }, groups.map(([t, f]) => { const g = it.filter(f); return g.length ? el('section', null, el('h3', { class: 'ag-h3' }, t, el('span', { class: 'segn' }, g.length)), g.map((i) => itemCard(i))) : null; }));
+    return el('div', { class: 'ag-todo' }, groups.map(([t, f]) => { const g = it.filter(f); return g.length ? el('section', null, el('h3', { class: 'ag-h3' }, t, el('span', { class: 'segn' }, g.length)), g.map((i) => itemCard(i, false, t !== 'Altro'))) : null; }));
   }
 
   // ---------------------------------------------------------------- reparti
   function deptPane() {
     return el('div', { class: 'ag-deps' }, OFFICES.map(([o, t]) => el('section', { class: 'ag-dg' },
-      el('h3', { class: 'ag-h3' }, o === 'yunoly' ? 'Yunoly · sede' : t),
+      el('h3', { class: 'ag-h3' }, ROOM_ICON[o] ? el('img', { src: ROOM_ICON[o], alt: '', width: 16, height: 16 }) : null, o === 'yunoly' ? 'Yunoly · sede' : t),
       el('div', { class: 'ag-dlist' }, DEPTS.filter((d) => d.office === o).map(deptRow)))));
   }
   function deptRow(d) {
@@ -652,13 +786,15 @@
     const paused = !!(A.st && A.st.paused);
     // a destra solo quello che conta: al lavoro, da vedere, problema, spento (la pausa la dice l'avviso in alto)
     const chip = d.soon ? ['In arrivo', 'no'] : s === 'lavora' || s === 'attenzione' || s === 'problema' ? [ST[s][0], ST[s][1]] : a && !a.enabled ? ['Spento', 'no'] : null;
-    const head = el('button', { class: 'ag-dr', type: 'button', 'aria-expanded': String(open), disabled: !!d.soon, onclick: () => { A.openDept = open ? '' : d.id; paint(); } },
+    // sul computer i dettagli si aprono sotto la riga, sul telefono in un foglio che sale dal basso
+    const head = el('button', { class: 'ag-dr', type: 'button', 'aria-expanded': desk() ? String(open) : null, 'aria-haspopup': desk() ? null : 'dialog', disabled: !!d.soon,
+      onclick: () => { if (!desk()) { deptSheet(d.id); return; } A.openDept = open ? '' : d.id; paint(); } },
       avS(d.id),
       el('span', { class: 'ag-dr-t' }, el('b', null, d.name), el('small', null, d.soon ? d.tag : subLine(d.id, true))),
       a && a.news_unread && a.news_mode ? el('span', { class: 'ag-dr-nw', title: a.news_unread + ' novità da leggere' }, a.news_unread + ' novità') : null,
       chip ? el('span', { class: 'pill ' + chip[1] }, chip[0]) : null,
       d.soon ? null : el('i', { class: 'ag-chev', 'aria-hidden': 'true' }));
-    if (!open || d.soon) return el('div', { class: 'ag-dc' + (d.soon ? ' soon' : '') }, head);
+    if (!open || d.soon || !desk()) return el('div', { class: 'ag-dc' + (d.soon ? ' soon' : '') }, head);
     const sw = el('label', { class: 'ag-tog' }, el('span', { class: 'ag-sw' }, el('input', { type: 'checkbox', checked: !!(a && a.enabled), disabled: A.off || !a, onchange: (e) => setEnabled(d.id, e.target.checked) }), el('span')), a && a.enabled ? 'Acceso' : 'Spento');
     const fact = (k, v, cls) => [el('dt', null, k), el('dd', cls ? { class: cls } : null, v)];
     return el('div', { class: 'ag-dc open', style: '--dc:' + d.color }, head,
@@ -694,9 +830,18 @@
       c.summary ? el('p', null, c.summary) : null,
       el('div', { class: 'ag-vds' }, V(c.verdicts, 'legale', 'Legale'), V(c.verdicts, 'gdpr', 'GDPR'), V(c.verdicts, 'sicurezza', 'Sicurezza')),
       c.link && safeUrl(c.link) ? el('a', { class: 'linkish', href: safeUrl(c.link), target: '_blank', rel: 'noopener noreferrer' }, 'Fonte') : null);
+    const dropEl = drop.length ? el('details', { class: 'ag-drop' }, el('summary', null, 'Scartati (' + drop.length + ')'), drop.map((c) => el('p', null, el('b', null, c.name), ' · ', (c.verdicts && Object.values(c.verdicts).map((v) => v && v.note).filter(Boolean)[0]) || 'non adatto'))) : null;
+    if (!desk()) {   // telefono: in alto i 5 passaggi con quanti modelli ci sono, sotto solo i passaggi con dei modelli
+      const gs = STAGES.map(([k, l]) => [l, cs.filter((c) => stageOf(c) === k)]);
+      return el('div', { class: 'ag-mods' },
+        el('div', { class: 'ag-steps' }, gs.map(([l, g]) => el('div', { class: 'ag-step' + (g.length ? ' on' : '') }, el('b', null, g.length), el('small', null, l)))),
+        gs.some(([, g]) => g.length) ? gs.filter(([, g]) => g.length).map(([l, g]) => el('section', { class: 'ag-mg' }, el('h3', { class: 'ag-h3' }, l), g.map(card)))
+          : el('div', { class: 'ag-empty card' }, 'Nessun modello nuovo per ora.'),
+        dropEl);
+    }
     return el('div', null,
       el('div', { class: 'ag-pipe' }, STAGES.map(([k, l]) => { const g = cs.filter((c) => stageOf(c) === k); return el('section', { class: 'ag-col' }, el('h3', { class: 'ag-h3' }, l, el('span', { class: 'segn' }, g.length)), g.length ? g.map(card) : el('p', { class: 'muted ag-col-e' }, '—')); })),
-      drop.length ? el('details', { class: 'ag-drop' }, el('summary', null, 'Scartati (' + drop.length + ')'), drop.map((c) => el('p', null, el('b', null, c.name), ' · ', (c.verdicts && Object.values(c.verdicts).map((v) => v && v.note).filter(Boolean)[0]) || 'non adatto'))) : null);
+      dropEl);
   }
 
   // ---------------------------------------------------------------- attivita' e novita'
@@ -707,19 +852,23 @@
     if (newsForm) return newsForm;
     const t = el('input', { class: 'ag-ta ag-nw-t', type: 'text', maxlength: 160, placeholder: 'Cosa è cambiato? Per esempio "Firmato il DPA con fal"', 'aria-label': 'Novità' });
     const dt = el('textarea', { class: 'ag-ta', rows: 2, maxlength: 2000, placeholder: 'Dettagli, se servono', 'aria-label': 'Dettagli della novità' });
-    const btn = el('button', { class: 'btn primary sm', type: 'submit' }, 'Racconta agli agenti');
+    const btn = el('button', { class: 'btn primary sm ag-nw-go', type: 'submit', 'aria-label': 'Racconta agli agenti' }, ico(IC.send, 18), el('span', { class: 'ag-send-l' }, 'Racconta agli agenti'));
+    // sul telefono il campo dei dettagli compare solo mentre scrivi
+    const fit = () => newsForm.classList.toggle('open', !!(t.value.trim() || dt.value.trim()) || newsForm.contains(document.activeElement));
     newsForm = el('form', { class: 'ag-nw-f', onsubmit: async (e) => {
       e.preventDefault();
       const title = t.value.trim();
       if (!title || btn.disabled) return;
       btn.disabled = true;
-      try { await call('news_add', { title, detail: dt.value.trim() }); t.value = ''; dt.value = ''; toast('Novità passata agli agenti'); await loadState(true); paint(); }
+      try { await call('news_add', { title, detail: dt.value.trim() }); t.value = ''; dt.value = ''; t.blur(); dt.blur(); fit(); toast('Novità passata agli agenti'); await loadState(true); paint(); }
       catch (err) { toast(why(err)); } finally { btn.disabled = false; }
-    } }, t, dt, el('div', { class: 'row' }, btn));
+    }, onfocusin: () => fit(), onfocusout: () => setTimeout(fit, 150), oninput: () => fit() }, t, dt, el('div', { class: 'row' }, btn));
+    newsForm._t = t;
     return newsForm;
   }
   function newsCard() {
     const ns = (A.st && A.st.news) || [];
+    if (!A.off) newsFormEl()._t.placeholder = desk() ? 'Cosa è cambiato? Per esempio "Firmato il DPA con fal"' : 'Racconta una novità agli agenti';
     return el('section', { class: 'card ag-nw' },
       el('div', { class: 'ag-nw-h' }, el('h3', { class: 'ag-h3' }, 'Novità della piattaforma', el('span', { class: 'segn' }, ns.length)),
         el('p', { class: 'muted' }, 'Legale e GDPR le leggono entro poche ore: cambiamenti al database, ai modelli, ai prezzi e alle offerte, rilasci dell\'app, modifiche al sito e al pannello, azioni degli agenti e novità di legge. Quello che il sistema non vede, raccontalo qui.')),
@@ -738,6 +887,11 @@
       : el('div', { class: 'card ag-act' }, ev.map((e) => {
         const d = DEPT[e.agent] || { name: e.agent, color: 'var(--text3)' };
         const s = ST[e.status] || null;
+        if (!desk()) {   // telefono: chi e cosa in alto, sotto in piccolo ora, esito e costo
+          const meta = [el('span', { title: full(e.at) }, when(e.at)), s ? el('span', { class: 'ag-ev-s ' + s[1] }, s[0]) : null, e.cost_usd ? el('span', null, money(e.cost_usd)) : null].filter(Boolean);
+          return el('div', { class: 'ag-ev m' }, dot(d.color), el('div', { class: 'ag-ev-b' }, el('div', { class: 'ag-ev-t' }, el('b', null, d.name), ' ', e.text),
+            el('small', { class: 'ag-ev-m' }, meta.flatMap((x, k) => k ? [' · ', x] : [x]))));
+        }
         return el('div', { class: 'ag-ev' }, el('small', { class: 'ag-ev-w', title: full(e.at) }, when(e.at)), dot(d.color),
           el('div', { class: 'ag-ev-t' }, el('b', null, d.name), ' ', e.text), s ? el('span', { class: 'pill ' + s[1] }, s[0]) : null,
           e.cost_usd ? el('small', { class: 'muted' }, money(e.cost_usd)) : null);
@@ -752,6 +906,12 @@
     match: (v) => v === 'agents', allowed: () => !!ME && ME.role === 'owner',
     load: async (v, force) => { await loadState(force); if (chatShown() && A.thread && (force || !A.msgs[A.thread]) && !A.off) await refreshThread(A.thread); },
     render,
-    onGo: (v) => { if (v !== 'agents') { document.body.classList.remove('ag-fullon'); stopOffice(); root = null; convFor = ''; convHost = null; A.menu = false; } },
+    onGo: (v) => {
+      if (v === 'agents') return;
+      closeSheet(); closeCard();
+      if (!desk() && A.conv) { A.conv = false; A.tab = A.from || 'chat'; A.from = ''; }   // tornando, si riparte dall'ufficio e non dalla chat aperta
+      document.body.classList.remove('ag-fullon', 'ag-convon', 'ag-kbon', 'no-ptr');
+      stopOffice(); root = null; convFor = ''; convHost = null; A.menu = false;
+    },
   });
 })();

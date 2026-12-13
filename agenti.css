@@ -11,7 +11,7 @@
 .ag-banner b { color: var(--text); }
 
 /* ---------------------------------------------------------------- ufficio 3D */
-.ag-office { position: relative; height: clamp(320px, 50vh, 560px); border: 1px solid var(--line); border-radius: 16px; overflow: hidden; background: var(--bg2); flex: none; }
+.ag-office { position: relative; isolation: isolate; height: clamp(320px, 50vh, 560px); border: 1px solid var(--line); border-radius: 16px; overflow: hidden; background: var(--bg2); flex: none; }
 .ag3 { position: absolute; inset: 0; }
 .ag3-cv { display: block; width: 100%; height: 100%; touch-action: pan-y; outline: none; }
 .ag3-labs { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
@@ -54,6 +54,7 @@ body.ag-fullon::after { content: ''; position: fixed; inset: 0; z-index: 59; bac
 @keyframes ag-pulse { 50% { transform: scale(1.35); opacity: .6; } }
 @keyframes ag-blink { to { opacity: .25; } }
 @keyframes ag-in { from { opacity: 0; transform: translateY(4px); } }
+@keyframes ag-push { from { opacity: 0; transform: translateX(28px); } }
 
 /* ---------------------------------------------------------------- schede */
 .ag-tabs { position: sticky; top: 0; z-index: 2; background: var(--bg); padding: 2px 0; scroll-margin-top: 8px; }
@@ -65,13 +66,15 @@ body.ag-fullon::after { content: ''; position: fixed; inset: 0; z-index: 59; bac
 .ag-empty { color: var(--text2); font-size: 13px; padding: 22px; text-align: center; }
 .ag-empty b { color: var(--text); }
 .ag-h3 { font-size: 12px; font-weight: 600; color: var(--text2); text-transform: uppercase; letter-spacing: .04em; margin: 4px 0 8px; display: flex; align-items: center; gap: 6px; }
+.ag-h3 img, .ag-th-h img { width: 15px; height: 15px; border-radius: 4px; object-fit: contain; flex: none; }
 
 /* ---------------------------------------------------------------- chat */
 .ag-avw { position: relative; display: inline-grid; flex: none; }
 .ag-st { position: absolute; right: -1px; bottom: -1px; width: 9px; height: 9px; border-radius: 50%; background: var(--sc); box-shadow: 0 0 0 2px var(--panel); }
 .ag-chat { display: grid; grid-template-columns: 290px minmax(0, 1fr); height: clamp(460px, 68vh, 760px); border: 1px solid var(--line); border-radius: 16px; overflow: hidden; background: var(--panel); }
 .ag-th { border-right: 1px solid var(--line); overflow-y: auto; padding: 6px; display: flex; flex-direction: column; gap: 1px; }
-.ag-th-h { font-size: 11px; color: var(--text3); text-transform: uppercase; letter-spacing: .05em; padding: 12px 10px 4px; }
+.ag-th-h { display: flex; align-items: center; gap: 6px; font-size: 11px; color: var(--text3); text-transform: uppercase; letter-spacing: .05em; padding: 12px 10px 4px; }
+.ag-tg { display: contents; }
 .ag-tr { display: flex; align-items: center; gap: 10px; text-align: left; border: 0; background: transparent; padding: 8px; border-radius: 10px; color: var(--text); font: inherit; min-width: 0; width: 100%; cursor: pointer; }
 .ag-tr:hover, .ag-tr:focus-visible { background: var(--hover); outline: none; }
 .ag-tr[aria-current="true"] { background: var(--sel); }
@@ -113,7 +116,8 @@ body.ag-fullon::after { content: ''; position: fixed; inset: 0; z-index: 59; bac
 .ag-mh small { font-size: 12px; color: var(--text3); }
 .ag-m.ag-a .ag-txt { font-size: 15px; line-height: 1.6; color: var(--text); }
 .ag-m.ag-a .ag-txt b { font-weight: 650; }
-.ag-m.me { align-self: flex-end; max-width: min(560px, 86%); }
+.ag-m.me { align-self: flex-end; max-width: min(560px, 86%); display: flex; padding-bottom: 0; border-bottom: 0; margin-bottom: 0; }   /* .me di app.css (profilo nel menu) non vale qui */
+.ag-m.me b { font-size: inherit; font-weight: 650; color: inherit; white-space: normal; overflow: visible; }
 .ag-m.me.first { margin-top: 16px; }
 .ag-m.me + .ag-m.me { margin-top: 3px; }
 .ag-bub { border-radius: 18px; padding: 9px 14px; min-width: 0; display: grid; gap: 3px; background: var(--accent); color: #fff; }
@@ -155,6 +159,12 @@ body.ag-fullon::after { content: ''; position: fixed; inset: 0; z-index: 59; bac
 @keyframes ag-dot { 40% { transform: translateY(-4px); opacity: .5; } }
 .ag-typing .ag-dots { padding: 6px 0 2px; }
 .ag-sugg { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; margin-top: 8px; }
+/* chat ancora vuota: chi c'e' dall'altra parte e due domande da toccare */
+.ag-hello { margin: auto 0; display: grid; justify-items: center; gap: 3px; text-align: center; padding: 24px 12px; }
+.ag-hello > .ag-av { width: 60px; height: 60px; font-size: 24px; margin-bottom: 10px; }
+.ag-hello > b { font-size: 17px; font-weight: 650; color: var(--text); }
+.ag-hello > small { font-size: 13.5px; color: var(--text3); max-width: 320px; line-height: 1.45; }
+.ag-hello .ag-sugg { margin-top: 16px; flex-direction: column; align-items: center; gap: 8px; }
 .ag-older { align-self: center; }
 .ag-comp { display: flex; gap: 8px; align-items: flex-end; padding: 10px 12px 12px; }
 .ag-ta { flex: 1; resize: none; min-height: 42px; max-height: 160px; border: 1px solid var(--line2); border-radius: 21px; padding: 10px 14px; background: var(--bg); color: var(--text); font: inherit; font-size: 15px; line-height: 1.4; }
@@ -168,6 +178,7 @@ body.ag-fullon::after { content: ''; position: fixed; inset: 0; z-index: 59; bac
 .ag-atb:hover { background: var(--hover); color: var(--text); }
 .ag-atb:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .ag-send { height: 42px; border-radius: 21px; padding: 0 18px; }
+.ag-send svg, .ag-nw-go svg { display: none; }   /* la freccia si vede solo sul telefono */
 .ag-atm { position: absolute; left: 12px; right: 12px; bottom: calc(100% - 4px); grid-row: 3; z-index: 6; max-height: min(360px, 55vh); overflow-y: auto; padding: 6px; display: flex; flex-direction: column; gap: 1px;
   background: var(--pop); border: 1px solid var(--line2); border-radius: 16px; box-shadow: 0 -8px 32px rgba(0,0,0,.12); animation: ag-in .12s ease-out; }
 .ag-atm[hidden] { display: none; }
@@ -268,6 +279,7 @@ details.ag-nw-i[open] > summary .ag-nw-ti::after { content: ' ⌄'; }
 .ag-nw-d { margin: 0 0 10px 88px; white-space: pre-wrap; font: inherit; font-size: 12.5px; color: var(--text2); line-height: 1.5; max-height: 260px; overflow: auto; }
 .ag-nw-un { color: var(--wait); }
 .ag-nw-ok { color: var(--ok); }
+.ag-ev-s.done { color: var(--ok); } .ag-ev-s.bad { color: var(--bug); } .ag-ev-s.new { color: var(--wait); } .ag-ev-s.queued { color: var(--accent-ink); }
 
 /* ---------------------------------------------------------------- computer: chat sempre a destra, alta quanto lo schermo */
 .ag-left { display: contents; }
@@ -281,33 +293,183 @@ details.ag-nw-i[open] > summary .ag-nw-ti::after { content: ' ⌄'; }
   .ag-side .ag-conv { min-height: 0; }
 }
 
-/* ---------------------------------------------------------------- telefono */
+/* ---------------------------------------------------------------- telefono (13 dic 2026: piu' pulito, meno scritte) */
 @media (max-width: 900px) {
-  .ag-nw-d { margin-left: 0; }
-  .ag-nw-r { flex-wrap: wrap; gap: 4px 8px; }
-  .ag-body { padding: 12px 12px 28px; gap: 12px; }
-  .ag-office { height: clamp(210px, 30vh, 280px); border-radius: 14px; }
-  .ag3-full { display: none; }
+  /* titolo e stato su una riga; la descrizione, la spesa e "Ferma tutti" stanno nel foglio che apre la pillola */
+  .ag-head { flex-wrap: nowrap; align-items: center; gap: 12px; padding: 16px 16px 6px; }
+  .ag-head .ttl { flex: 1 1 auto; flex-basis: auto; min-width: 0; }
+  .ag-head .ttl p { display: none; }
+  .ag-head .ag-hr { flex: none; }
+  .ag-stc { display: inline-flex; align-items: center; gap: 7px; height: 34px; padding: 0 10px 0 12px; border-radius: 999px; border: 1px solid var(--line); background: var(--bg2);
+    color: var(--text); font: inherit; font-size: 13.5px; font-weight: 600; white-space: nowrap; cursor: pointer; }
+  .ag-stc svg { color: var(--text3); }
+  .ag-stc:active { background: var(--press); }
+  .ag-stc-d { display: inline-block; width: 8px; height: 8px; border-radius: 50%; flex: none; background: #9aa0a8; }
+  .ag-stc-d.done { background: var(--ok); } .ag-stc-d.queued { background: var(--accent); } .ag-stc-d.new { background: var(--wait); } .ag-stc-d.bad { background: var(--bug); }
+
+  .ag-body { padding: 4px 16px 24px; gap: 14px; }
+  .ag-h3 { gap: 7px; margin: 2px 4px 8px; font-size: 13.5px; font-weight: 600; text-transform: none; letter-spacing: 0; color: var(--text2); }
+  .ag-h3 img { width: 16px; height: 16px; border-radius: 5px; }
+  .ag-office { height: clamp(230px, 35vh, 320px); border-radius: 20px; }
+  .ag3-full, .ag3-hint { display: none; }
   .ag3-lab { height: 20px; padding: 0 7px 0 5px; font-size: 10.5px; }
   .ag3-lab.hot small { display: none; }
-  .ag3-hint { display: none; }
   .ag3-ui { justify-content: flex-end; }
-  .ag-chat { grid-template-columns: 1fr; height: auto; min-height: 0; border-radius: 14px; }
-  .ag-chat.list .ag-conv { display: none; }
-  .ag-chat.conv .ag-th { display: none; }
-  .ag-chat.conv .ag-conv { height: calc(100dvh - 190px); min-height: 420px; }
-  .ag-th { border-right: 0; }
-  .ag-dx { padding-left: 14px; }
-  .ag-dr { padding: 12px; gap: 10px; }
-  .ag-dr-nw { display: none; }
-  .ag-ch { padding: 8px 10px; gap: 8px; }
-  .ag-msgs { padding: 12px 12px 8px; }
-  .ag-m.ag-a .ag-txt, .ag-m.me .ag-txt { font-size: 15.5px; }
-  .ag-atb { width: 40px; height: 40px; }
   .ag3-rooms { top: 8px; left: 8px; }
   .ag3-room { height: 28px; padding: 0 10px; font-size: 12px; }
-  .ag-pipe { grid-template-columns: repeat(5, 78vw); scroll-snap-type: x mandatory; }
-  .ag-col { scroll-snap-align: start; }
-  .ag-head .ag-hr { width: 100%; }
-  .ag-ev-w { width: 64px; }
+
+  /* schede: tutte e cinque nello schermo, ferme sotto la barra in alto mentre scorri */
+  .ag-tabs { top: calc(56px + env(safe-area-inset-top)); margin: -4px -16px 0; padding: 6px 16px 8px; }
+  .ag-seg { display: flex; width: 100%; box-sizing: border-box; scrollbar-width: none; }
+  .ag-seg::-webkit-scrollbar { display: none; }
+  .ag-seg button { flex: 1 0 auto; justify-content: center; min-height: 34px; padding: 0 7px; font-size: 13px; }
+  .ag-seg .ag-n { min-width: 16px; height: 16px; padding: 0 4px; margin-left: 4px; font-size: 10px !important; }
+
+  /* elenco delle chat: riquadri come nelle impostazioni dell'iPhone */
+  .ag-chat { display: block; height: auto; min-height: 0; border: 0; border-radius: 0; background: none; overflow: visible; }
+  .ag-chat.list .ag-conv { display: none; }
+  .ag-th { border: 0; padding: 0; gap: 0; overflow: visible; }
+  .ag-th-h { gap: 7px; padding: 18px 4px 7px; font-size: 13px; font-weight: 500; text-transform: none; letter-spacing: 0; }
+  .ag-th-h img { width: 16px; height: 16px; border-radius: 5px; }
+  .ag-tg { display: block; border: 1px solid var(--line); border-radius: 18px; background: var(--panel); overflow: hidden; }
+  .ag-tr { position: relative; min-height: 66px; padding: 10px 14px; gap: 12px; border-radius: 0; }
+  .ag-tr + .ag-tr::before { content: ''; position: absolute; top: 0; left: 68px; right: 0; border-top: 1px solid var(--line); }
+  .ag-tr:active { background: var(--press); }
+  .ag-tr .ag-av { width: 42px; height: 42px; font-size: 16px; }
+  .ag-tr .ag-st { width: 11px; height: 11px; right: 0; bottom: 0; }
+  .ag-tr-t { gap: 2px; }
+  .ag-tr-t b { font-size: 15.5px; }
+  .ag-tr-t small { font-size: 13.5px; }
+  .ag-tr-r small { font-size: 12px; }
+
+  /* la conversazione: a tutto schermo come in un'app di messaggi; la barra in basso del pannello resta com'e' */
+  .ag-chat.conv { position: fixed; z-index: 33; left: 0; right: 0; top: 0; bottom: calc(62px + env(safe-area-inset-bottom)); background: var(--bg); animation: ag-push .26s cubic-bezier(.2,.8,.2,1); }
+  .ag-chat.conv .ag-th { display: none; }
+  .ag-chat.conv .ag-conv { height: 100%; min-height: 0; }
+  body.ag-kbon .ag-chat.conv { z-index: 41; top: var(--ag-vt, 0px); bottom: auto; height: var(--ag-vh, 100%); }   /* con la tastiera aperta usa lo spazio che resta */
+  .ag-ch { gap: 2px; min-height: calc(60px + env(safe-area-inset-top)); padding: env(safe-area-inset-top) 12px 0 4px;
+    background: var(--bar-bg); -webkit-backdrop-filter: saturate(180%) blur(18px); backdrop-filter: saturate(180%) blur(18px); }
+  body.ag-kbon .ag-ch { min-height: 60px; padding-top: 0; }
+  .ag-back { display: grid; place-items: center; width: 42px; height: 42px; flex: none; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--text); cursor: pointer; }
+  .ag-back:active { background: var(--press); }
+  .ag-ch-who { display: flex; align-items: center; gap: 10px; flex: 1; min-width: 0; margin: 0; padding: 6px 8px 6px 4px; border: 0; border-radius: 14px; background: none; color: var(--text); font: inherit; text-align: left; }
+  button.ag-ch-who { cursor: pointer; }
+  button.ag-ch-who:active { background: var(--press); }
+  .ag-ch-who .ag-av { width: 38px; height: 38px; font-size: 15px; }
+  .ag-ch-t b { gap: 3px; font-size: 16px; font-weight: 650; }
+  .ag-ch-t b svg { color: var(--text3); flex: none; }
+  .ag-ch-t small { font-size: 12.5px; }
+  .ag-msgs { padding: 8px 14px 12px; overscroll-behavior: contain; }
+  .ag-m.ag-a .ag-txt, .ag-m.me .ag-txt { font-size: 15.5px; }
+  .ag-comp { gap: 8px; padding: 8px 10px 36px; border-top: 1px solid var(--line); background: var(--bg); }   /* sotto: posto per il tondo Home, che sporge sopra la barra */
+  body.ag-kbon .ag-comp { padding-bottom: 8px; }
+  .ag-atb { width: 40px; height: 40px; }
+  .ag-ta, .ag-hl { font-size: 16px; padding: 9px 14px; }   /* 16 px: sotto, l'iPhone ingrandisce la pagina quando scrivi */
+  .ag-ta { min-height: 40px; border-radius: 20px; }
+  .ag-tw { border-radius: 20px; }
+  .ag-send { flex: none; width: 40px; height: 40px; min-height: 40px; padding: 0; border-radius: 50%; }
+  .ag-send svg, .ag-nw-go svg { display: block; }
+  .ag-send-l { display: none; }
+  .ag-atm { left: 8px; right: 8px; }
+
+  /* foglio che sale dal basso: dettagli del reparto, stato e spesa (come il foglio "Menu" del pannello) */
+  .ag-sheet { position: fixed; inset: 0; z-index: 36; background: var(--scrim); opacity: 0; transition: opacity .22s; }
+  .ag-sheet.on { opacity: 1; }
+  .ag-sh { position: absolute; left: 0; right: 0; bottom: calc(62px + env(safe-area-inset-bottom)); max-height: calc(100dvh - 76px - env(safe-area-inset-top) - 62px - env(safe-area-inset-bottom));
+    overflow-y: auto; overscroll-behavior: contain; display: grid; gap: 14px; align-content: start; outline: none;
+    padding: 8px max(16px, env(safe-area-inset-right)) 44px max(16px, env(safe-area-inset-left)); background: var(--bg); border-radius: 22px 22px 0 0;
+    box-shadow: 0 -10px 40px rgba(0,0,0,.14); transform: translateY(calc(100% + 90px)); transition: transform .3s cubic-bezier(.2,.8,.2,1); }
+  .ag-sheet.on .ag-sh { transform: none; }
+  .ag-grab { width: 36px; height: 4px; margin: 2px auto -2px; border-radius: 99px; background: var(--line2); }
+  .ag-shh { display: flex; align-items: center; gap: 12px; min-width: 0; }
+  .ag-shh > div { display: grid; gap: 2px; min-width: 0; }
+  .ag-shh b { font-size: 19px; font-weight: 650; letter-spacing: -0.01em; }
+  .ag-shh small { display: flex; align-items: center; gap: 6px; font-size: 13.5px; color: var(--text3); }
+  .ag-shh .ag-av { width: 50px; height: 50px; font-size: 20px; }
+  .ag-shh .ag-st { width: 12px; height: 12px; box-shadow: 0 0 0 2.5px var(--bg); }
+  .ag-shp { margin: 0; font-size: 14px; line-height: 1.5; color: var(--text2); }
+  .ag-shn { margin: 0; font-size: 12.5px; color: var(--text3); text-align: center; }
+  .ag-sha { display: flex; flex-wrap: wrap; gap: 8px; }
+  .ag-sha .btn { flex: 1 1 140px; min-height: 46px; font-size: 15px; }
+  .ag-kv { border-radius: 16px; background: var(--bg2); overflow: hidden; }
+  .ag-kv-r { position: relative; display: flex; align-items: center; justify-content: space-between; gap: 14px; min-height: 48px; padding: 11px 14px; font-size: 14.5px; }
+  .ag-kv-r + .ag-kv-r::before { content: ''; position: absolute; top: 0; left: 14px; right: 0; border-top: 1px solid var(--line); }
+  html[data-theme="dark"] .ag-kv-r + .ag-kv-r::before { border-top-color: var(--line2); }
+  .ag-kv-r > span:first-child { flex: none; color: var(--text2); }
+  .ag-kv-r > b { min-width: 0; font-weight: 500; text-align: right; }
+  .ag-kv-sw { cursor: pointer; }
+  .ag-kv-bud { flex-wrap: wrap; row-gap: 10px; }
+  .ag-kv-bud > i { flex-basis: 100%; height: 5px; border-radius: 5px; background: var(--line); overflow: hidden; }
+  .ag-kv-bud > i > b { display: block; height: 100%; border-radius: 5px; background: var(--accent); }
+  .ag-kv-bud > i > b.hi { background: var(--bug); }
+  .ag-sh .ag-dx-last { border-radius: 14px; padding: 11px 14px; }
+
+  /* da vedere */
+  .ag-todo { gap: 20px; }
+  .ag-it { border-radius: 16px; padding: 14px; gap: 8px; }
+  .ag-it-top { font-size: 13px; }
+  .ag-it-t { font-size: 15px; line-height: 1.35; }
+  .ag-it-a { gap: 8px; }
+  .ag-it-a .btn { flex: 1 1 0; min-width: 0; }
+  .ag-it-a .btn.ghost { border-color: var(--line2); }
+  .ag-it-d summary { list-style: none; display: inline-flex; align-items: center; gap: 4px; font-size: 13px; }
+  .ag-it-d summary::-webkit-details-marker { display: none; }
+  .ag-it-d summary::after { content: ''; width: 6px; height: 6px; border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: rotate(45deg) translate(-1px, -1px); transition: transform .15s; }
+  .ag-it-d[open] summary::after { transform: rotate(225deg) translate(-1px, -1px); }
+
+  /* reparti: righe come l'elenco delle chat, i dettagli nel foglio */
+  .ag-dlist { border-radius: 18px; }
+  .ag-dc { position: relative; }
+  .ag-dc + .ag-dc { border-top: 0; }
+  .ag-dc + .ag-dc::before { content: ''; position: absolute; top: 0; left: 68px; right: 0; border-top: 1px solid var(--line); }
+  .ag-dr { min-height: 66px; padding: 10px 14px; gap: 12px; }
+  .ag-dr:active:not(:disabled) { background: var(--press); }
+  .ag-dr .ag-av { width: 42px; height: 42px; font-size: 16px; }
+  .ag-dr .ag-st { width: 11px; height: 11px; right: 0; bottom: 0; }
+  .ag-dr-t b { font-size: 15.5px; }
+  .ag-dr-t small { font-size: 13.5px; }
+  .ag-dr-nw { display: none; }
+  .ag-dr .ag-chev { transform: rotate(-45deg) translate(-1px, -1px); }
+
+  /* modelli nuovi: i passaggi in alto, sotto solo quelli con dei modelli */
+  .ag-mods { display: grid; gap: 18px; }
+  .ag-steps { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 3px; padding: 4px; border-radius: 16px; background: var(--bg2); border: 1px solid var(--line); }
+  .ag-step { display: grid; justify-items: center; gap: 1px; min-width: 0; padding: 9px 2px 8px; border-radius: 12px; color: var(--text3); }
+  .ag-step b { font-size: 19px; font-weight: 650; font-variant-numeric: tabular-nums; line-height: 1.2; }
+  .ag-step small { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 10.5px; }
+  .ag-step.on { background: var(--btn); color: var(--text); box-shadow: 0 1px 2px rgba(0,0,0,.10); }
+  .ag-mg { display: grid; gap: 8px; }
+  .ag-mg .ag-h3 { margin: 0 4px; }
+  .ag-mc { border-radius: 16px; padding: 14px; gap: 6px; }
+  .ag-mc p { font-size: 13.5px; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+
+  /* attivita': novita' con il titolo prima, sotto in piccolo da dove arriva e quando */
+  .ag-actw { gap: 12px; }
+  .ag-nw { padding: 14px; gap: 12px; border-radius: 18px; }
+  .ag-nw-h p { display: none; }
+  .ag-nw-h .ag-h3 { margin: 0; text-transform: none; }
+  .ag-nw-f { grid-template-columns: minmax(0, 1fr) auto; align-items: end; }
+  .ag-nw-f > input { grid-column: 1; grid-row: 1; }
+  .ag-nw-f > .row { grid-column: 2; grid-row: 1; }
+  .ag-nw-f > textarea { grid-column: 1 / -1; grid-row: 2; display: none; }
+  .ag-nw-f.open > textarea { display: block; }
+  .ag-nw-go { width: 42px; height: 42px; min-height: 42px; padding: 0; border-radius: 50%; }
+  .ag-nw-r { flex-wrap: wrap; align-items: baseline; gap: 3px 5px; padding: 11px 0; }
+  .ag-nw-ti { order: -1; flex-basis: 100%; font-size: 14px; font-weight: 500; line-height: 1.4; }
+  .ag-nw-r .ag-src { order: 0; padding: 0; border: 0; border-radius: 0; background: none; font-size: 12px; color: var(--text3); }
+  .ag-nw-r .ag-src::after { content: ' ·'; }
+  .ag-nw-r .ag-ev-w { order: 1; width: auto; font-size: 12px; }
+  .ag-nw-r > small.muted { order: 2; font-size: 12px; }
+  details.ag-nw-i > summary .ag-nw-ti::after { content: ''; }
+  .ag-nw-d { margin: 0 0 12px; }
+  .ag-act { padding: 2px 14px; border-radius: 18px; }
+  .ag-ev.m { align-items: flex-start; gap: 11px; padding: 12px 0; }
+  .ag-ev.m > .ag-dot { margin-top: 6px; }
+  .ag-ev-b { flex: 1; min-width: 0; display: grid; gap: 3px; }
+  .ag-ev-b .ag-ev-t { font-size: 14px; line-height: 1.4; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+  .ag-ev-m { font-size: 12px; color: var(--text3); }
+}
+/* sul telefono niente evidenziazione "rimasta" dopo il tocco */
+@media (max-width: 900px) and (hover: none) {
+  .ag-tr:hover, .ag-dr:hover:not(:disabled) { background: transparent; }
 }
