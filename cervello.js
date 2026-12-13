@@ -5,7 +5,7 @@
 // piu' `brain_plan_status`, `brain_plan_built` e `run` per l'Architect). Testi delle note: sempre con el() (nodi di testo).
 (function () {
   'use strict';
-  const CB_V = 1;   // si alza quando cambia cervello3d.js (il modulo si carica con ?v=)
+  const CB_V = 2;   // si alza quando cambia cervello3d.js (il modulo si carica con ?v=)
   // [id, nome, nome al plurale, colore sul fondo scuro]
   const KINDS = [
     ['decision', 'Decisione', 'Decisioni', '#4D9DFF'], ['fact', 'Fatto', 'Fatti', '#3DD6A0'], ['idea', 'Idea', 'Idee', '#FFE066'],

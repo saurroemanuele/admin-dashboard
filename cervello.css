@@ -12,7 +12,7 @@
 
 /* ---------------------------------------------------------------- palco 3D */
 .cb-stage { position: relative; isolation: isolate; flex: 1; min-height: 420px; border-radius: 18px; overflow: hidden; color: #e8ecf6;
-  background: radial-gradient(120% 95% at 50% 42%, #142045 0%, #0a1024 46%, #04060e 100%); border: 1px solid #121a33; }
+  background: radial-gradient(46% 42% at 50% 47%, rgba(74,100,232,.16) 0%, rgba(74,100,232,.05) 58%, transparent 100%), radial-gradient(120% 95% at 50% 42%, #121c40 0%, #090e22 46%, #03050c 100%); border: 1px solid #121a33; }
 .cb-stage::after { content: ''; position: absolute; inset: 0; pointer-events: none; z-index: 1; background: radial-gradient(80% 70% at 50% 45%, transparent 55%, rgba(2,3,8,.55) 100%); }
 .cb3 { position: absolute; inset: 0; }
 .cb3-cv { display: block; width: 100%; height: 100%; touch-action: none; outline: none; cursor: grab; }
