@@ -49,12 +49,15 @@
   const ico = (d, w) => { const s = svgEl('svg', { viewBox: '0 0 24 24', width: w || 20, height: w || 20, fill: 'none', stroke: 'currentColor', 'stroke-width': '2', 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'aria-hidden': 'true' }); s.append(svgEl('path', { d })); return s; };
 
   // ---------------------------------------------------------------- server
-  async function call(op, body) {
+  async function call(op, body, again) {
     let res;
     try { res = await sb.functions.invoke('agenti', { body: Object.assign({ op }, body || {}) }); } catch (e) { throw { code: 'net' }; }
     if (res.error) {
       const ctx = res.error.context; let code = '';
       if (ctx && typeof ctx.json === 'function') { try { const j = await ctx.json(); code = j && j.error; } catch (e) { /* */ } }
+      // il server chiede di nuovo il codice a 6 cifre (admin_api.panel_gate): finestra del codice, poi si riprova una volta
+      if (gateOf(code) && !again && await reauth(gateOf(code))) return call(op, body, true);
+      if (gateOf(code)) code = 'auth';
       throw { code: code || (ctx && ctx.status === 404 ? 'missing' : 'net'), status: ctx && ctx.status };
     }
     return res.data;

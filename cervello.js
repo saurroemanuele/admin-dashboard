@@ -41,13 +41,16 @@
   const kindOf = (k) => K[k] || { id: k, name: k, many: k, color: '#8fa3ff' };
 
   // ---------------------------------------------------------------- server
-  async function call(op, body) {
+  async function call(op, body, again) {
     let res;
     try { res = await sb.functions.invoke('agenti', { body: Object.assign({ op }, body || {}) }); } catch (e) { throw { code: 'net' }; }
     if (res.error) {
       const ctx = res.error.context; let j = null;
       if (ctx && typeof ctx.json === 'function') { try { j = await ctx.json(); } catch (e) { /* */ } }
-      throw Object.assign({}, j || {}, { code: (j && j.error) || (ctx && ctx.status === 404 ? 'missing' : 'net'), status: ctx && ctx.status });
+      // il server chiede di nuovo il codice a 6 cifre (admin_api.panel_gate): finestra del codice, poi si riprova una volta
+      const g = gateOf(j && j.error);
+      if (g && !again && await reauth(g)) return call(op, body, true);
+      throw Object.assign({}, j || {}, { code: g ? 'auth' : (j && j.error) || (ctx && ctx.status === 404 ? 'missing' : 'net'), status: ctx && ctx.status });
     }
     return res.data;
   }

@@ -1,0 +1,3 @@
+# GitHub Pages: le note per chi lavora sul pannello restano nel repo, non sul sito
+exclude:
+  - CLAUDE.md

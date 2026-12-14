@@ -44,19 +44,21 @@
   function armed(e, text) { const b = e.currentTarget; if (b.dataset.armed) return true; if (!b.dataset.label) b.dataset.label = b.textContent; b.dataset.armed = '1'; b.textContent = text; setTimeout(() => { if (document.body.contains(b)) { delete b.dataset.armed; b.textContent = b.dataset.label || b.textContent; } }, 6000); return false; }
 
   // ---------------------------------------------------------------- la funzione «posta» su Supabase
-  async function call(op, body) {
+  async function call(op, body, again) {
     if (!READY) throw { code: 'auth' };
     const { data, error } = await sb.functions.invoke('posta', { body: Object.assign({ op }, body || {}) });
     if (error) {
-      let msg = '', st = 0;
-      try { st = error.context.status; msg = (await error.context.json()).error || ''; } catch (e) { /* risposta non leggibile */ }
+      let msg = '', st = 0, g = '';
+      try { st = error.context.status; const j = await error.context.json(); msg = j.error || ''; g = gateOf(j.gate || ''); } catch (e) { /* risposta non leggibile */ }
+      // il server chiede di nuovo il codice a 6 cifre (admin_api.panel_gate): finestra del codice, poi si riprova una volta
+      if (g && !again && await reauth(g)) return call(op, body, true);
       throw { code: 'posta', message: msg || (st === 404 ? 'La funzione della posta non è pubblicata.' : navigator.onLine ? 'La posta non risponde: riprova tra poco.' : 'Connessione assente: controlla internet e riprova.') };
     }
     return data;
   }
   // sul dispositivo restano solo elenco delle caselle e prima pagina della posta in arrivo, per aprire subito (si cancellano con Esci)
   const ck = (k) => (CACHE_NS ? CACHE_NS + '|posta|' + k : '');
-  async function cached(k) { const key = ck(k); if (!key) return null; const c = await NFC.get(key); return c && c.v !== undefined ? c : null; }
+  async function cached(k) { const key = ck(k); if (!key) return null; const c = await NFC.get(key); return c && c.v !== undefined && Date.now() - c.at < CACHE_MAX ? c : null; }
   function keep(k, v) { const key = ck(k); if (key) NFC.set(key, { at: Date.now(), v }); }
 
   async function loadAll() { P.all = await call('all'); keep('all', P.all); paintBadge(); }
@@ -525,7 +527,7 @@
     altro: () => ['La password della casella. I server li trovi nelle istruzioni del provider: posta in arrivo IMAP (porta 993) e posta in uscita SMTP (porta 465).'],
   };
   async function msStart(daily) {
-    try { const r = await call('ms_start', { daily_limit: daily || 40 }); location.href = r.url; } catch (e) { toast(explain(e)); throw e; }
+    try { const r = await call('ms_start', { daily_limit: daily || 40 }); if (!/^https:\/\/login\.microsoftonline\.com\//.test(String(r && r.url))) throw { code: 'posta', message: 'Il collegamento con Microsoft non è partito: riprova.' }; location.href = r.url; } catch (e) { toast(explain(e)); throw e; }
   }
   function connectModal() {
     const m = modal('Collega una casella', 'pst-conn', true);
@@ -1429,10 +1431,12 @@
     },
     render: renderPosta,
     onEnter: () => {
+      const MS_WHY = ['Serve l\'approvazione dell\'amministratore dell\'account Microsoft.', 'Il collegamento è stato annullato su Microsoft.', 'Microsoft non ha dato l\'accesso.',
+        'Il collegamento è scaduto: riprova da «Collega con Microsoft».', 'Questo account Microsoft non ha una casella di posta.', 'Microsoft non ha confermato il collegamento: riprova.'];
       // ritorno da «Collega con Microsoft»: ?casella=collegata oppure ?casella=errore&motivo=...
       const q = new URLSearchParams(location.search), c = q.get('casella');
       if (c) {
-        const why = q.get('motivo') || '';
+        const why = MS_WHY.includes(q.get('motivo') || '') ? q.get('motivo') : '';   // solo i messaggi della funzione: niente testo libero dall'indirizzo
         q.delete('casella'); q.delete('motivo');
         history.replaceState(null, '', location.pathname + (q.toString() ? '?' + q : '') + location.hash);
         if (CAN('posta')) { S.view = 'mail'; P.tab = 'caselle'; P.flash = c === 'collegata' ? { ok: true, text: 'Casella Microsoft collegata: la posta arriva tra un minuto.' } : { ok: false, text: why || 'Il collegamento con Microsoft non è riuscito: riprova.' }; }

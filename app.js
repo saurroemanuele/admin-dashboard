@@ -36,6 +36,7 @@ let READY = false;
 // sottofondo. "Aggiorna i dati", il trascina in basso e i salvataggi vanno sempre al server; ogni modifica svuota la cache.
 // La cache si cancella quando esci, quando la sessione non c'e' piu' e quando l'account non e' nel team.
 const CACHE_TTL = 30 * 60e3;
+const CACHE_MAX = 24 * 3600e3;   // dati sul dispositivo: dopo 24 ore non si mostrano più, si rileggono dal server
 let CACHE_NS = '', FRESH = 0, cacheStale = false, cacheOldest = 0, dataAt = 0;
 const NFC = (() => {
   let dbp = null;
@@ -62,7 +63,7 @@ function cacheKind(fn, arg) {
 async function cacheGet(key) {   // dato salvato (anche se vecchio: in quel caso si aggiorna in sottofondo)
   if (!key || FRESH) return null;
   const c = await NFC.get(key);
-  if (!c || c.v === undefined) return null;
+  if (!c || c.v === undefined || !(Date.now() - c.at < CACHE_MAX)) return null;
   if (Date.now() - c.at >= CACHE_TTL) cacheStale = true;
   cacheOldest = cacheOldest ? Math.min(cacheOldest, c.at) : c.at;
   return c;
@@ -80,14 +81,18 @@ async function sql(fn, arg) {
   try { return await p; } finally { INFLIGHT.delete(key); }
 }
 const INFLIGHT = new Map();
-async function sqlNet(fn, arg, kind, key) {
+async function sqlNet(fn, arg, kind, key, again) {
   const a = (fn === 'user_detail' || fn === 'report_detail') ? { id: arg } : (arg === undefined ? null : arg);
   const { data, error } = await sb.rpc('admin_call', { fn, arg: a });
   if (error) {
     const m = String(error.message || '');
-    if (/mfa_required/.test(m)) { READY = false; gate(); throw { code: 'mfa' }; }
+    const g = gateOf(m);
+    if (g && !again && await reauth(g)) return sqlNet(fn, arg, kind, key, true);   // codice di nuovo confermato: si riprova una volta
+    if (g === 'mfa_required' || g === 'mfa_stale') { READY = false; gate(); }   // codice non dato: senza, il pannello non funziona
+    if (g) throw { code: g === 'mfa_recent' ? 'mfa_recent' : 'auth' };
     if (/not_admin/.test(m)) { READY = false; await sb.auth.signOut(); gate('Questo account non è autorizzato.'); throw { code: 'not_admin' }; }
     if (/no_perm/.test(m)) throw { code: 'no_perm' };
+    if (/send_cap/.test(m)) throw { code: 'send_cap' };
     if (/JWT|jwt/.test(m)) { READY = false; gate(); throw { code: 'auth' }; }
     throw { code: 'db', message: m };
   }
@@ -99,7 +104,70 @@ function explain(e) {
   if (c === 'auth' || c === 'mfa') return 'Accesso scaduto: entra di nuovo.';
   if (c === 'not_admin') return 'Questo account non è autorizzato.';
   if (c === 'no_perm') return 'Non hai il permesso per farlo: chiedi a chi gestisce il team.';
+  if (c === 'mfa_recent') return 'Per questa azione serve il codice a 6 cifre: riprova e scrivilo.';
+  if (c === 'send_cap') return 'Oggi sono già partite molte email agli utenti: per sicurezza le prossime si mandano domani.';
   return (e && e.message) || 'Errore sconosciuto';
+}
+
+// ------------------------------------------------------------------ controllo d'accesso del server (dic 2026, audit di sicurezza)
+// admin_call e le funzioni del pannello controllano ogni chiamata con admin_api.panel_gate e, se manca qualcosa, rispondono con:
+//   mfa_required / mfa_stale (codice a 6 cifre assente o di più di 24 ore fa), mfa_recent (azione pericolosa: serve un codice
+//   degli ultimi 15 minuti), google_required (sessione non nata da Google), session_gone (sessione chiusa).
+// Per i primi tre il pannello chiede il codice in una finestra e ripete la chiamata una volta; per gli altri due si rientra.
+const GATE_RX = /\b(mfa_required|mfa_stale|mfa_recent|google_required|session_gone)\b/;
+const gateOf = (s) => { const x = GATE_RX.exec(String(s || '')); return x ? x[1] : ''; };
+function jwtClaims(tok) {
+  try { const p = String(tok || '').split('.')[1].replace(/-/g, '+').replace(/_/g, '/'); return JSON.parse(decodeURIComponent(escape(atob(p)))); } catch (e) { return null; }
+}
+// quando è stato dato l'ultimo codice a 6 cifre della sessione (secondi, 0 se mai) e quanti secondi fa
+const totpAt = (cl) => Math.max(0, ...((cl && Array.isArray(cl.amr)) ? cl.amr : []).filter((x) => x && x.method === 'totp').map((x) => +x.timestamp || 0));
+const totpAge = (cl) => (totpAt(cl) ? Date.now() / 1000 - totpAt(cl) : Infinity);
+const sessionClaims = async () => { const { data: { session } } = await sb.auth.getSession(); return jwtClaims(session && session.access_token); };
+const fromGoogle = (cl) => !cl || !Array.isArray(cl.amr) || cl.amr.some((x) => x && x.method === 'oauth');
+// fuori dal pannello: cache cancellata, sessione chiusa su questo dispositivo, pagina ricaricata (niente dati in memoria),
+// poi la schermata d'accesso mostra il motivo (sessionStorage nf.admin.out)
+async function forceOut(note) {
+  READY = false; CACHE_NS = '';
+  try { sessionStorage.setItem('nf.admin.out', note || ''); } catch (e) { /* */ }
+  await NFC.clear();
+  try { await sb.auth.signOut({ scope: 'local' }); } catch (e) { /* la sessione può già non esserci */ }
+  location.replace('/');
+}
+let REAUTH = null;
+function reauth(code) {
+  if (code === 'google_required') { forceOut('Entra con Google: il pannello accetta solo l\'accesso con Google.'); return Promise.resolve(false); }
+  if (code === 'session_gone') { forceOut('La sessione è stata chiusa: entra di nuovo.'); return Promise.resolve(false); }
+  if (!READY) return Promise.resolve(false);
+  return REAUTH || (REAUTH = askCode(code).finally(() => { REAUTH = null; }));   // più chiamate insieme: una finestra sola
+}
+// finestra del codice a 6 cifre sopra la pagina (la pagina resta com'è). true = codice verificato, si può riprovare
+async function askCode(code) {
+  const { data: f } = await sb.auth.mfa.listFactors();
+  const totp = (f && f.totp || []).find((x) => x.status === 'verified');
+  if (!totp) { READY = false; gate(); return false; }
+  return new Promise((res) => {
+    const prev = document.activeElement;
+    let out = false;
+    const done = (v) => { if (out) return; out = true; bg.remove(); document.removeEventListener('keydown', key, true); try { if (prev && prev.isConnected) prev.focus(); } catch (e) { /* */ } res(v); };
+    const key = (e) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); done(false); } };
+    const [inp, btn, msg] = codeForm('Conferma', async (v) => {
+      const before = totpAt(await sessionClaims());
+      const { error } = await sb.auth.mfa.challengeAndVerify({ factorId: totp.id, code: v });
+      if (error) throw new Error('Codice non valido o scaduto');
+      // il nuovo token deve portare il codice appena dato; se non lo porta, si rientra da capo (Google + codice)
+      if (!(totpAt(await sessionClaims()) > before)) { done(false); forceOut('Entra di nuovo con Google e il codice a 6 cifre.'); return; }
+      done(true);
+    });
+    const recent = code === 'mfa_recent';
+    const bg = el('div', { class: 'modal-bg', onclick: (e) => { if (e.target === bg) done(false); } },
+      el('div', { class: 'modal ask code-ask', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Codice di sicurezza' },
+        el('h2', null, recent ? 'Conferma che sei tu' : 'Codice di sicurezza'),
+        el('p', { class: 'ask-t' }, recent ? 'Per questa azione serve il codice a 6 cifre di adesso.' : 'Per sicurezza il pannello chiede di nuovo il codice a 6 cifre.'),
+        inp, msg,
+        el('div', { class: 'row ask-f' }, el('button', { class: 'btn', type: 'button', onclick: () => done(false) }, 'Annulla'), btn)));
+    document.addEventListener('keydown', key, true);
+    document.body.append(bg);
+  });
 }
 
 // ------------------------------------------------------------------ utilità
@@ -112,7 +180,7 @@ const when = (iso) => {
   return t.toLocaleDateString('it-IT', { day: 'numeric', month: 'short', year: t.getFullYear() !== new Date().getFullYear() ? 'numeric' : undefined });
 };
 const full = (iso) => { const t = new Date(iso); return isNaN(t) ? (iso || '') : t.toLocaleString('it-IT', { day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' }); };
-const safePic = (u) => (u.photo && /^data:image\/(jpeg|png|webp);base64,/.test(u.photo)) ? u.photo : (/^https:\/\/lh\d\.googleusercontent\.com\//.test(u.avatar || '') ? u.avatar : '');
+const safePic = (u) => (u.photo && /^data:image\/(jpeg|png|webp);base64,/.test(u.photo)) ? u.photo : (/^https:\/\/lh[3-6]\.googleusercontent\.com\//.test(u.avatar || '') ? u.avatar : '');
 const avatar = (u) => { const src = safePic(u); return el('span', { class: 'av' }, src ? el('img', { src, alt: '', referrerpolicy: 'no-referrer' }) : ((u.name || u.email || '?').trim().charAt(0).toUpperCase())); };
 const nid = (n) => { const s = String(n || ''); return s.length === 8 ? s.slice(0, 4) + ' ' + s.slice(4) : s; };
 const PLAT = { windows: 'Windows', mac: 'Mac', linux: 'Linux' };
@@ -1261,13 +1329,12 @@ function usersMailBox(main, C, canSend, Q) {
 const MPV = {};
 function mailPreview(t, main) {
   S.mpvW = S.mpvW || 'm';
-  const frame = el('iframe', { class: 'mpv-frame', title: 'Anteprima dell\'email', sandbox: 'allow-same-origin allow-popups', referrerpolicy: 'no-referrer' });
-  const fit = () => { try { const d = frame.contentDocument; if (d && d.body) frame.style.height = Math.max(320, d.documentElement.scrollHeight) + 'px'; } catch (e) {} };
-  frame.addEventListener('load', fit);
+  // senza allow-same-origin: l'HTML dell'email resta isolato dalla pagina del pannello (altezza fissa, scorre dentro la cornice)
+  const frame = el('iframe', { class: 'mpv-frame', title: 'Anteprima dell\'email', sandbox: 'allow-popups allow-popups-to-escape-sandbox', referrerpolicy: 'no-referrer' });
   const subj = el('b', null, fillName(t.subject, 'Mario'));
   const wrap = el('div', { class: 'mpv-stage ' + S.mpvW }, frame);
   const seg = el('div', { class: 'seg' }, ...[['m', 'Telefono'], ['d', 'Computer']].map(([k, l]) => el('button', { type: 'button', 'aria-pressed': String(S.mpvW === k), onclick: (e) => {
-    S.mpvW = k; wrap.className = 'mpv-stage ' + k; seg.querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String(b === e.currentTarget))); setTimeout(fit, 60);
+    S.mpvW = k; wrap.className = 'mpv-stage ' + k; seg.querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String(b === e.currentTarget)));
   } }, l)));
   const show = (r) => { subj.textContent = r.subject; frame.srcdoc = r.html; };
   const key = t.id + ':' + (t.updated_at || '') + ':' + (t.body || '').length;
@@ -1668,13 +1735,15 @@ const FIN_CAT = { server: 'Server', ai: 'AI', email: 'Email', strumenti: 'Strume
 const FIN_PM = { apple_pay: 'Apple Pay', google_pay: 'Google Pay', link: 'Link', visa: 'Visa', mastercard: 'Mastercard', amex: 'Amex', paypal: 'PayPal', sepa_debit: 'SEPA', klarna: 'Klarna', carta: 'Carta' };
 const romeDay = (iso) => new Date(iso).toLocaleDateString('sv-SE', { timeZone: 'Europe/Rome' });
 const eur2 = (n) => (n < 0 ? '−' : '') + eur(Math.abs(+n || 0));
-async function loadFin(body) {
+async function loadFin(body, again) {
   const key = CACHE_NS ? CACHE_NS + '|fin|' + JSON.stringify(body || {}) : '';
   const hit = await cacheGet(key); if (hit) return hit.v;
   const { data, error } = await sb.functions.invoke('admin-finance', { body: body || {} });
   if (error) {
     let code = '';
     try { code = (await error.context.json()).error; } catch (e) { /* */ }
+    if (gateOf(code) && !again && await reauth(gateOf(code))) return loadFin(body, true);
+    if (gateOf(code)) code = 'auth';
     throw { code: code === 'no_perm' ? 'no_perm' : code === 'mfa_required' ? 'mfa' : code === 'auth' ? 'auth' : 'db',
       message: code === 'stripe_missing' ? 'Stripe non è collegato.' : code === 'stripe_error' ? 'Stripe non risponde: riprova tra poco.' : 'Non riesco a leggere il fatturato.' };
   }
@@ -1891,12 +1960,14 @@ const PROVIDERS = [
   { id: 'resend', name: 'Resend', use: 'Email: link di download e risposte del team', key: 'RESEND_API_KEY', links: [['Piano', 'https://resend.com/settings/billing'], ['Domini', 'https://resend.com/domains'], ['Chiavi', 'https://resend.com/api-keys']] },
   { id: 'supabase', name: 'Supabase', use: 'Database, accessi e server dell\'app', links: [['Piano e consumi', PROJ_URL + '/settings/billing/usage'], ['Dove si mettono le chiavi', PROJ_URL + '/functions/secrets']] },
 ];
-async function loadKeys() {
+async function loadKeys(again) {
   const { data, error } = await sb.functions.invoke('admin-keys', { body: {} });
   if (error) {
     let code = '';
     try { code = (await error.context.json()).error; } catch (e) { /* */ }
-    throw { code: code === 'no_perm' ? 'no_perm' : code === 'mfa_required' ? 'mfa' : 'db', message: 'Non riesco a leggere lo stato delle chiavi.' };
+    if (gateOf(code) && !again && await reauth(gateOf(code))) return loadKeys(true);
+    if (gateOf(code)) code = 'auth';
+    throw { code: code === 'no_perm' ? 'no_perm' : code === 'auth' ? 'auth' : 'db', message: 'Non riesco a leggere lo stato delle chiavi.' };
   }
   return data;
 }
@@ -1968,6 +2039,7 @@ async function gate(note) {
   const { data: { session } } = await sb.auth.getSession();
   if (!session) {
     CACHE_NS = ''; NFC.clear();
+    try { note = note || sessionStorage.getItem('nf.admin.out') || ''; sessionStorage.removeItem('nf.admin.out'); } catch (e) { /* */ }
     screen(el('h1', null, 'Accedi'), el('p', { class: 'muted' }, 'Per il team di ' + COMPANY.name + '. Entri con Google e un codice a 6 cifre.'),
       note ? el('p', { class: 'gate-err' }, note) : null,
       el('button', { class: 'btn primary', type: 'button', onclick: () => sb.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: location.origin + '/' } }) }, 'Accedi con Google'));
@@ -1985,8 +2057,12 @@ async function gate(note) {
     return;
   }
   CACHE_NS = (session.user && session.user.id) || '';
+  // il pannello accetta solo sessioni nate da Google (non un codice via email, non un token di un agente)
+  const cl = jwtClaims(session.access_token);
+  if (!fromGoogle(cl)) { await forceOut('Entra con Google: il pannello accetta solo l\'accesso con Google.'); return; }
   const { data: aal } = await sb.auth.mfa.getAuthenticatorAssuranceLevel();
-  if (aal && aal.currentLevel === 'aal2') return enter();
+  // con il codice a 6 cifre di meno di 24 ore si entra; più vecchio, si chiede di nuovo (il server farebbe lo stesso)
+  if (aal && aal.currentLevel === 'aal2' && totpAge(cl) < 86400 - 120) return enter();
   const { data: f } = await sb.auth.mfa.listFactors();
   const totp = (f && f.totp || []).find((x) => x.status === 'verified');
   if (totp) {
@@ -2022,7 +2098,13 @@ async function enter() {
   go(allowed(S.view) ? S.view : 'home');
   poll = setInterval(() => { if (document.visibilityState === 'visible' && dataAt && Date.now() - dataAt > CACHE_TTL) load(S.view, true); }, 60000);
 }
-$('#logout').addEventListener('click', async () => { CACHE_NS = ''; await NFC.clear(); await sb.auth.signOut(); gate(); });
+// Esci: cache cancellata, sessione chiusa, pagina ricaricata (nessun dato resta in memoria)
+$('#logout').addEventListener('click', async () => { READY = false; CACHE_NS = ''; await NFC.clear(); try { await sb.auth.signOut(); } catch (e) { /* */ } location.replace('/'); });
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && READY && dataAt && Date.now() - dataAt > CACHE_TTL) load(S.view, true); });
-sb.auth.onAuthStateChange((ev) => { if (ev === 'SIGNED_OUT') { READY = false; } });
+// uscito anche da un'altra scheda o sessione chiusa: via la cache e, se il pannello era aperto, si ricarica la pagina
+sb.auth.onAuthStateChange((ev) => {
+  if (ev !== 'SIGNED_OUT') return;
+  READY = false; CACHE_NS = ''; NFC.clear();
+  if (!$('.app').hidden) location.replace('/');
+});
 window.addEventListener('DOMContentLoaded', () => gate());
