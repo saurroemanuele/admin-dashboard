@@ -1,42 +1,32 @@
 // Sezione "Studio" (view `god`, perm `money`, dic 2026): il centro di NoonFrame Studio (V3) nel pannello, dal documento
-// "Admin Panel God". Schede: Genera (lo spazio di lavoro di Studio, con l'account di chi usa il pannello), Video, Foto, Audio,
-// Clipping, Catalogo, Monitor, Pannelli (questa con il permesso `shop`).
+// "Admin Panel God". Schede: Anteprima (Studio vero, la pagina online di noonframe.com in una cornice, come lo vede un visitatore),
+// Video, Foto, Audio, Clipping, Catalogo, Monitor, Pannelli (questa con il permesso `shop`).
 // Dati: rotta `god` (sola lettura: gen_models, gen_routes, piani, ricariche, offerte attive, lavori di Studio, controllo studio_gen),
-// `webclip` (clip dal web), `god_panels` / `god_panel_save` (pannelli speciali, con audit) e la funzione `gen` con il login di chi usa
-// il pannello, come un utente di Studio: `models`, `quote`, `consent`, `upload` + `prep` + `input`, `start`, `jobs`, `status`,
-// `cancel`, `library`. Stessi controlli, stessi avvisi da accettare, stesso addebito: il prezzo lo decide sempre gen.
-// Da qui nessun prezzo si cambia: Catalogo mostra i valori salvati nel database, così come sono.
-// Testi del database e dei lavori: sempre con el() (nodi di testo). Link dei pannelli: solo https:// o mailto:.
+// `webclip` (clip dal web), `god_panels` / `god_panel_save` (schede «Novità» di Studio, con audit). Da qui nessun prezzo si cambia:
+// Catalogo mostra i valori salvati nel database, così come sono. «Pronto» si legge dal catalogo con le regole di gen (goodRoutes +
+// margine minimo); lo stato vero lo decide sempre gen a ogni preventivo.
+// Testi del database e dei lavori: sempre con el() (nodi di testo).
 // Le schede dei pannelli sono disegnate come quelle della Home di Studio (tools/studio/build.py news(), docs/studio/js/home.js):
 // se cambiano là, vanno cambiate anche qui (ncCard e god.css, parte .gd-st).
 (function () {
   'use strict';
   SUB.Studio = 'Modelli, prezzi, prove e pannelli di NoonFrame Studio.';
 
-  const TABS = [['genera', 'Genera'], ['video', 'Video'], ['foto', 'Foto'], ['audio', 'Audio'], ['clip', 'Clipping'], ['catalogo', 'Catalogo'], ['monitor', 'Monitor'], ['pannelli', 'Pannelli']];
+  const TABS = [['anteprima', 'Anteprima'], ['video', 'Video'], ['foto', 'Foto'], ['audio', 'Audio'], ['clip', 'Clipping'], ['catalogo', 'Catalogo'], ['monitor', 'Monitor'], ['pannelli', 'Pannelli']];
   const KIND = { video: ['video', 'video'], foto: ['image', 'immagini'], audio: ['audio', 'audio e voce'] };
   const MODE = { t2v: 'Testo → video', i2v: 'Foto → video', motion: 'Muovi', recast: 'Sostituisci persone', v2v: 'Modifica il video' };
-  // strumenti di Genera: gli stessi di Studio (docs/studio/js/trasforma.js, TOOLS); si vedono solo quelli con almeno un modello
-  const TOOLS = [['crea', 't2v', 'Crea'], ['foto', 'i2v', 'Da foto'], ['muovi', 'motion', 'Muovi'], ['sostituisci', 'recast', 'Sostituisci'], ['modifica', 'v2v', 'Modifica']];
-  const SLOTS = { motion: ['image', 'video'], recast: ['video', 'refs'], v2v: ['video', 'refs'], i2v: ['image'] };
-  const SAMPLE = { crea: 'hw-drago', foto: 'hw-eroe', muovi: 'creator', sostituisci: 'hw-samurai', modifica: 'hw-auto' };
   const TIER = { top: 'Top', bilanciato: 'Bilanciato', veloce: 'Veloce' };
   const PLAN = { free: 'Gratis', starter: 'Starter', pro: 'Pro', ultimate: 'Ultimate' };
   const ACCESS = { team: 'Solo il team', paid: 'Abbonati', off: 'Spenta' };
   const ST = { new: ['In partenza', 'queued'], prep: ['In preparazione', 'queued'], queued: ['In coda', 'queued'], running: ['In corso', 'queued'], saving: ['Salvataggio', 'queued'],
     done: ['Riuscita', 'done'], failed: ['Non riuscita', 'bad'], cancelled: ['Annullata', 'no'] };
-  const OPEN = ['new', 'prep', 'queued', 'running', 'saving'];
   const PARAM = { duration: 'Durata', resolution: 'Risoluzione', aspect_ratio: 'Formato', audio: 'Audio', keep_audio: 'Tieni l’audio', orientation: 'Inquadratura' };
   const PVAL = { orientation: { video: 'Come il video', image: 'Come la foto' } };
   const INPUT = { video: 'Video di partenza', image: 'Foto', refs: 'Foto di riferimento' };
   const AUD = { all: 'Tutti', free: 'Chi non paga', paid: 'Chi paga', new: 'Nuovi iscritti', firstbuy: 'Mai comprato', firstsub: 'Mai abbonati' };
   const PANEL_KIND = { contest: 'Contest', discord: 'Discord', creators: 'Ricerca creator', annuncio: 'Annuncio' };
-  // campi delle schede "Novità" di Studio: [chiave, nome, lunghezza massima] (la stessa lista di god_panel_save)
-  const FIELDS = [['chip', 'Etichetta in alto', 30], ['until', 'Prima della data', 16], ['date', 'Data', 16], ['l1', 'Riga 1', 30], ['big', 'Parola grande', 16],
-    ['l2', 'Riga 2', 30], ['l3', 'Riga 3', 40], ['cta', 'Bottone', 24], ['title', 'Titolo sotto la scheda', 90]];
-  const KFIELDS = { contest: ['chip', 'until', 'date', 'l1', 'big', 'l3', 'cta', 'title'], creators: ['chip', 'l1', 'l2', 'cta', 'title'],
-    discord: ['chip', 'l1', 'l3', 'cta', 'title'], annuncio: ['chip', 'l1', 'big', 'l3', 'cta', 'title'] };
-  const LANGS = [['it', 'IT'], ['en', 'EN'], ['fr', 'FR'], ['de', 'DE'], ['pt', 'PT'], ['es', 'ES']];
+  // Studio online nelle 6 lingue (stessi indirizzi di hreflang della pagina)
+  const PV_LANGS = [['it', 'IT', '/studio/'], ['en', 'EN', '/en/studio/'], ['fr', 'FR', '/fr/studio/'], ['de', 'DE', '/de/studio/'], ['pt', 'PT', '/pt/studio/'], ['es', 'ES', '/es/studio/']];
   // Regola di gen (supabase/functions/gen/core.ts, MIN_CR_PER_USD = 220): una rotta parte solo se il prezzo vale almeno 220 crediti
   // per 1 $ di costo del fornitore, cioè il 40% di margine nel caso peggiore (abbonato Ultimate che usa tutti i crediti).
   // Qui serve solo a leggere la tabella: il controllo vero lo fa gen a ogni preventivo.
@@ -46,17 +36,9 @@
   const STUDIO = SITE + '/studio/';
   const MEDIA = SITE + '/studio/media/';
   const TAB_KEY = 'nf.admin.god.tab';
-  // file: tipi e pesi massimi (gli stessi di gen e di Studio, docs/studio/js/gen.js)
-  const MAX = { video: 100 * 1024 * 1024, image: 15 * 1024 * 1024 };
-  const ACCEPT = { video: 'video/mp4,video/quicktime,.mp4,.mov,.m4v', image: 'image/jpeg,image/png,image/webp' };
-  const MIMEK = { 'video/mp4': 'video', 'video/quicktime': 'video', 'image/jpeg': 'image', 'image/png': 'image', 'image/webp': 'image' };
-  const EXTM = { mp4: 'video/mp4', m4v: 'video/mp4', mov: 'video/quicktime', jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp' };
 
-  const savedTab = () => { try { const t = localStorage.getItem(TAB_KEY); return TABS.some(([k]) => k === t) ? t : 'genera'; } catch (e) { return 'genera'; } };
-  const G = S.god = { tab: savedTab(), days: 30, d: null, off: false, live: null, liveList: null, liveErr: '', wc: null, p: null, pOff: false, seen: null, seenErr: '', seenAs: 'user', err: '' };
-  // spazio di lavoro "Genera": un modulo per strumento, come in Studio
-  const W = G.w = { tool: '', f: {}, q: null, qFor: '', qErr: '', qBusy: false, qT: 0, qSeq: 0, busy: false, goErr: '', open: [], failed: [], assets: null, more: false, libErr: '', libBusy: false,
-    view: null, root: null, el: null, sig: {}, loaded: false };
+  const savedTab = () => { try { const t = localStorage.getItem(TAB_KEY); return TABS.some(([k]) => k === t) ? t : 'anteprima'; } catch (e) { return 'anteprima'; } };
+  const G = S.god = { tab: savedTab(), days: 30, d: null, off: false, wc: null, p: null, pOff: false, err: '', pv: { dev: 'pc', lang: 'it' } };
 
   // ------------------------------------------------------------------ utilità
   const num = (n) => (+n || 0).toLocaleString('it-IT');
@@ -71,7 +53,6 @@
   const isOff = (e) => /unknown_fn/.test(String((e && e.message) || ''));
   const tabOk = (k) => (k === 'pannelli' ? CAN('shop') : CAN('money'));
   const fmtVal = (k, v) => (v === true ? 'Sì' : v === false ? 'No' : k === 'duration' ? v + ' s' : (PVAL[k] && PVAL[k][v]) || String(v));
-  const uuid = () => (crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + '-' + Math.random().toString(16).slice(2, 10));
   const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
   // tabelle: sul telefono ogni riga diventa una scheda con le etichette delle colonne (data-l)
   function table(cols, rows, o = {}) {
@@ -89,51 +70,24 @@
   const IC = {
     up: 'M12 16V4M7 9l5-5 5 5M5 20h14', x: 'M6 6l12 12M18 6 6 18', dl: 'M12 4.5v11M7.5 11l4.5 4.5 4.5-4.5M5 19.5h14', star: 'M12 3.8l2.5 5.1 5.6.8-4 3.9.9 5.6-5-2.6-5 2.6.9-5.6-4-3.9 5.6-.8z',
     trash: 'M5 7h14M10 11v6M14 11v6M6.5 7l1 12h9l1-12M9.5 7V4.5h5V7', redo: 'M4 12a8 8 0 1 0 2.4-5.7M4 4v4.5h4.5', ext: 'M14 5h5v5M19 5l-8 8M18 14v5H5V6h5', arrow: 'M5 12h14M13 6l6 6-6 6',
-    play: 'M8 5.5v13l11-6.5z', check: 'M5 12.5l4.5 4.5L19 7.5',
+    play: 'M8 5.5v13l11-6.5z', check: 'M5 12.5l4.5 4.5L19 7.5', reload: 'M20 11a8 8 0 1 0-2.3 5.7M20 5v6h-6',
+    pc: 'M3.5 5.5h17v11h-17zM9 20h6M12 16.5V20', phone: 'M8 3h8a1.5 1.5 0 0 1 1.5 1.5v15A1.5 1.5 0 0 1 16 21H8a1.5 1.5 0 0 1-1.5-1.5v-15A1.5 1.5 0 0 1 8 3zM11 18h2',
+    lock: 'M7 11V8a5 5 0 0 1 10 0v3M5.5 11h13v9.5h-13z',
   };
 
   // ------------------------------------------------------------------ dati
-  async function gen(op, body) {
-    let res;
-    try { res = await sb.functions.invoke('gen', { body: Object.assign({ op, lang: 'it' }, body || {}) }); } catch (e) { throw { code: 'net', net: true, message: 'Studio non risponde: riprova tra poco.', data: {} }; }
-    if (res.error) {
-      const ctx = res.error.context; let j = null;
-      if (ctx && typeof ctx.json === 'function') { try { j = await ctx.json(); } catch (e) { /* */ } }
-      if (!j && (!ctx || !ctx.status)) throw { code: 'net', net: true, message: 'Studio non risponde: riprova tra poco.', data: {} };
-      throw { code: (j && j.code) || 'gen', status: ctx && ctx.status, message: (j && j.error && j.error.message) || 'Studio non risponde: riprova tra poco.', data: j || {} };
-    }
-    return res.data;
-  }
   async function loadGod(force) {
     if (G.d && !force) return;
     try { G.d = await sql('god', { days: G.days }); G.off = false; } catch (e) { if (isOff(e)) { G.off = true; G.d = null; return; } throw e; }
   }
-  // come Studio vede i modelli adesso (pronti, in pausa, con il lucchetto): la stessa risposta che riceve un utente del team
-  async function loadLive() {
-    try {
-      const r = await gen('models');
-      G.liveList = Array.isArray(r.models) ? r.models : [];
-      G.live = Object.fromEntries(G.liveList.map((m) => [m.id, m])); G.liveErr = '';
-    } catch (e) { G.liveErr = e.message || 'Studio non risponde'; }
-    paint();
-  }
   async function loadPanels(force) {
     if (G.p && !force) return;
     try { G.p = await sql('god_panels'); G.pOff = false; } catch (e) { if (isOff(e)) { G.pOff = true; G.p = null; return; } throw e; }
-    loadSeen();
-  }
-  // quello che Studio riceve adesso dalla lettura pubblica, con il tuo account (del team: arrivano anche i pannelli "solo team")
-  async function loadSeen() {
-    const { data, error } = await sb.rpc('studio_panels_get', { p_lang: 'it' });
-    if (error) { G.seen = null; G.seenErr = /PGRST202|does not exist|Could not find/.test(String(error.message || '') + (error.code || '')) ? 'off' : 'Lettura non riuscita'; } else { G.seen = data || []; G.seenErr = ''; }
-    paint();
   }
   async function fetchTab(force) {
     const t = G.tab; G.err = '';
     try {
-      if (['genera', 'video', 'foto', 'audio', 'catalogo', 'monitor'].includes(t)) await loadGod(force);
-      if (['genera', 'video', 'foto', 'audio', 'monitor'].includes(t) && (force || !G.live)) loadLive();
-      if (t === 'genera' && (force || !W.loaded)) loadWork();
+      if (['video', 'foto', 'audio', 'catalogo', 'monitor'].includes(t)) await loadGod(force);
       if (t === 'clip' && (force || !G.wc)) G.wc = await sql('webclip', { days: G.days });
       if (t === 'pannelli' && CAN('shop')) await loadPanels(force);
     } catch (e) { G.err = explain(e); }
@@ -151,13 +105,13 @@
 
   // ------------------------------------------------------------------ disegno
   let MAIN = null;
-  // paint(main) = disegno completo (da app.js); paint() = aggiornamento: in Genera si ridisegnano solo le parti che cambiano,
-  // così il testo che stai scrivendo, i caricamenti e il video che stai guardando non si interrompono
+  // paint(main) = disegno completo (da app.js); paint() = aggiornamento. Nell'Anteprima la cornice di Studio non si ridisegna
+  // (spostarla nella pagina la ricaricherebbe e perderesti dove sei arrivato): si rifà solo cambiando scheda, lingua o schermo.
   function paint(main) {
-    const full = !!main;
-    if (main && main !== true) MAIN = main;
+    const full = main === true;
+    if (main && main !== true) { if (MAIN === main && G.tab === 'anteprima' && PV.root && MAIN.contains(PV.root)) return; MAIN = main; }
     if (S.view !== 'god' || !MAIN) return;
-    if (!full && G.tab === 'genera' && W.root && MAIN.contains(W.root) && !G.err) { gwUpdate(); return; }
+    if (!full && G.tab === 'anteprima' && PV.root && MAIN.contains(PV.root)) return;
     const tabs = TABS.filter(([k]) => tabOk(k));
     if (!tabs.some(([k]) => k === G.tab)) G.tab = tabs.length ? tabs[0][0] : 'video';
     const seg = el('div', { class: 'seg gd-tabs', role: 'tablist', 'aria-label': 'Parti della sezione Studio' },
@@ -170,7 +124,7 @@
     const on = seg.querySelector('[aria-selected="true"]');
     if (on && seg.scrollWidth > seg.clientWidth) seg.scrollLeft = Math.max(0, on.offsetLeft - (seg.clientWidth - on.offsetWidth) / 2);
     if (G.err) { rc(ov, el('div', { class: 'err' }, G.err)); return; }
-    const pane = { genera: paneGen, video: () => paneKind('video'), foto: () => paneKind('foto'), audio: () => paneKind('audio'), clip: paneClip, catalogo: paneCatalog, monitor: paneMonitor, pannelli: panePanels }[G.tab];
+    const pane = { anteprima: panePreview, video: () => paneKind('video'), foto: () => paneKind('foto'), audio: () => paneKind('audio'), clip: paneClip, catalogo: paneCatalog, monitor: paneMonitor, pannelli: panePanels }[G.tab];
     rc(ov, ...[].concat(pane()));
   }
   const offBox = () => card('Manca un passo sul database',
@@ -180,11 +134,10 @@
   function statusBar() {
     const D = G.d; if (!D) return null;
     const rs = (D.routes || []).filter((r) => r.active), gd = rs.filter((r) => r.gdpr_ok).length;
-    const ready = G.liveList ? G.liveList.filter((m) => m.ready).length : null;
-    let cls = 'wait', txt = 'Controllo Studio…';
-    if (G.liveErr) txt = 'Studio non risponde';
-    else if (ready > 0) { cls = 'ok'; txt = ready === 1 ? '1 modello pronto' : ready + ' modelli pronti'; }
-    else if (ready === 0) txt = 'In pausa' + (rs.length && !gd ? ' · nessuna rotta ha l’ok GDPR' : !rs.length ? ' · nessuna rotta' : '');
+    const ready = (D.models || []).filter(isReady).length;
+    let cls = 'wait', txt;
+    if (ready > 0) { cls = 'ok'; txt = ready === 1 ? '1 modello pronto' : ready + ' modelli pronti'; }
+    else txt = 'In pausa' + (rs.length && !gd ? ' · nessuna rotta ha l’ok GDPR' : !rs.length ? ' · nessuna rotta' : '');
     const cfg = D.config || {};
     return el('div', { class: 'gd-bar' }, el('span', { class: 'gd-dot ' + cls }), el('b', null, txt),
       el('span', { class: 'gd-bar-s' }, 'Accesso · ' + (ACCESS[cfg.gen_access] || cfg.gen_access || '—')),
@@ -261,11 +214,18 @@
   // ------------------------------------------------------------------ Video, Foto, Audio: stessi controlli per ogni tipo
   const routesOf = (id) => ((G.d && G.d.routes) || []).filter((r) => r.model_id === id);
   const statsOf = (id) => ((G.d && G.d.stats) || []).find((s) => s.model_id === id) || null;
+  // come goodRoutes di gen: attiva, ok GDPR, «ready» dal fornitore, tetto del mese non finito, prezzo sopra il margine minimo
+  function okRoute(m, r) {
+    if (!r.active || !r.gdpr_ok || r.enterprise_status !== 'ready') return false;
+    if (+r.month_cap_usd > 0 && +r.month_usd >= +r.month_cap_usd) return false;
+    const rows = ratioRows(m.price, r.cost);
+    return rows.length > 0 && rows.every(([, cr, c]) => passes(cr, c));
+  }
+  const isReady = (m) => !!(m.active && m.visible && routesOf(m.id).some((r) => okRoute(m, r)));
   function modelState(m, rs) {
     if (!m.active) return ['Spento', 'no', 'Spento nel catalogo'];
     if (!m.visible) return ['Nascosto', 'no', 'Nascosto in Studio'];
-    const live = G.live && G.live[m.id];
-    if (live && live.ready) return ['Pronto', 'done', ''];
+    if (isReady(m)) return ['Pronto', 'done', ''];
     let why = 'Prezzo sotto il margine minimo o tetto del mese finito';
     if (!rs.length) why = 'Nessuna rotta verso un fornitore';
     else if (!rs.some((r) => r.active)) why = 'Rotte spente';
@@ -279,7 +239,7 @@
     const D = G.d; if (!D) return loading();
     const [kind, word] = KIND[k];
     const ms = (D.models || []).filter((m) => m.kind === kind);
-    const live = G.liveList ? ms.filter((m) => G.live[m.id] && G.live[m.id].ready).length : null;
+    const live = ms.filter(isReady).length;
     const st = ms.map((m) => statsOf(m.id)).filter(Boolean);
     const tot = st.reduce((a, s) => a + s.n, 0), ok = st.reduce((a, s) => a + s.done, 0);
     const out = [statusBar()];
@@ -288,7 +248,7 @@
         el('button', { class: 'btn sm', type: 'button', onclick: () => go('apis') }, 'API e fornitori')));
       return out;
     }
-    out.push(stats([['Attivi', num(ms.filter((m) => m.active && m.visible).length) + '/' + num(ms.length)], ['Pronti in Studio', live == null ? '…' : num(live), null, live === 0 ? 'warn' : ''],
+    out.push(stats([['Attivi', num(ms.filter((m) => m.active && m.visible).length) + '/' + num(ms.length)], ['Pronti', num(live), null, live === 0 ? 'warn' : ''],
       ['Generazioni', num(tot), G.days + ' giorni'], ['Riuscite', tot ? pct(ok, tot) : '—']]));
     out.push(el('div', { class: 'card gd-mlist' },
       el('div', { class: 'gd-mrow gd-mhd', 'aria-hidden': 'true' }, el('span', null, 'Modello'), el('span', null, 'Prezzo'), el('span', null, 'Margine'), el('span', null, G.days + ' giorni'), el('span', null, 'Stato'), el('span')),
@@ -312,7 +272,6 @@
     const close = () => { bg.remove(); document.removeEventListener('keydown', esc); };
     const esc = (e) => { if (e.key === 'Escape') close(); };
     document.addEventListener('keydown', esc);
-    const canGen = G.liveList && G.live[m.id] && (m.modes || []).some((mo) => TOOLS.some(([, tm]) => tm === mo));
     const bg = el('div', { class: 'modal-bg', onclick: (e) => { if (e.target === bg) close(); } },
       el('div', { class: 'modal gd-modal gd-msheet', role: 'dialog', 'aria-modal': 'true', 'aria-label': m.name },
         el('div', { class: 'row gd-mshead' }, logo(m, 40), el('div', { class: 'grow' }, el('h2', null, m.name), el('small', null, m.id)), pill(lab, cls), el('button', { class: 'btn', type: 'button', 'aria-label': 'Chiudi', onclick: close })),
@@ -326,8 +285,7 @@
         el('h3', { class: 'gd-h3' }, 'Rotte'), routeTable(rs),
         el('h3', { class: 'gd-h3' }, 'Parametri'), paramsTable(m),
         el('h3', { class: 'gd-h3' }, 'Ultime generazioni'), historyTable(m),
-        el('div', { class: 'row' }, el('a', { class: 'btn', href: STUDIO + '#video', target: '_blank', rel: 'noopener noreferrer' }, 'Apri in Studio'), el('span', { class: 'grow' }),
-          canGen ? el('button', { class: 'btn primary', type: 'button', onclick: () => { close(); genWith(m.id); } }, 'Genera con ' + m.name) : null)));
+        el('div', { class: 'row' }, el('span', { class: 'grow' }), el('a', { class: 'btn primary', href: STUDIO, target: '_blank', rel: 'noopener noreferrer' }, 'Apri Studio', svgPath(IC.ext, 14)))));
     document.body.append(bg);
   }
   function routeTable(rs) {
@@ -375,580 +333,85 @@
       td(num(j.credits) + (j.refunded ? ' · restituiti' : j.charged ? '' : ' · non presi'), 'num'), td(j.usd != null ? usd(j.usd) : '—', 'num'), td(dur(j.secs), 'num'),
       td(j.error || ''), td(j.by_team ? 'Team' : 'Utente'));
   }
-  const modelName = (id) => { const m = ((G.d && G.d.models) || []).find((x) => x.id === id) || (G.live && G.live[id]); return m ? m.name : id; };
+  const modelName = (id) => { const m = ((G.d && G.d.models) || []).find((x) => x.id === id); return m ? m.name : id; };
   function historyTable(m) {
     const rows = ((G.d && G.d.recent) || []).filter((j) => j.model_id === m.id).slice(0, 8).map((j) => jobRow(j, false));
     return table([['Quando'], ['Modo'], ['Stato'], ['Crediti', 'num'], ['Costo', 'num'], ['Tempo', 'num'], ['Errore'], ['Chi']], rows, { empty: 'Nessuna negli ultimi ' + G.days + ' giorni' });
   }
 
-  // ------------------------------------------------------------------ Genera: lo spazio di lavoro di Studio, con il tuo account
-  // Stessi passaggi della pagina Video di Studio (docs/studio/js/trasforma.js): preventivo dal server, avvisi da accettare una volta,
-  // file nel nostro storage con link firmato, controllo del file, partenza con una chiave per clic, lavori e libreria.
-  const ERR = {
-    auth: 'Accedi di nuovo per continuare.', blocked: 'Questo account è bloccato.', rate: 'Troppe richieste in poco tempo: riprova tra un minuto.', soon: 'Questo strumento arriva a breve.',
-    paused: 'In pausa: nessuna rotta può partire. Non ti abbiamo scalato crediti.', busy: 'Hai già due video in lavorazione: aspetta che uno finisca.', input_busy: 'Questo file è già in uso in un altro video.',
-    provider: 'Il servizio non risponde: riprova tra poco. Ti abbiamo restituito i crediti.', prompt_short: 'Scrivi qualche parola in più.', prompt_long: 'Il testo è troppo lungo: accorcialo.',
-    video_short: 'Il video deve durare almeno {min} secondi.', video_long: 'Il video può durare al massimo {max} secondi.', video_small: 'Risoluzione troppo bassa: almeno {min} pixel per lato.',
-    video_big: 'Risoluzione troppo alta: al massimo {max} pixel per lato.', video_shot: 'Ogni inquadratura può durare al massimo {max} secondi.', video_cuts: 'Il video ha troppi stacchi.',
-    image_small: 'Foto troppo piccola: almeno {min} pixel per lato.', image_big: 'Foto troppo grande: al massimo {max} pixel per lato.', image_ratio: 'La foto è troppo stretta o troppo larga.',
-    need_video: 'Carica il video.', need_image: 'Carica la foto.', input_gone: 'Il file non è più disponibile: caricalo di nuovo.', in_type: 'Formato non supportato: MP4 o MOV, oppure JPG, PNG o WebP.',
-    in_size: 'File non valido: prova con un altro.', model: 'Questo modello non è disponibile.', cancel_late: 'È già in lavorazione: non si può più annullare.',
-    moderation_down: 'Il controllo di sicurezza non risponde: riprova tra poco. Non ti abbiamo scalato crediti.', gone: 'Non lo troviamo più: aggiorna i dati.', reload: 'Qualcosa non torna: aggiorna la pagina e riprova.',
-    upload_failed: 'Il caricamento non è riuscito: controlla la connessione e riprova.', up_big: 'Il file è troppo pesante per essere caricato.',
-    declare_rights: 'Conferma che hai il diritto di usare questi file.', declare_faces: 'Conferma che le persone che si vedono sono d’accordo.',
-  };
-  const SAME = { ref_small: 'image_small', ref_big: 'image_big', ref_ratio: 'image_ratio', input: 'input_gone', input_meta: 'input_gone', provider_down: 'provider', provider_params: 'provider', provider_reply: 'provider',
-    input_link: 'provider', not_ready: 'paused', provider_off: 'paused', moderation_off: 'moderation_down', job: 'gone', asset: 'gone', bad_key: 'reload', bad_mode: 'reload', bad_request: 'reload',
-    bad_price: 'reload', consent_version: 'reload', too_large: 'reload' };
-  const MOD = { minori: 'Niente minori in queste situazioni. Cambia il testo.', sesso: 'Niente nudo o contenuti sessuali. Cambia il testo.', persone_reali: 'Niente nomi di persone vere o famose.',
-    violenza: 'Violenza troppo esplicita: rendila più leggera.', odio: 'Il testo contiene odio o molestie.', autolesionismo: 'Non possiamo fare questo tema.', illegale: 'Il testo chiede qualcosa di illegale o pericoloso.',
-    inganno: 'Niente finti notiziari, documenti o messaggi di aziende vere.', sicurezza: 'Il testo non ha passato il controllo di sicurezza: prova a scriverlo in un altro modo.' };
-  const INMSG = { sesso: 'Il file ha nudo o contenuti sessuali.', minori: 'Sembra esserci una persona minorenne.', minor: 'Sembra esserci una persona minorenne.', violenza: 'Il file ha violenza esplicita.',
-    odio: 'Il file ha contenuti d’odio.', illegale: 'Il file mostra qualcosa di illegale o pericoloso.', personaggio_pubblico: 'Sembra esserci un personaggio famoso o un politico.', blocked: 'Il file non ha passato il controllo.',
-    check_down: 'Il controllo del file non risponde: riprova tra poco.', bad_file: 'Non riusciamo ad aprire il file.', bad_type: 'Non è un video o una foto che riusciamo a leggere.', no_video: 'Nel file non c’è un video.',
-    too_long: 'Il video è troppo lungo.', too_short: 'Il video è troppo corto.', too_small: 'Risoluzione troppo bassa.', too_big: 'Il file è troppo pesante.' };
-  const fill = (s, d) => String(s).replace(/\{(\w+)\}/g, (_, k) => (d && d[k] != null ? d[k] : ''));
-  function errMsg(e) {
-    if (!e) return 'Qualcosa non ha funzionato. Riprova tra poco.';
-    if (e.net || !navigator.onLine) return 'Sei offline o Studio non risponde: riprova tra poco.';
-    const d = e.data || {}, c = SAME[e.code] || e.code || '';
-    if (c === 'plan') return 'Incluso dal piano ' + (PLAN[d.minPlan] || 'Starter') + ' in su.';
-    if (c === 'credits') return 'Ti servono ' + num(d.credits) + ' crediti.';
-    if (c === 'price_changed') return 'Il prezzo è cambiato: ora costa ' + num(d.credits) + ' crediti.';
-    if (c === 'prompt_blocked') return MOD[d.cat] || MOD.sicurezza;
-    if (c === 'video_fps') return d.min ? 'Servono almeno ' + d.min + ' fotogrammi al secondo.' : 'Al massimo ' + d.max + ' fotogrammi al secondo.';
-    if (c === 'refs_count') return Number(d.min) > 0 ? 'Carica da ' + d.min + ' a ' + d.max + ' foto.' : 'Al massimo ' + d.max + ' foto.';
-    if (c === 'in_big') return Number(d.max) > MAX.image ? 'Il video è troppo pesante: al massimo 100 MB.' : 'La foto è troppo pesante: al massimo 15 MB.';
-    if (ERR[c]) return fill(ERR[c], d);
-    return e.message || 'Qualcosa non ha funzionato. Riprova tra poco.';
+  // ------------------------------------------------------------------ Anteprima: Studio vero, come lo vede chi arriva sul sito
+  // La pagina online di noonframe.com in una cornice: niente copie da tenere allineate, cambia da sola quando cambia Studio.
+  // Nella cornice non c'è il tuo accesso (il browser tiene separati i dati dei siti incorporati): si vede come un visitatore.
+  // Accesso con Google e pagamenti non si aprono dentro una cornice: la CSP del pannello (frame-src solo noonframe.com) ferma
+  // l'uscita dal sito e al posto della pagina d'errore compare «Apri Studio».
+  const PV_W = 1440, PH_W = 390, PH_H = 844, PH_B = 12;   // computer largo 1440; iPhone 390 × 844 (barra di stato 54, pagina 790)
+  const PV = { root: null, frame: null, stage: null, box: null, load: null, out: null, ro: null, key: '', dev: '' };
+  const PHONE_UI = matchMedia('(max-width: 900px)');
+  const pvPath = () => (PV_LANGS.find((l) => l[0] === G.pv.lang) || PV_LANGS[0])[2];
+  const pvUrl = () => SITE + pvPath();
+  function panePreview() {
+    // ogni disegno completo rifà la cornice (un iframe spostato nella pagina si ricarica comunque)
+    const dev = PHONE_UI.matches ? 'fit' : G.pv.dev, key = dev + '|' + G.pv.lang;
+    if (PV.ro) PV.ro.disconnect();
+    const frame = el('iframe', { class: 'gd-pvf', src: pvUrl(), title: 'NoonFrame Studio come lo vede un visitatore', referrerpolicy: 'strict-origin-when-cross-origin',
+      sandbox: 'allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox', allow: 'autoplay; fullscreen; clipboard-write' });
+    const load = el('div', { class: 'gd-pvload', 'aria-hidden': 'true' }, el('span', { class: 'gd-pvspin' }));
+    frame.addEventListener('load', () => load.classList.add('done'));
+    const out = el('div', { class: 'gd-pvout', hidden: true }, el('div', { class: 'gd-pvoutc' },
+      el('b', null, 'Questa parte si apre in una scheda'), el('small', null, 'Accesso e pagamenti non funzionano dentro una cornice.'),
+      el('div', { class: 'gd-pvouta' }, el('button', { class: 'btn sm', type: 'button', onclick: pvReload }, 'Torna all’anteprima'),
+        el('a', { class: 'btn sm primary', href: pvUrl(), target: '_blank', rel: 'noopener noreferrer' }, 'Apri Studio', svgPath(IC.ext, 14)))));
+    let box;
+    if (dev === 'pc') box = el('div', { class: 'gd-win' }, el('div', { class: 'gd-winbar', 'aria-hidden': 'true' }, el('i'), el('i'), el('i'), el('span', null, 'noonframe.com' + pvPath())), el('div', { class: 'gd-winb' }, frame, load, out));
+    else if (dev === 'phone') box = el('div', { class: 'gd-phwrap' }, el('div', { class: 'gd-phone' }, el('span', { class: 'gd-island', 'aria-hidden': 'true' }), el('div', { class: 'gd-phs' }, el('div', { class: 'gd-sbar', 'aria-hidden': 'true' }, el('span', null, '9:41'), el('i', { class: 'gd-bat' })), frame, load, out)));
+    else box = el('div', { class: 'gd-fit' }, frame, load, out);
+    const stage = el('div', { class: 'gd-pvstage ' + dev }, box);
+    const seg = PHONE_UI.matches ? null : el('div', { class: 'seg gd-pvdev', role: 'radiogroup', 'aria-label': 'Schermo' }, ...[['pc', 'Computer', IC.pc], ['phone', 'Telefono', IC.phone]].map(([k, l, ic]) =>
+      el('button', { type: 'button', role: 'radio', 'aria-checked': String(G.pv.dev === k), 'aria-pressed': String(G.pv.dev === k), onclick: () => { if (G.pv.dev === k) return; G.pv.dev = k; paint(true); } }, svgPath(ic, 15), el('span', null, l))));
+    const lang = el('select', { class: 'gd-pvlang', 'aria-label': 'Lingua di Studio' }, ...PV_LANGS.map(([k, l]) => el('option', { value: k, selected: G.pv.lang === k }, l)));
+    lang.addEventListener('change', () => { G.pv.lang = lang.value; paint(true); });
+    const root = el('div', { class: 'gd-pv' },
+      el('div', { class: 'gd-pvbar' }, seg,
+        el('div', { class: 'gd-addr' }, svgPath(IC.lock, 13), el('span', null, 'noonframe.com' + pvPath()), el('em', { title: 'Senza accesso: come lo vede chi arriva su Studio' }, 'Visitatore')),
+        lang,
+        el('button', { class: 'btn sm gd-pvic', type: 'button', 'aria-label': 'Ricarica', title: 'Ricarica', onclick: pvReload }, svgPath(IC.reload, 15)),
+        el('a', { class: 'btn sm primary gd-pvopen', href: pvUrl(), target: '_blank', rel: 'noopener noreferrer' }, el('span', null, 'Apri Studio'), svgPath(IC.ext, 14))),
+      stage);
+    Object.assign(PV, { root, frame, stage, box, load, out, key, dev });
+    PV.ro = new ResizeObserver(pvFit); PV.ro.observe(stage);
+    return root;
   }
-  const inputMsg = (i) => (!i ? INMSG.bad_file : i.error === 'blocked' ? INMSG[i.cat] || INMSG.blocked : INMSG[i.error] || INMSG.bad_file);
-  function failMsg(j) {
-    const e = String((j && j.error) || '');
-    if (e === 'safety') return 'Il servizio ha bloccato il risultato per sicurezza.';
-    if (e === 'label_failed') return 'Non è stato possibile aggiungere la scritta «Generato con AI».';
-    if (['timeout', 'expired', 'stuck'].includes(e)) return 'Il servizio ci ha messo troppo.';
-    return e ? MOD[e] || ERR[SAME[e] || e] || '' : '';
-  }
-
-  // ---- modulo dello strumento aperto
-  const toolsLive = () => (G.liveList ? TOOLS.filter(([, mode]) => G.liveList.some((m) => (m.modes || []).includes(mode))) : []);
-  const toolMode = (t) => (TOOLS.find(([k]) => k === (t || W.tool)) || [])[1] || 't2v';
-  const isGen = () => toolMode(W.tool) === 't2v';
-  const form = (t) => (W.f[t || W.tool] = W.f[t || W.tool] || { model: '', params: {}, prompt: '', video: null, image: null, refs: [], dec: false });
-  const toolModels = (t) => (G.liveList || []).filter((m) => (m.modes || []).includes(toolMode(t || W.tool)));
-  function model() {
-    const f = form(), ms = toolModels();
-    if (!ms.some((m) => m.id === f.model)) f.model = (ms.find((m) => m.ready) || ms[0] || {}).id || '';
-    return ms.find((m) => m.id === f.model) || null;
-  }
-  const spec = () => { const m = model(); return (m && m.params && m.params[toolMode()]) || {}; };
-  const inSpec = () => spec().input || {};
-  function paramList() {
-    const out = [];
-    for (const [k, s] of Object.entries(spec())) {
-      if (['input', 'prompt', 'fal', 'label'].includes(k) || !s || typeof s !== 'object') continue;
-      if (Array.isArray(s.values)) out.push({ k, values: s.values, def: s.default });
-      else if (typeof s.default === 'boolean') out.push({ k, bool: true, def: s.default });
+  // computer: la pagina si disegna larga 1440 px (come su uno schermo vero) e si rimpicciolisce per stare nella finestra;
+  // telefono: 390 × 844 dentro la cornice, rimpicciolita per stare in altezza
+  function pvFit() {
+    const { stage, box, frame, dev } = PV;
+    if (!stage || !stage.isConnected) return;
+    if (dev === 'pc') {
+      const b = box.lastChild, w = b.clientWidth, h = b.clientHeight;
+      if (!w || !h) return;
+      const s = Math.min(1, w / PV_W);
+      frame.style.width = Math.round(w / s) + 'px'; frame.style.height = Math.ceil(h / s) + 'px'; frame.style.transform = s < 1 ? 'scale(' + s + ')' : '';
+    } else if (dev === 'phone') {
+      const cs = getComputedStyle(stage);
+      const w = stage.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight), h = stage.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom);
+      const fw = PH_W + 2 * PH_B, fh = PH_H + 2 * PH_B, s = Math.min(1, w / fw, h / fh);
+      if (!(s > 0)) return;
+      box.style.width = Math.floor(fw * s) + 'px'; box.style.height = Math.floor(fh * s) + 'px';
+      box.firstChild.style.transform = 'scale(' + s + ')';
     }
-    return out;
   }
-  function params() {
-    const f = form(), out = {};
-    for (const p of paramList()) { const v = f.params[p.k]; out[p.k] = p.bool ? (typeof v === 'boolean' ? v : p.def) : (p.values.includes(v) ? v : p.def); }
-    return out;
+  function pvReload() {
+    if (!PV.frame) return;
+    PV.out.hidden = true; PV.load.classList.remove('done');
+    PV.frame.src = pvUrl();
   }
-  const promptMax = () => { const m = model(); return Number((spec().prompt && spec().prompt.max) || (m && m.params && m.params.prompt_max) || 2000); };
-  const promptMin = () => (isGen() ? 3 : Number((spec().prompt && spec().prompt.min) || 0));
-  const slotNames = () => { const sp = inSpec(); return (SLOTS[toolMode()] || ['video', 'image', 'refs']).filter((n) => sp[n]); };
-  const usedSlots = () => { const f = form(), sp = inSpec(), out = []; if (sp.video && f.video) out.push(f.video); if (sp.image && f.image) out.push(f.image); if (sp.refs) out.push(...f.refs.filter((s) => s.status !== 'bad')); return out; };
-  function inputsBody() {
-    const f = form(), sp = inSpec(), o = {};
-    if (sp.video && f.video && f.video.status === 'ready') o.video = f.video.id;
-    if (sp.image && f.image && f.image.status === 'ready') o.image = f.image.id;
-    if (sp.refs) o.refs = f.refs.filter((s) => s.status === 'ready').map((s) => s.id);
-    return o;
-  }
-  // cosa manca prima di poter chiedere il prezzo ('' = niente)
-  function missing() {
-    const f = form(), sp = inSpec();
-    if (sp.video && (!f.video || f.video.status === 'bad')) return 'Carica il video';
-    if (sp.image && (!f.image || f.image.status === 'bad')) return 'Carica la foto';
-    if (sp.refs) { const ok = f.refs.filter((s) => s.status === 'ready').length; if (ok < Number(sp.refs.min || 0) && !f.refs.some((s) => s.status === 'up' || s.status === 'check')) return Number(sp.refs.min) > 1 ? 'Carica almeno ' + sp.refs.min + ' foto' : 'Carica una foto di riferimento'; }
-    if (usedSlots().some((s) => s.status === 'up' || s.status === 'check')) return 'Attendi il controllo dei file';
-    return '';
-  }
-  // Muovi e Sostituisci riguardano sempre persone; Modifica solo se nel video si vede qualcuno (lo dice il controllo del file)
-  function needFaces() {
-    if (W.q && W.qFor === qKey()) return !!W.q.faces;
-    const mo = toolMode(); if (mo === 't2v') return false;
-    if (mo !== 'v2v') return true;
-    return usedSlots().some((s) => s.people && s.people !== 'none');
-  }
-  const qKey = () => { const m = model(); return m ? JSON.stringify([m.id, toolMode(), params(), inputsBody()]) : ''; };
-  function changed() { W.goErr = ''; requote(); paint(); }
-  function requote() {
-    clearTimeout(W.qT);
-    const m = model();
-    if (!m || missing()) { W.qBusy = false; return; }
-    const key = qKey();
-    if (W.q && W.qFor === key && !W.qErr) return;
-    if (W.qFor !== key) W.qErr = '';
-    W.qBusy = true;
-    W.qT = setTimeout(async () => {
-      const my = ++W.qSeq;
-      try { const r = await gen('quote', { model: m.id, mode: toolMode(), params: params(), inputs: inputsBody() }); if (my !== W.qSeq) return; W.q = r; W.qFor = key; W.qErr = ''; } catch (e) { if (my !== W.qSeq) return; W.q = null; W.qErr = errMsg(e); }
-      W.qBusy = false; paint();
-    }, 350);
-  }
-  function genWith(id) {
-    const m = G.live && G.live[id]; if (!m) return;
-    const t = TOOLS.find(([, mo]) => (m.modes || []).includes(mo));
-    if (!t) return;
-    W.tool = t[0]; form().model = id; W.q = null; W.view = null;
-    if (G.tab !== 'genera') pick('genera'); else { paint(true); requote(); }
-    requote();
-  }
-
-  // ---- file: caricamento nel nostro storage (link firmato da gen), poi il controllo del file
-  const mimeOf = (file, kind) => { let m = String((file && file.type) || '').toLowerCase(); if (!MIMEK[m]) m = EXTM[String((file && file.name) || '').split('.').pop().toLowerCase()] || ''; return m && (!kind || MIMEK[m] === kind) ? m : ''; };
-  function probe(file, kind) {
-    return new Promise((resolve) => {
-      let url = ''; try { url = URL.createObjectURL(file); } catch (e) { resolve(null); return; }
-      const done = (v) => { clearTimeout(tm); resolve(v); }, tm = setTimeout(() => done({ url }), 5000);
-      if (kind === 'image') { const im = new Image(); im.onload = () => done({ url, width: im.naturalWidth, height: im.naturalHeight }); im.onerror = () => done({ url }); im.src = url; return; }
-      const v = document.createElement('video'); v.muted = true; v.preload = 'metadata';
-      v.onloadedmetadata = () => done({ url, duration: Number.isFinite(v.duration) ? v.duration : null }); v.onerror = () => done({ url }); v.src = url;
-    });
-  }
-  function put(url, file, mime, onProgress, signal) {
-    return new Promise((resolve, reject) => {
-      if (signal && signal.aborted) { reject({ abort: true }); return; }
-      const x = new XMLHttpRequest(); x.open('PUT', url); x.setRequestHeader('content-type', mime);
-      x.upload.onprogress = (e) => { if (e.lengthComputable && onProgress) onProgress(e.loaded / e.total); };
-      x.onload = () => (x.status >= 200 && x.status < 300 ? resolve() : reject({ code: x.status === 413 ? 'up_big' : 'upload_failed', data: {} }));
-      x.onerror = () => reject({ code: 'upload_failed', data: {} }); x.onabort = () => reject({ abort: true });
-      if (signal) signal.addEventListener('abort', () => x.abort(), { once: true });
-      x.send(file);
-    });
-  }
-  const sleep = (ms, signal) => new Promise((res, rej) => { if (signal && signal.aborted) { rej({ abort: true }); return; } const t = setTimeout(res, ms); if (signal) signal.addEventListener('abort', () => { clearTimeout(t); rej({ abort: true }); }, { once: true }); });
-  async function waitInput(id, signal) {
-    const end = Date.now() + 6 * 60000; let wait = 1500;
-    while (Date.now() < end) {
-      await sleep(wait, signal); wait = Math.min(3000, wait + 250);
-      let j; try { j = await gen('input', { input: id }); } catch (e) { if (e.net || e.code === 'rate') continue; throw e; }
-      const i = j.input || {};
-      if (['ready', 'bad', 'deleted'].includes(i.status)) return i;
-    }
-    return { id, status: 'bad', error: 'check_down' };
-  }
-  let UID = 0;
-  function dropSlot(s) { if (!s) return; try { s.ctrl && s.ctrl.abort(); } catch (e) { /* */ } if (s.url && s.url.startsWith('blob:')) URL.revokeObjectURL(s.url); }
-  async function addFiles(name, files) {
-    const f = form(), sp = inSpec(), kind = name === 'video' ? 'video' : 'image';
-    if (name === 'refs') { const room = Math.max(0, Number(sp.refs.max || 4) - f.refs.filter((s) => s.status !== 'bad').length); files = files.slice(0, room); } else files = files.slice(0, 1);
-    for (const file of files) addFile(name, kind, file);
-  }
-  async function addFile(name, kind, file) {
-    const f = form(), tool = W.tool;
-    const s = { uid: ++UID, kind, status: 'up', pct: 0, url: '', err: '', id: '', people: null, ctrl: new AbortController(), name: file.name || '' };
-    if (name === 'refs') f.refs.push(s); else { dropSlot(f[name]); f[name] = s; }
-    const mime = mimeOf(file, kind);
-    if (!mime) { s.status = 'bad'; s.err = ERR.in_type; changed(); return; }
-    if (file.size > MAX[kind]) { s.status = 'bad'; s.err = kind === 'video' ? 'Il video è troppo pesante: al massimo 100 MB.' : 'La foto è troppo pesante: al massimo 15 MB.'; changed(); return; }
-    changed();
-    probe(file, kind).then((p) => { if (p && p.url) { s.url = p.url; s.dur = p.duration; } if (W.tool === tool) paint(); });
-    try {
-      const r = await gen('upload', { mime, bytes: file.size });
-      const url = String((r.upload && r.upload.url) || '');
-      if (!url.startsWith(SB_URL + '/storage/v1/')) throw { code: 'upload_failed', data: {} };   // solo il nostro storage
-      await put(url, file, mime, (p) => { s.pct = p; if (s.bar) s.bar.style.width = Math.round(p * 100) + '%'; }, s.ctrl.signal);
-      const pr = await gen('prep', { input: r.input.id });
-      s.id = (pr.input || r.input).id; s.status = 'check'; if (W.tool === tool) paint();
-      const i = await waitInput(s.id, s.ctrl.signal);
-      if (i.status === 'ready') { s.status = 'ready'; s.people = i.people || null; } else { s.status = 'bad'; s.err = inputMsg(i); }
-    } catch (e) { if (e && e.abort) return; s.status = 'bad'; s.err = errMsg(e); }
-    if (W.tool === tool) changed(); else requote();
-  }
-  function removeSlot(name, s) {
-    const f = form(); dropSlot(s);
-    if (name === 'refs') f.refs = f.refs.filter((x) => x !== s); else if (f[name] === s) f[name] = null;
-    f.dec = false; changed();
-  }
-
-  // ---- lavori e libreria (la tua, con il tuo account)
-  let wT = 0;
-  async function loadWork() {
-    W.loaded = true; W.libBusy = true;
-    try {
-      const [j, l] = await Promise.all([gen('jobs'), gen('library', { act: 'list' })]);
-      W.open = j.open || []; W.failed = j.recent || []; W.assets = l.items || []; W.more = !!l.more; W.libErr = '';
-    } catch (e) { W.libErr = errMsg(e); if (!W.assets) W.assets = []; }
-    W.libBusy = false; paint(); pollJobs();
-  }
-  async function moreLib() {
-    if (W.libBusy || !W.assets || !W.assets.length) return;
-    W.libBusy = true; paint();
-    try { const l = await gen('library', { act: 'list', before: W.assets[W.assets.length - 1].created }); W.assets = W.assets.concat(l.items || []); W.more = !!l.more; } catch (e) { toast(errMsg(e)); }
-    W.libBusy = false; paint();
-  }
-  function pollJobs() {
-    clearTimeout(wT);
-    if (!W.open.length || S.view !== 'god') return;
-    wT = setTimeout(async () => {
-      try {
-        const was = new Set(W.open.map((j) => j.id));
-        const j = await gen('jobs');
-        W.open = j.open || []; W.failed = j.recent || [];
-        const ended = [...was].filter((id) => !W.open.some((x) => x.id === id));
-        if (ended.length) {
-          const l = await gen('library', { act: 'list' }); W.assets = l.items || []; W.more = !!l.more;
-          // il lavoro che stavi guardando è finito: sul palco va il suo video (o il motivo per cui non è riuscito)
-          if (W.view && W.view.job && ended.includes(W.view.job)) {
-            const st = await gen('status', { job: W.view.job }).catch(() => null);
-            if (st && st.asset && st.asset.id) W.view = { asset: st.asset.id };
-            else if (st && st.job) { W.failed = [st.job].concat(W.failed.filter((x) => x.id !== st.job.id)); W.view = { job: st.job.id }; }
-          }
-          if (G.d) loadGod(true).then(() => paint(), () => {});
-        }
-      } catch (e) { /* riprova al prossimo giro */ }
-      paint(); pollJobs();
-    }, 5000);
-  }
-  async function cancelJob(j) {
-    if (!(await askOk('I crediti tornano sul tuo saldo.', { title: 'Annullare la generazione?', ok: 'Annulla la generazione', no: 'Continua' }))) return;
-    try { await gen('cancel', { job: j.id }); toast('Annullata'); } catch (e) { toast(errMsg(e)); }
-    loadWork();
-  }
-  async function favAsset(a) {
-    try { await gen('library', { act: 'fav', asset: a.id, on: !a.favorite }); a.favorite = !a.favorite; } catch (e) { toast(errMsg(e)); }
-    paint();
-  }
-  async function delAsset(a) {
-    if (!(await askOk('Il video sparisce dalla tua libreria di Studio.', { title: 'Eliminare il video?', ok: 'Elimina', danger: true }))) return;
-    try { await gen('library', { act: 'del', asset: a.id }); W.assets = W.assets.filter((x) => x.id !== a.id); if (W.view && W.view.asset === a.id) W.view = null; toast('Eliminato'); } catch (e) { toast(errMsg(e)); }
-    paint();
-  }
-  async function dlAsset(a) {
-    try { const r = await gen('library', { act: 'url', asset: a.id }); const u = String(r.url || ''); if (!u.startsWith(SB_URL + '/storage/v1/')) throw { code: 'gone', data: {} }; const link = el('a', { href: u, target: '_blank', rel: 'noopener noreferrer' }); document.body.append(link); link.click(); link.remove(); }
-    catch (e) { toast(errMsg(e)); }
-  }
-  function reuse(a) {
-    const t = TOOLS.find(([, mo]) => mo === 't2v');
-    if (!t || !a.prompt) return;
-    W.tool = t[0]; const f = form(); if (G.live && G.live[a.model]) f.model = a.model;
-    f.prompt = a.prompt; if (a.params && typeof a.params === 'object') f.params = Object.assign({}, a.params);
-    if (W.el) W.el.ta.value = f.prompt;
-    W.view = null; changed();
-    if (W.el) W.el.ta.focus();
-  }
-
-  // ---- avvisi da accettare una volta (gli stessi di Studio, registrati in ai_consents con il tuo account)
-  function askConsent(list) {
-    return new Promise((resolve) => {
-      const genOnly = list.every((v) => String(v).startsWith('studio-gen'));
-      const rules = genOnly ? ['Niente persone reali riconoscibili senza il loro permesso, niente minori, niente personaggi famosi o politici.', 'Il video è creato dall’AI: non usarlo per ingannare o fare del male a qualcuno.',
-        'Un controllo automatico con Claude, l’AI di Anthropic, legge la tua frase per bloccare i contenuti vietati. Il video lo crea fal.ai, negli Stati Uniti, che riceve solo la frase, senza il tuo nome né la tua email.']
-        : ['Usa solo video e foto tuoi, o che hai il diritto di usare. Il video di un altro preso da TikTok o Instagram non si riusa: rifai il trend con un video tuo.', 'Niente persone senza il loro permesso, niente minori, niente personaggi famosi o politici.',
-          'Il risultato è creato dall’AI: non usarlo per ingannare o fare del male a qualcuno. Sostituisci persone mette sempre la scritta «Generato con AI».',
-          'Un controllo automatico con Claude, l’AI di Anthropic, guarda alcuni fotogrammi per bloccare i contenuti vietati. Il video lo crea fal.ai, negli Stati Uniti, che riceve i file senza il tuo nome né la tua email. I file caricati si cancellano a fine lavoro, e comunque entro due giorni.'];
-      let done = false;
-      const end = (v) => { if (done) return; done = true; bg.remove(); document.removeEventListener('keydown', esc, true); resolve(v); };
-      const esc = (e) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); end(false); } };
-      document.addEventListener('keydown', esc, true);
-      const err = el('div', { class: 'err gd-err', hidden: true });
-      const ok = el('button', { class: 'btn primary', type: 'button', onclick: async () => {
-        ok.disabled = true; err.hidden = true;
-        try { await gen('consent', { versions: list }); end(true); } catch (e) { ok.disabled = false; err.hidden = false; err.textContent = errMsg(e); }
-      } }, 'Accetto e continuo');
-      const bg = el('div', { class: 'modal-bg', onclick: (e) => { if (e.target === bg) end(false); } },
-        el('div', { class: 'modal gd-modal gd-cons', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Prima di iniziare' },
-          el('div', { class: 'row' }, el('h2', { class: 'grow' }, 'Prima di iniziare'), el('button', { class: 'btn', type: 'button', 'aria-label': 'Chiudi', onclick: () => end(false) })),
-          el('p', { class: 'gd-lead' }, genOnly ? 'Tre regole per generare con l’AI.' : 'Quattro regole per usare Trasforma.'),
-          el('ul', { class: 'gd-rules-l' }, ...rules.map((r) => el('li', null, el('span', { class: 'gd-ri' }, svgPath(IC.check, 13, 3)), el('span', null, r)))),
-          el('p', { class: 'gd-legal-l' }, 'Continuando accetti i ', el('a', { href: SITE + '/termini.html', target: '_blank', rel: 'noopener noreferrer' }, 'Termini'), ' e la ', el('a', { href: SITE + '/privacy.html', target: '_blank', rel: 'noopener noreferrer' }, 'Privacy'), '.'),
-          err,
-          el('div', { class: 'row' }, el('span', { class: 'grow' }), el('button', { class: 'btn', type: 'button', onclick: () => end(false) }, 'Annulla'), ok)));
-      document.body.append(bg);
-      setTimeout(() => ok.focus(), 40);
-    });
-  }
-
-  // ---- partenza: una chiave per clic (doppio clic o rete che riprova = un solo lavoro e un solo addebito)
-  function blocker() {
-    const m = model(), q = W.q, f = form();
-    if (!G.liveList) return G.liveErr ? 'Studio non risponde' : 'Carico i modelli…';
-    if (!m) return 'Nessun modello per questo strumento';
-    const qq = q && W.qFor === qKey() ? q : null;
-    if (qq ? !qq.ready : !m.ready) return 'In pausa: nessuna rotta può partire';
-    const miss = missing(); if (miss) return miss;
-    if (f.prompt.trim().length < promptMin()) return isGen() ? 'Descrivi il video' : 'Scrivi cosa cambiare';
-    if (W.qErr) return W.qErr;
-    if (!q || W.qFor !== qKey()) return W.qBusy ? 'Calcolo il prezzo…' : 'Calcolo il prezzo…';
-    if (!q.ready) return 'In pausa: nessuna rotta può partire';
-    if (q.soon) return 'Non ancora aperto a questo account';
-    if (q.locked) return 'Incluso dal piano ' + (PLAN[q.minPlan] || 'Starter') + ' in su';
-    if (!q.enough) return 'Crediti non sufficienti · saldo ' + num(q.balance);
-    if (W.busy) return 'Invio…';
-    return '';
-  }
-  async function startGen() {
-    if (blocker()) return;
-    const f = form(), m = model(), q = W.q, gen0 = isGen();
-    if (!gen0 && !f.dec) { W.goErr = 'Spunta la casella per continuare.'; paint(); return; }
-    if (!(await askOk(num(q.credits) + ' crediti dal tuo saldo e un costo reale dal fornitore.', { title: 'Generare il video?', ok: 'Genera' }))) return;
-    W.busy = true; W.goErr = ''; paint();
-    const body = { model: m.id, mode: toolMode(), params: params(), inputs: inputsBody(), prompt: f.prompt.trim(), credits: q.credits, key: uuid(), surface: 'web' };
-    if (!gen0) body.declare = { rights: true, faces: !!(needFaces() && f.dec) };
-    const run = async () => {
-      try {
-        if (Array.isArray(q.missing) && q.missing.length) {
-          if (!(await askConsent(q.missing))) return;
-          q.missing = [];
-        }
-        const r = await gen('start', body);
-        const job = r.job;
-        usedSlots().forEach(dropSlot); f.video = null; f.image = null; f.refs = []; f.dec = false;
-        W.q = null; W.open = [job].concat(W.open.filter((j) => j.id !== job.id)); W.view = { job: job.id };
-        toast(r.again ? 'Era già partita: nessun secondo addebito' : 'Partita');
-        pollJobs(); setTimeout(toStage, 0);
-      } catch (e) {
-        const d = e.data || {};
-        if (e.code === 'consent' && Array.isArray(d.missing) && d.missing.length) { if (await askConsent(d.missing)) return run(); return; }
-        if (e.code === 'price_changed' && d.credits) { W.q = Object.assign({}, W.q, { credits: Number(d.credits), enough: W.q.balance >= Number(d.credits) }); }
-        if (e.code === 'declare_faces' && W.q) W.q = Object.assign({}, W.q, { faces: true });
-        if (e.code === 'input_gone') { usedSlots().forEach(dropSlot); f.video = null; f.image = null; f.refs = []; }
-        W.goErr = errMsg(e);
-      }
-    };
-    try { await run(); } finally { W.busy = false; changed(); }
-  }
-
-  // ---- disegno di Genera: lo scheletro resta, le parti si aggiornano
-  function paneGen() {
-    if (!W.root) buildGen();
-    gwUpdate();
-    return [W.bar, W.root];
-  }
-  function buildGen() {
-    const ta = el('textarea', { class: 'gw-ta', rows: '4', 'data-k': 'prompt', 'aria-label': 'Testo', oninput: () => { form().prompt = ta.value; W.goErr = ''; gwFoot(); gwCount(); } });
-    W.el = {
-      tools: el('div', { class: 'seg gw-tools', role: 'tablist', 'aria-label': 'Strumento' }),
-      models: el('div', { class: 'gw-models', role: 'radiogroup', 'aria-label': 'Modello' }),
-      slots: el('div', { class: 'gw-slots' }),
-      plab: el('span', null, 'Testo'), cnt: el('small', { class: 'gw-cnt' }), ta,
-      opts: el('div', { class: 'gw-opts' }),
-      dec: el('div', { class: 'gw-dec' }),
-      foot: el('div', { class: 'gw-foot' }),
-      stage: el('div', { class: 'gw-stage' }),
-      lib: el('div', { class: 'gw-lib' }),
-    };
-    const E = W.el;
-    W.bar = el('div', { class: 'gw-barbox' });
-    W.root = el('div', { class: 'gw' },
-      el('section', { class: 'card gw-comp', 'aria-label': 'Nuova generazione' },
-        E.tools,
-        el('div', { class: 'gw-sec' }, el('div', { class: 'gw-lab' }, el('span', null, 'Modello')), E.models),
-        E.slots,
-        el('div', { class: 'gw-sec' }, el('label', { class: 'gw-lab' }, E.plab, E.cnt), ta),
-        E.opts, E.dec, E.foot),
-      el('div', { class: 'gw-right' }, E.stage, E.lib));
-  }
-  function gwUpdate() {
-    if (!W.el) return;
-    const act = document.activeElement, k = act && W.root.contains(act) && act.dataset ? act.dataset.k : '';
-    const tl = toolsLive();
-    if (!tl.some(([t]) => t === W.tool)) W.tool = tl.length ? tl[0][0] : 'crea';
-    const f = form();
-    if (W.el.ta.value !== f.prompt && document.activeElement !== W.el.ta) W.el.ta.value = f.prompt;
-    W.el.ta.maxLength = promptMax();
-    W.el.ta.placeholder = isGen() ? 'Descrivi la scena: chi, dove, cosa succede, la luce' : 'Cosa cambiare (facoltativo)';
-    W.el.plab.textContent = isGen() ? 'Descrivi il video' : promptMin() > 0 ? 'Cosa cambiare' : 'Cosa cambiare · facoltativo';
-    rc(W.bar, statusBar());
-    gwTools(tl); gwModels(); gwSlots(); gwOpts(); gwDec(); gwCount(); gwFoot(); gwStage(); gwLib();
-    // al primo disegno (o quando arrivano i modelli) il prezzo si chiede da solo
-    if (!W.qBusy && !W.qErr && model() && !missing() && (!W.q || W.qFor !== qKey())) requote();
-    if (k && k !== 'prompt') { const n = W.root.querySelector('[data-k="' + (window.CSS && CSS.escape ? CSS.escape(k) : k) + '"]'); if (n && n !== document.activeElement) n.focus({ preventScroll: true }); }
-  }
-  const same = (part, sig) => { if (W.sig[part] === sig) return true; W.sig[part] = sig; return false; };
-  function gwTools(tl) {
-    if (same('tools', JSON.stringify([tl.map((x) => x[0]), W.tool]))) return;
-    rc(W.el.tools, ...tl.map(([t, , l]) => el('button', { type: 'button', role: 'tab', 'data-k': 't:' + t, 'aria-selected': String(W.tool === t), 'aria-pressed': String(W.tool === t),
-      onclick: () => { if (W.tool === t) return; W.tool = t; W.q = null; W.qErr = ''; W.goErr = ''; if (W.view && !W.view.asset && !W.view.job) W.view = null; changed(); } }, l)));
-    W.el.tools.hidden = tl.length < 2;
-  }
-  // prezzo in breve sotto il nome: quello salvato nel catalogo; senza catalogo, il listino che gen manda a Studio
-  function livePrice(m) {
-    const gm = ((G.d && G.d.models) || []).find((x) => x.id === m.id);
-    if (gm) return priceShort(gm.price);
-    const t = (m.prices || {})[toolMode()] || {}, v = [].concat(...Object.values(t).map((o) => Object.values(o || {}))).map(Number).filter((n) => n > 0);
-    if (v.length) { const a = Math.min(...v), b = Math.max(...v); return (a === b ? num(a) : num(a) + '–' + num(b)) + ' cr'; }
-    const r = priceShort(m.rates); return r === '—' ? '' : r;
-  }
-  function gwModels() {
-    const ms = toolModels(), cur = model();
-    if (same('models', JSON.stringify([W.tool, cur && cur.id, ms.map((m) => [m.id, m.ready, m.locked, m.soon]), !!G.liveList, G.liveErr]))) return;
-    if (!G.liveList) { rc(W.el.models, G.liveErr ? el('div', { class: 'err gd-err' }, G.liveErr) : el('div', { class: 'gw-skel' })); return; }
-    if (!ms.length) { rc(W.el.models, el('p', { class: 'muted' }, 'Nessun modello.')); return; }
-    rc(W.el.models, ...ms.map((m) => {
-      const on = cur && cur.id === m.id;
-      const st = m.ready ? ['Pronto', 'ok'] : m.locked ? [PLAN[m.minPlan] || 'Piano', 'lock'] : ['In pausa', 'wait'];
-      return el('button', { class: 'gw-mod' + (on ? ' on' : ''), type: 'button', role: 'radio', 'aria-checked': String(!!on), 'data-k': 'm:' + m.id,
-        onclick: () => { if (on) return; form().model = m.id; form().params = {}; W.q = null; W.qErr = ''; changed(); } },
-        logo(m, 34),
-        el('span', { class: 'gw-mod-t' }, el('b', null, m.name), el('small', null, [TIER[m.tier] || m.tier, livePrice(m)].filter(Boolean).join(' · '))),
-        el('span', { class: 'gw-st ' + st[1] }, el('i'), st[0]));
-    }));
-  }
-  function gwSlots() {
-    const f = form(), names = slotNames(), sp = inSpec();
-    const sig = JSON.stringify([W.tool, model() && model().id, names, names.map((n) => (n === 'refs' ? f.refs : [f[n]]).map((s) => s && [s.uid, s.status, !!s.url, s.err]))]);
-    if (same('slots', sig)) return;
-    W.el.slots.hidden = !names.length;
-    rc(W.el.slots, ...names.map((n) => {
-      const kind = n === 'video' ? 'video' : 'image', list = n === 'refs' ? f.refs : f[n] ? [f[n]] : [];
-      const lim = sp[n] || {}, max = n === 'refs' ? Number(lim.max || 4) : 1;
-      const inp = el('input', { type: 'file', accept: ACCEPT[kind], hidden: true, multiple: n === 'refs' });
-      inp.addEventListener('change', () => { const fl = Array.from(inp.files || []); inp.value = ''; if (fl.length) addFiles(n, fl); });
-      const tiles = list.map((s) => slotTile(n, s, kind));
-      const canAdd = list.filter((s) => s.status !== 'bad').length < max;
-      const drop = canAdd ? el('button', { class: 'gw-drop' + (list.length ? ' sm' : ''), type: 'button', 'data-k': 'up:' + n, onclick: () => inp.click(),
-        ondragover: (e) => { e.preventDefault(); e.currentTarget.classList.add('over'); }, ondragleave: (e) => e.currentTarget.classList.remove('over'),
-        ondrop: (e) => { e.preventDefault(); e.currentTarget.classList.remove('over'); const fl = Array.from((e.dataTransfer && e.dataTransfer.files) || []); if (fl.length) addFiles(n, fl); } },
-        svgPath(IC.up, 18), list.length ? null : el('span', null, el('b', null, kind === 'video' ? 'Carica un video' : n === 'refs' ? 'Carica le foto' : 'Carica una foto'), el('small', null, kind === 'video' ? 'MP4 o MOV · fino a 100 MB' : 'JPG, PNG o WebP · fino a 15 MB'))) : null;
-      const hint = slotHint(n, lim);
-      return el('div', { class: 'gw-sec' }, el('div', { class: 'gw-lab' }, el('span', null, INPUT[n] || n), el('small', null, hint)), el('div', { class: 'gw-tiles' + (n === 'refs' ? ' refs' : '') }, ...tiles, drop), inp);
-    }));
-  }
-  // limiti in breve sopra il riquadro (gli altri li controlla il server e li dice in chiaro)
-  function slotHint(n, l) {
-    if (n === 'refs') return (l.min || 0) + '–' + (l.max || 4) + ' foto';
-    const by = l.max_s_by && l.max_s_by.values ? Math.max(...Object.values(l.max_s_by.values).map(Number)) : 0;
-    const mx = Math.max(Number(l.max_s || 0), by);
-    if (n === 'video' && (l.min_s != null || mx)) return (l.min_s || 0) + '–' + (mx || '∞') + ' s';
-    if (l.min_px) return 'almeno ' + l.min_px + ' px';
-    return '';
-  }
-  function slotTile(n, s, kind) {
-    const bar = el('i', { style: 'width:' + Math.round((s.pct || 0) * 100) + '%' }); s.bar = bar;
-    const media = s.url ? (kind === 'video' ? (() => { const v = el('video', { src: s.url, muted: true, playsinline: true, preload: 'metadata' }); v.muted = true; return v; })() : el('img', { src: s.url, alt: '' })) : el('span', { class: 'gw-tile-ph' });
-    const label = s.status === 'up' ? 'Caricamento' : s.status === 'check' ? 'Controllo' : s.status === 'ready' ? 'Pronto' : 'Non valido';
-    return el('div', { class: 'gw-tile ' + s.status, title: s.err || s.name || '' }, media,
-      s.status === 'up' ? el('span', { class: 'gw-prog' }, bar) : null,
-      el('span', { class: 'gw-tag' }, s.status === 'ready' ? svgPath(IC.check, 11, 3) : null, label),
-      s.err ? el('span', { class: 'gw-terr' }, s.err) : null,
-      el('button', { class: 'gw-x', type: 'button', 'aria-label': 'Togli il file', 'data-k': 'x:' + s.uid, onclick: () => removeSlot(n, s) }, svgPath(IC.x, 12, 2.6)));
-  }
-  function gwOpts() {
-    const pl = paramList(), p = params();
-    if (same('opts', JSON.stringify([W.tool, model() && model().id, p, pl.map((x) => x.k)]))) return;
-    W.el.opts.hidden = !pl.length;
-    rc(W.el.opts, ...pl.map((d) => {
-      if (d.bool) return el('button', { class: 'gw-sw', type: 'button', role: 'switch', 'aria-checked': String(!!p[d.k]), 'data-k': 'p:' + d.k,
-        onclick: () => { form().params[d.k] = !p[d.k]; W.q = null; changed(); } }, el('span', null, PARAM[d.k] || d.k), el('i'));
-      return el('div', { class: 'gw-opt' }, el('span', { class: 'gw-ol' }, PARAM[d.k] || d.k),
-        el('div', { class: 'gw-seg', role: 'radiogroup', 'aria-label': PARAM[d.k] || d.k }, ...d.values.map((x) => el('button', { type: 'button', role: 'radio', 'aria-checked': String(p[d.k] === x), 'data-k': 'p:' + d.k + ':' + x,
-          onclick: () => { form().params[d.k] = x; W.q = null; changed(); } }, d.k === 'aspect_ratio' ? el('i', { class: 'gw-ar', style: 'aspect-ratio:' + String(x).replace(':', ' / ') }) : null, fmtVal(d.k, x)))));
-    }));
-  }
-  function gwDec() {
-    const f = form(), show = !isGen() && !!model(), faces = needFaces();
-    if (same('dec', JSON.stringify([show, faces, f.dec]))) return;
-    W.el.dec.hidden = !show;
-    if (!show) { rc(W.el.dec); return; }
-    const cb = el('input', { type: 'checkbox', 'data-k': 'dec' }); cb.checked = !!f.dec;
-    cb.addEventListener('change', () => { form().dec = cb.checked; W.goErr = ''; gwFoot(); });
-    rc(W.el.dec, el('label', { class: 'gw-check' }, cb, el('span', null, faces ? 'Ho il diritto di usare questi file e chi si vede mi ha dato il permesso' : 'Ho il diritto di usare questi file')));
-  }
-  function gwCount() {
-    const n = W.el.ta.value.length, max = promptMax();
-    W.el.cnt.textContent = n ? num(n) + ' / ' + num(max) : '';
-  }
-  function gwFoot() {
-    const q = W.q && W.qFor === qKey() ? W.q : null, why = blocker();
-    const btn = el('button', { class: 'btn primary gw-go', type: 'button', 'data-k': 'go', disabled: !!why, onclick: startGen }, W.busy ? 'Invio…' : 'Genera');
-    rc(W.el.foot,
-      el('div', { class: 'gw-price' }, el('b', null, q ? num(q.credits) : '—'), el('span', null, 'crediti'), q ? el('small', null, 'saldo ' + num(q.balance)) : null),
-      btn,
-      W.goErr || why ? el('p', { class: 'gw-why' + (W.goErr ? ' bad' : '') }, W.goErr || why) : null);
-  }
-  // palco: il risultato, il lavoro in corso o un esempio; si ridisegna solo quando cambia quello che mostra
-  function stageItem() {
-    const v = W.view;
-    if (v && v.asset) { const a = (W.assets || []).find((x) => x.id === v.asset); if (a) return { a }; }
-    if (v && v.job) { const j = W.open.find((x) => x.id === v.job) || W.failed.find((x) => x.id === v.job); if (j) return { j }; }
-    return null;
-  }
-  let tickT = 0;
-  function gwStage() {
-    const it = stageItem(), f = form(), p = params();
-    const ar = String((it && it.a && it.a.width && it.a.height ? it.a.width + ':' + it.a.height : null) || p.aspect_ratio || '16:9').replace(':', ' / ');
-    const local = !it && (f.video && f.video.url ? { kind: 'video', url: f.video.url } : f.image && f.image.url ? { kind: 'image', url: f.image.url } : null);
-    const sig = JSON.stringify([it && it.a ? ['a', it.a.id, it.a.url, it.a.favorite] : it && it.j ? ['j', it.j.id, it.j.status, it.j.queue] : null, ar, local && local.url, W.tool]);
-    if (same('stage', sig)) return;
-    clearInterval(tickT);
-    const arn = ((x) => (x.length === 2 && x[0] > 0 && x[1] > 0 ? x[0] / x[1] : 16 / 9))(ar.split('/').map((x) => Number(x.trim())));
-    const scr = el('div', { class: 'gw-screen', style: 'aspect-ratio:' + ar + ';--arn:' + arn.toFixed(4) });
-    let bar = null;
-    if (it && it.a) {
-      const a = it.a, v = el('video', { src: a.url || '', controls: true, playsinline: true, loop: true, autoplay: !reduced(), muted: true, preload: 'metadata' }); v.muted = true;
-      scr.append(v, el('span', { class: 'gw-chipd' }, modelName(a.model) + ' · ' + when(a.created)));
-      bar = el('div', { class: 'gw-actions' },
-        el('div', { class: 'gw-meta' }, el('b', null, modelName(a.model)), el('small', null, [a.duration ? Math.round(a.duration) + ' s' : '', a.width && a.height ? a.width + '×' + a.height : '', num(a.credits) + ' crediti', a.label ? 'con «Generato con AI»' : ''].filter(Boolean).join(' · '))),
-        el('button', { class: 'btn sm', type: 'button', onclick: () => dlAsset(a) }, svgPath(IC.dl, 15), 'Scarica'),
-        el('button', { class: 'btn sm' + (a.favorite ? ' on' : ''), type: 'button', 'aria-pressed': String(!!a.favorite), onclick: () => favAsset(a) }, svgPath(IC.star, 15), a.favorite ? 'Preferito' : 'Preferiti'),
-        a.prompt ? el('button', { class: 'btn sm', type: 'button', onclick: () => reuse(a) }, svgPath(IC.redo, 15), 'Rifai') : null,
-        el('button', { class: 'btn sm ghost', type: 'button', 'aria-label': 'Elimina il video', onclick: () => delAsset(a) }, svgPath(IC.trash, 15)));
-    } else if (it && it.j) {
-      const j = it.j, [l, c] = ST[j.status] || [j.status, 'no'], open = OPEN.includes(j.status);
-      const t0 = Date.parse(j.created) || Date.now(), clock = el('span', { class: 'gw-clock' });
-      const tick = () => { const s = Math.max(0, Math.round((Date.now() - t0) / 1000)); clock.textContent = Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
-      if (open) { tick(); tickT = setInterval(tick, 1000); }
-      const steps = [['queued', 'In coda'], ['running', 'Generazione'], ['saving', 'Salvataggio']], at = ['new', 'prep', 'queued'].includes(j.status) ? 0 : j.status === 'running' ? 1 : 2;
-      scr.classList.add(open ? 'busy' : 'fail');
-      scr.append(el('div', { class: 'gw-run' },
-        open ? el('div', { class: 'gw-steps' }, ...steps.map(([, sl], i) => el('span', { class: i < at ? 'done' : i === at ? 'on' : '' }, el('i'), sl))) : null,
-        el('b', null, open ? l : 'Non riuscita'),
-        open ? el('small', null, clock, j.queue ? ' · ' + j.queue + '° in coda' : '') : el('small', null, [failMsg(j), j.refunded ? 'Crediti restituiti' : ''].filter(Boolean).join(' · ') || 'Riprova tra poco.')));
-      bar = el('div', { class: 'gw-actions' }, el('div', { class: 'gw-meta' }, el('b', null, modelName(j.model)), el('small', null, [MODE[j.mode] || j.mode, num(j.credits) + ' crediti'].join(' · '))), pill(l, c),
-        open && ['new', 'queued'].includes(j.status) ? el('button', { class: 'btn sm', type: 'button', onclick: () => cancelJob(j) }, 'Annulla') : null);
-    } else if (local) {
-      const m = local.kind === 'video' ? (() => { const v = el('video', { src: local.url, controls: true, playsinline: true, preload: 'metadata', muted: true }); v.muted = true; return v; })() : el('img', { src: local.url, alt: '' });
-      scr.append(m, el('span', { class: 'gw-chipd' }, 'Il tuo file'));
-    } else {
-      const s = SAMPLE[W.tool] || 'hw-drago', v = el('video', { poster: MEDIA + s + '.jpg', playsinline: true, loop: true, muted: true, preload: 'none', 'aria-hidden': 'true', tabindex: '-1' }); v.muted = true;
-      if (!reduced()) { v.autoplay = true; v.preload = 'auto'; v.src = MEDIA + s + '.mp4'; }
-      scr.classList.add('idle');
-      scr.append(v, el('span', { class: 'gw-chipd' }, 'Esempio'), el('div', { class: 'gw-idle' }, el('b', null, isGen() ? 'Scrivi, scegli, genera' : 'Carica i file e genera'), el('small', null, 'Il risultato compare qui')));
-    }
-    rc(W.el.stage, scr, bar);
-  }
-  // sul telefono e sugli schermi stretti il palco sta sopra la libreria: ci si torna quando scegli un video
-  const toStage = () => { if (matchMedia('(max-width: 1100px)').matches && W.el) W.el.stage.scrollIntoView({ behavior: reduced() ? 'auto' : 'smooth', block: 'start' }); };
-  // le tue generazioni: in corso, non riuscite nelle ultime 24 ore, video pronti (con il link firmato di un'ora)
-  function gwLib() {
-    const A = W.assets, view = W.view || {};
-    const sig = JSON.stringify([A && A.map((a) => [a.id, a.favorite, a.url]), W.open.map((j) => [j.id, j.status]), W.failed.map((j) => j.id), view, W.more, W.libBusy, W.libErr]);
-    if (same('lib', sig)) return;
-    const tiles = [];
-    for (const j of W.open) tiles.push(el('button', { class: 'gw-th run' + (view.job === j.id ? ' on' : ''), type: 'button', 'data-k': 'j:' + j.id, onclick: () => { W.view = { job: j.id }; paint(); toStage(); } },
-      el('span', { class: 'gw-spin', 'aria-hidden': 'true' }), el('span', { class: 'gw-thl' }, (ST[j.status] || [j.status])[0])));
-    for (const a of A || []) {
-      const v = el('video', { src: (a.url || '') + (a.url ? '#t=0.1' : ''), muted: true, playsinline: true, preload: 'metadata', loop: true, 'aria-hidden': 'true', tabindex: '-1' }); v.muted = true;
-      tiles.push(el('button', { class: 'gw-th' + (view.asset === a.id ? ' on' : ''), type: 'button', 'data-k': 'a:' + a.id, 'aria-label': modelName(a.model) + ', ' + when(a.created),
-        onclick: () => { W.view = { asset: a.id }; paint(); toStage(); }, onpointerenter: () => { if (!reduced()) v.play().catch(() => {}); }, onpointerleave: () => { v.pause(); } },
-        v, a.favorite ? el('span', { class: 'gw-fav' }, svgPath(IC.star, 12, 2.4)) : null, el('span', { class: 'gw-thl' }, a.duration ? Math.round(a.duration) + ' s' : modelName(a.model))));
-    }
-    for (const j of W.failed) tiles.push(el('button', { class: 'gw-th fail' + (view.job === j.id ? ' on' : ''), type: 'button', 'data-k': 'j:' + j.id, onclick: () => { W.view = { job: j.id }; paint(); toStage(); } },
-      el('span', { class: 'gw-thx' }, svgPath(IC.x, 16, 2.4)), el('span', { class: 'gw-thl' }, j.status === 'cancelled' ? 'Annullata' : 'Non riuscita')));
-    rc(W.el.lib,
-      el('div', { class: 'gw-libh' }, el('h2', null, 'Le tue generazioni'), A ? el('small', null, num(A.length) + (W.more ? '+' : '')) : null),
-      W.libErr ? el('div', { class: 'err gd-err' }, W.libErr) : null,
-      !A ? el('div', { class: 'gw-grid' }, ...[0, 1, 2, 3].map(() => el('span', { class: 'gw-th sk' })))
-        : tiles.length ? el('div', { class: 'gw-grid' }, ...tiles) : el('p', { class: 'gw-empty' }, 'Ancora niente: i tuoi video compaiono qui.'),
-      W.more ? el('button', { class: 'btn sm', type: 'button', disabled: W.libBusy, onclick: moreLib }, W.libBusy ? 'Carico…' : 'Mostra altri') : null);
-  }
+  // Studio prova ad aprire una pagina fuori dal sito (accesso con Google, pagamento): la CSP la ferma e qui arriva l'avviso
+  document.addEventListener('securitypolicyviolation', (e) => {
+    if (!PV.frame || !PV.frame.isConnected) return;
+    if (!/^(frame|child)-src/.test(String(e.effectiveDirective || e.violatedDirective || ''))) return;
+    PV.out.hidden = false; PV.load.classList.add('done');
+  });
+  PHONE_UI.addEventListener('change', () => { if (S.view === 'god' && G.tab === 'anteprima') paint(true); });
 
   // ------------------------------------------------------------------ Clipping: la pipeline delle clip dal web che c'è già
   const WST = { queued: ['In coda', 'queued'], running: ['In corso', 'queued'], done: ['Riuscito', 'done'], failed: ['Non riuscito', 'bad'], cancelled: ['Annullato', 'no'] };
@@ -1083,38 +546,28 @@
     if (!o.still) { NCMEMO.set(key, a); if (NCMEMO.size > 60) NCMEMO.delete(NCMEMO.keys().next().value); }
     return a;
   }
+  // Pannelli: le schede «Novità» della Home di Studio, disegnate come lì. Online = quelle accese; Proposte = quelle spente,
+  // che metti online o scarti (gli agenti le prepareranno qui). Il contest resta solo per il team finché non decidi sul DPR 430/2001.
   function panePanels() {
     if (G.pOff) return offBox();
     const P = G.p; if (!P) return loading();
-    const list = P.panels || [];
+    const pub = !!P.contest_public;
+    const list = (P.panels || []).slice().sort((a, b) => ((a.position || 0) - (b.position || 0)) || String(a.id).localeCompare(String(b.id)));
+    const on = list.filter((p) => p.enabled), props = list.filter((p) => !p.enabled);
+    const sec = (title, items, empty, live) => el('section', { class: 'gd-psec' },
+      el('div', { class: 'gd-ptop' }, el('h2', null, title), el('span', { class: 'gd-pn' }, num(items.length))),
+      items.length ? el('div', { class: 'gd-panels' }, ...items.map((p) => panelItem(p, pub, live))) : el('p', { class: 'gd-pempty' }, empty));
     return [
-      el('div', { class: 'gd-notes' },
-        el('div', { class: 'gd-note-i' }, el('span', { class: 'gd-dot wait' }), el('span', null, el('b', null, 'Sito online: '), 'mostra ancora le schede fisse. Questi pannelli arrivano con la prossima pubblicazione di Studio.')),
-        !P.contest_public ? el('div', { class: 'gd-note-i' }, el('span', { class: 'gd-dot wait' }), el('span', null, el('b', null, 'Contest a premi: '), 'solo team finché non decidi sul regolamento (DPR 430/2001).')) : null),
-      el('div', { class: 'gd-ptop' }, el('h2', null, 'Schede «Novità»'), el('span', { class: 'grow' }), el('button', { class: 'btn sm primary', type: 'button', onclick: () => panelModal(null) }, 'Nuovo annuncio')),
-      el('div', { class: 'gd-panels' }, ...list.map((p) => panelCard(p, P.contest_public))),
-      homePreview(),
+      el('div', { class: 'gd-note-i' }, el('span', { class: 'gd-dot wait' }), el('span', null, 'Sul sito ci sono ancora le schede fisse: queste arrivano con la prossima pubblicazione di Studio.')),
+      sec('Online', on, 'Nessuna scheda online: la sezione Novità non si vede.', true),
+      sec('Proposte', props, 'Nessuna proposta. Quando gli agenti ne preparano una, la trovi qui.', false),
     ];
   }
-  // la fila "Novità" come la riceve Studio adesso (con il tuo account del team), vista da un utente o dal team
-  function homePreview() {
-    const seg = el('div', { class: 'seg', role: 'radiogroup', 'aria-label': 'Vista' }, ...[['user', 'Utente'], ['team', 'Team']].map(([k, l]) =>
-      el('button', { type: 'button', role: 'radio', 'aria-checked': String(G.seenAs === k), 'aria-pressed': String(G.seenAs === k), onclick: () => { G.seenAs = k; paint(); } }, l)));
-    let body;
-    if (G.seenErr === 'off') body = el('p', { class: 'gd-st-msg' }, 'La lettura per Studio arriva con la migrazione.');
-    else if (G.seenErr) body = el('p', { class: 'gd-st-msg' }, G.seenErr);
-    else if (!G.seen) body = el('p', { class: 'gd-st-msg' }, 'Chiedo a Studio…');
-    else {
-      const items = G.seen.filter((x) => x && x.text && (G.seenAs === 'team' || !x.test));
-      body = items.length ? el('div', { class: 'news' }, ...items.map((x) => ncCard(x, x.text, x.test, { ctx: 'home' }))) : el('p', { class: 'gd-st-msg' }, 'Nessuna scheda accesa: la sezione Novità non si vede.');
-    }
-    return el('section', { class: 'card gd-home' }, el('div', { class: 'gd-homeh' }, el('h2', { class: 'grow' }, 'Anteprima della Home'), seg), el('div', { class: 'gd-st gd-homeb' }, body));
-  }
   function panelState(p, pub) {
-    if (!p.enabled) return ['Spento', 'no'];
+    if (!p.enabled) return ['Spenta', 'no'];
     const now = Date.now();
     if (p.starts_at && Date.parse(p.starts_at) > now) return ['Dal ' + dayShort(p.starts_at), 'queued'];
-    if (p.ends_at && Date.parse(p.ends_at) <= now) return ['Finito', 'no'];
+    if (p.ends_at && Date.parse(p.ends_at) <= now) return ['Finita', 'no'];
     if (p.test_only || (p.kind === 'contest' && !pub)) return ['Solo team', 'new'];
     return ['Per tutti', 'done'];
   }
@@ -1123,91 +576,37 @@
     paint();
   }
   const ptitle = (p) => (p.i18n && p.i18n.it && p.i18n.it.title) || p.id;
-  function panelCard(p, pub) {
-    const [lab, cls] = panelState(p, pub), lockedTeam = p.kind === 'contest' && !pub, T = (p.i18n && (p.i18n.it || {})) || {};
-    const on = el('button', { class: 'tgl gd-tgl', type: 'button', role: 'switch', 'aria-checked': String(!!p.enabled), onclick: async () => {
-      if (!p.enabled && !(await askOk(p.test_only || lockedTeam ? 'Lo vedrà solo il team.' : 'Lo vedranno tutti gli utenti di Studio.', { title: 'Accendere «' + ptitle(p) + '»?', ok: 'Accendi' }))) return;
-      savePanel(p, { enabled: !p.enabled }, p.enabled ? 'Spento' : 'Acceso');
-    } }, el('span', null, 'Acceso'), el('i'));
-    const team = el('button', { class: 'tgl gd-tgl', type: 'button', role: 'switch', 'aria-checked': String(!!p.test_only || lockedTeam), disabled: lockedTeam, title: lockedTeam ? 'Bloccato finché non decidi sul regolamento' : null, onclick: async () => {
-      if (p.test_only && !(await askOk('Se è acceso, lo vedranno tutti gli utenti di Studio.', { title: 'Mostrarlo a tutti?', ok: 'Mostra a tutti' }))) return;
-      savePanel(p, { test_only: !p.test_only });
-    } }, el('span', null, 'Solo team', lockedTeam ? el('small', null, 'Bloccato · DPR 430/2001') : null), el('i'));
-    const pv = el('button', { class: 'gd-st gd-pvb', type: 'button', 'aria-label': 'Modifica «' + ptitle(p) + '»', onclick: () => panelModal(p) }, ncCard(p, T, p.test_only || lockedTeam, { ctx: 'grid' }));
-    return el('section', { class: 'card gd-panel' + (p.enabled ? '' : ' off') }, pv,
-      el('div', { class: 'gd-pinfo' }, el('div', { class: 'grow' }, el('b', null, PANEL_KIND[p.kind] || p.kind), el('small', null, p.updated_at ? 'Cambiato ' + when(p.updated_at) : p.id)), pill(lab, cls),
-        el('button', { class: 'btn sm', type: 'button', onclick: () => panelModal(p) }, 'Modifica')),
-      el('div', { class: 'gd-tgls' }, on, team));
+  async function goLive(p, pub) {
+    const locked = p.kind === 'contest' && !pub;
+    if (!(await askOk(locked ? 'La vedrà solo il team finché non decidi sul regolamento (DPR 430/2001).' : 'La vedranno tutti nella Home di Studio.', { title: 'Mettere online «' + ptitle(p) + '»?', ok: 'Metti online' }))) return;
+    savePanel(p, locked ? { enabled: true } : { enabled: true, test_only: false }, 'Online');
   }
-  // finestra di un pannello: testi nelle 6 lingue con l'anteprima vera, link, date, ordine
-  function panelModal(p) {
-    const isNew = !p;
-    const P = p ? JSON.parse(JSON.stringify(p)) : { id: '', kind: 'annuncio', enabled: false, test_only: true, position: 100, link: null, i18n: {}, starts_at: null, ends_at: null };
-    let lang = 'it';
-    const keys = KFIELDS[P.kind] || KFIELDS.annuncio;
-    const idIn = isNew ? el('input', { class: 'search', placeholder: 'nome-del-pannello', maxlength: '41', 'aria-label': 'Nome del pannello (lettere minuscole, numeri e trattini)' }) : null;
-    const link = el('input', { class: 'search', placeholder: 'https://… oppure mailto:…', maxlength: '250', value: P.link || '', 'aria-label': 'Link' });
-    const pos = el('input', { class: 'search', type: 'number', min: '0', max: '9999', value: String(P.position == null ? 100 : P.position), 'aria-label': 'Ordine' });
-    const dt = (iso) => { if (!iso) return ''; const d = new Date(iso); if (isNaN(d)) return ''; const z = (n) => String(n).padStart(2, '0'); return d.getFullYear() + '-' + z(d.getMonth() + 1) + '-' + z(d.getDate()) + 'T' + z(d.getHours()) + ':' + z(d.getMinutes()); };
-    const sa = el('input', { class: 'search', type: 'datetime-local', value: dt(P.starts_at), 'aria-label': 'Inizio' });
-    const ea = el('input', { class: 'search', type: 'datetime-local', value: dt(P.ends_at), 'aria-label': 'Fine' });
-    const segL = el('div', { class: 'seg gd-langs', role: 'tablist', 'aria-label': 'Lingua dei testi' });
-    const fbox = el('div', { class: 'gd-fields' });
-    const pv = el('div', { class: 'gd-st gd-pvbox' });
-    const pid = () => (isNew ? idIn.value.trim().toLowerCase() || 'nuovo' : P.id);
-    const paintPv = () => rc(pv, ncCard({ id: pid(), kind: P.kind }, P.i18n[lang] || {}, P.test_only || (P.kind === 'contest'), { still: true }));
-    const paintFields = () => {
-      rc(segL, ...LANGS.map(([k, l]) => el('button', { type: 'button', role: 'tab', 'aria-selected': String(lang === k), 'aria-pressed': String(lang === k), onclick: () => { lang = k; paintFields(); paintPv(); } },
-        l, P.i18n[k] && P.i18n[k].title ? null : el('i', { 'aria-label': 'da tradurre' }, '·'))));
-      const T = P.i18n[lang] = P.i18n[lang] || {};
-      rc(fbox, ...FIELDS.filter(([k]) => keys.includes(k)).map(([k, l, mx]) => {
-        const i = el('input', { class: 'search', maxlength: String(mx), value: T[k] || '', placeholder: lang !== 'it' && P.i18n.it && P.i18n.it[k] ? P.i18n.it[k] : '', 'aria-label': l + ' (' + lang + ')' });
-        i.addEventListener('input', () => { T[k] = i.value; paintPv(); });
-        return el('label', { class: 'gd-f' }, el('span', null, l), i);
-      }));
-    };
-    paintFields(); paintPv();
-    if (idIn) idIn.addEventListener('input', paintPv);
-    const close = () => { bg.remove(); document.removeEventListener('keydown', esc); };
-    const esc = (e) => { if (e.key === 'Escape') close(); };
-    document.addEventListener('keydown', esc);
-    const err = el('div', { class: 'err gd-err', hidden: true });
-    const save = async () => {
-      const id = isNew ? idIn.value.trim().toLowerCase() : P.id;
-      const l = link.value.trim();
-      if (l && !safeLink(l)) { err.hidden = false; err.textContent = 'Il link deve iniziare con https:// oppure mailto:'; return; }
-      const iso = (v) => (v ? new Date(v).toISOString() : '');
-      try {
-        await sql('god_panel_save', { id, kind: P.kind, i18n: P.i18n, link: l, position: Number(pos.value || 100), starts_at: iso(sa.value), ends_at: iso(ea.value), ...(isNew ? { enabled: false, test_only: true } : {}) });
-        close(); toast(isNew ? 'Annuncio creato (spento, solo team)' : 'Salvato'); await loadPanels(true); paint();
-      } catch (e) { err.hidden = false; err.textContent = explain(e); }
-    };
-    const remove = isNew ? null : el('button', { class: 'btn danger', type: 'button', onclick: async () => {
-      if (!(await askOk('La scheda sparisce dalla Home di Studio e dal pannello.', { title: 'Eliminare il pannello?', ok: 'Elimina', danger: true }))) return;
-      try { await sql('god_panel_save', { id: P.id, op: 'remove' }); close(); toast('Eliminato'); await loadPanels(true); paint(); } catch (e) { err.hidden = false; err.textContent = explain(e); }
-    } }, 'Elimina');
-    const bg = el('div', { class: 'modal-bg', onclick: (e) => { if (e.target === bg) close(); } },
-      el('div', { class: 'modal gd-modal', role: 'dialog', 'aria-modal': 'true', 'aria-label': isNew ? 'Nuovo annuncio' : 'Modifica pannello' },
-        el('div', { class: 'row' }, el('h2', { class: 'grow' }, isNew ? 'Nuovo annuncio' : ptitle(P)), el('button', { class: 'btn', type: 'button', 'aria-label': 'Chiudi', onclick: close })),
-        el('div', { class: 'gd-mgrid' },
-          el('div', { class: 'gd-mcol' }, isNew ? el('label', { class: 'gd-f' }, el('span', null, 'Nome (minuscole, numeri, trattini)'), idIn) : null, segL, fbox),
-          el('div', { class: 'gd-mcol' }, pv,
-            el('label', { class: 'gd-f' }, el('span', null, 'Link (vuoto = quello di Studio)'), link),
-            el('div', { class: 'gd-form' }, el('label', { class: 'gd-f' }, el('span', null, 'Inizio'), sa), el('label', { class: 'gd-f' }, el('span', null, 'Fine'), ea)),
-            el('label', { class: 'gd-f' }, el('span', null, 'Ordine (più basso = prima)'), pos))),
-        err,
-        el('div', { class: 'row' }, remove, el('span', { class: 'grow' }), el('button', { class: 'btn', type: 'button', onclick: close }, 'Annulla'),
-          el('button', { class: 'btn primary', type: 'button', onclick: save }, isNew ? 'Crea' : 'Salva'))));
-    document.body.append(bg);
-    setTimeout(() => (idIn || fbox.querySelector('input')).focus(), 30);
+  async function takeDown(p) {
+    if (!(await askOk('Sparisce dalla Home di Studio e torna tra le proposte.', { title: 'Togliere «' + ptitle(p) + '»?', ok: 'Togli' }))) return;
+    savePanel(p, { enabled: false }, 'Tolta');
+  }
+  async function dropPanel(p) {
+    if (!(await askOk('La scheda sparisce per sempre.', { title: 'Scartare «' + ptitle(p) + '»?', ok: 'Scarta', danger: true }))) return;
+    try { await sql('god_panel_save', { id: p.id, op: 'remove' }); toast('Scartata'); await loadPanels(true); } catch (e) { toast(explain(e)); }
+    paint();
+  }
+  function panelItem(p, pub, live) {
+    const locked = p.kind === 'contest' && !pub, T = (p.i18n && p.i18n.it) || {};
+    const [lab, cls] = panelState(p, pub);
+    const sub = locked ? 'Solo team · DPR 430/2001' : p.updated_at ? 'Cambiata ' + when(p.updated_at) : '';
+    const acts = live
+      ? [pill(lab, cls), el('button', { class: 'btn sm', type: 'button', onclick: () => takeDown(p) }, 'Togli')]
+      : [el('button', { class: 'btn sm ghost', type: 'button', onclick: () => dropPanel(p) }, 'Scarta'), el('button', { class: 'btn sm primary', type: 'button', onclick: () => goLive(p, pub) }, 'Metti online')];
+    return el('article', { class: 'card gd-panel' + (live ? '' : ' prop') },
+      el('div', { class: 'gd-st gd-pvb' }, ncCard(p, T, live && (p.test_only || locked), { ctx: live ? 'on' : 'prop' })),
+      el('div', { class: 'gd-pinfo' }, el('div', { class: 'grow' }, el('b', null, PANEL_KIND[p.kind] || p.kind), sub ? el('small', null, sub) : null), ...acts));
   }
 
   // ------------------------------------------------------------------ registrazione
   EXT.push({
     match: (v) => v === 'god',
     allowed: () => CAN('money'),
-    load: async (v, force) => { if (force) { W.loaded = false; W.sig = {}; } await fetchTab(force); },
+    load: async (v, force) => { await fetchTab(force); },
     render: (main) => paint(main),
-    onGo: (v) => { if (v !== 'god') { clearTimeout(wT); clearInterval(tickT); } else if (W.open.length) pollJobs(); },
   });
 })();
