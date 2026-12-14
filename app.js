@@ -52,7 +52,7 @@ const NFC = (() => {
   };
 })();
 // letture da tenere in cache; le letture di dettaglio passano sempre dal server; tutto il resto e' una modifica (svuota la cache)
-const CACHE_READ = new Set(['me', 'overview', 'today', 'users', 'reports', 'status', 'money', 'releases', 'team', 'audit', 'creators', 'studio', 'apps', 'app', 'yunoly_leads', 'growth', 'funnel', 'drip', 'webtest']);
+const CACHE_READ = new Set(['me', 'overview', 'today', 'users', 'reports', 'status', 'money', 'releases', 'team', 'audit', 'creators', 'studio', 'apps', 'app', 'yunoly_leads', 'growth', 'funnel', 'drip', 'webtest', 'god', 'god_panels', 'webclip']);
 const CACHE_PASS = new Set(['user_detail', 'report_detail', 'report_replies', 'users_audience', 'mail_preview']);
 function cacheKind(fn, arg) {
   if (fn === 'catalog') return arg && arg.op === 'list' ? 'read' : 'write';
@@ -1561,9 +1561,10 @@ const CHECKS = [
   ['upd_beta', 'Aggiornamenti beta', 'Le versioni di prova per i beta tester'],
   ['fn_ai', 'Servizio AI', 'Video, immagini e voci generati con i crediti'],
   ['fn_outbox', 'Invio email del team', 'Le risposte a chi segnala'],
+  ['studio_gen', 'NoonFrame Studio', 'Generazioni video dell\'ultima ora (sezione Studio)'],
   ['admin', 'Pannello admin', 'Questa pagina'],
 ];
-const CRON_NAME = { 'credits-renew': 'Rinnovo crediti mensili', 'dl-fetch': 'Conteggio download', 'dl-collect': 'Conteggio download (lettura)', 'health-fetch': 'Controlli dei servizi', 'health-collect': 'Controlli dei servizi (lettura)', 'outbox-retry': 'Nuovi tentativi email', 'download-requests-retention': 'Pulizia richieste link (privacy)' };
+const CRON_NAME = { 'credits-renew': 'Rinnovo crediti mensili', 'dl-fetch': 'Conteggio download', 'dl-collect': 'Conteggio download (lettura)', 'health-fetch': 'Controlli dei servizi', 'health-collect': 'Controlli dei servizi (lettura)', 'outbox-retry': 'Nuovi tentativi email', 'download-requests-retention': 'Pulizia richieste link (privacy)', 'gen-sweep': 'Pulizia generazioni di Studio', 'gen-health': 'Controllo generazioni di Studio' };
 function renderStatus(main) {
   const st = S.status;
   const body = el('div', { class: 'body' });
