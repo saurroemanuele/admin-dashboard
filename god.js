@@ -1,5 +1,6 @@
 // Sezione "Studio" (view `god`, perm `money`, dic 2026): il centro di NoonFrame Studio (V3) nel pannello, dal documento
-// "Admin Panel God". Schede: Anteprima (Studio vero, la pagina online di noonframe.com in una cornice, come lo vede un visitatore),
+// "Admin Panel God". Schede: Anteprima (Studio vero, la pagina online di noonframe.com in una cornice, entrato con il tuo account
+// Google del pannello oppure come un visitatore),
 // Video, Foto, Audio, Musica, Clipping, Catalogo, Monitor, Pannelli (questa con il permesso `shop`).
 // Catalogo completo (16 dic 2026): tutti i modelli di fal che Studio potrà offrire sono in gen_models, spenti e nascosti
 // (migrazione 20261216040000_studio_catalogo_completo di VODcut, generata da tools/studio_catalogo.py). Quelli con
@@ -45,9 +46,11 @@
   const STUDIO = SITE + '/studio/';
   const MEDIA = SITE + '/studio/media/';
   const TAB_KEY = 'nf.admin.god.tab';
+  const AS_KEY = 'nf.admin.god.pvas';
+  const savedAs = () => { try { return localStorage.getItem(AS_KEY) === 'guest' ? 'guest' : 'me'; } catch (e) { return 'me'; } };
 
   const savedTab = () => { try { const t = localStorage.getItem(TAB_KEY); return TABS.some(([k]) => k === t) ? t : 'anteprima'; } catch (e) { return 'anteprima'; } };
-  const G = S.god = { tab: savedTab(), days: 30, d: null, off: false, wc: null, p: null, pOff: false, err: '', pv: { dev: 'pc', lang: 'it' } };
+  const G = S.god = { tab: savedTab(), days: 30, d: null, off: false, wc: null, p: null, pOff: false, err: '', pv: { dev: 'pc', lang: 'it', as: savedAs() } };
 
   // ------------------------------------------------------------------ utilità
   const num = (n) => (+n || 0).toLocaleString('it-IT');
@@ -417,8 +420,12 @@
 
   // ------------------------------------------------------------------ Anteprima: Studio vero, come lo vede chi arriva sul sito
   // La pagina online di noonframe.com in una cornice: niente copie da tenere allineate, cambia da sola quando cambia Studio.
-  // Nella cornice non c'è il tuo accesso (il browser tiene separati i dati dei siti incorporati): si vede come un visitatore.
-  // Accesso con Google e pagamenti non si aprono dentro una cornice: la CSP del pannello (frame-src solo noonframe.com) ferma
+  // «Il tuo account»: Studio entra con il tuo account Google del pannello. Il pannello passa SOLO il token di accesso (dura al
+  // massimo un'ora; mai il refresh token, la sessione resta del pannello) con postMessage, solo a https://noonframe.com, solo alla
+  // finestra della cornice e solo dopo che la pagina l'ha chiesto; a ogni rinnovo del token gliene manda uno nuovo. Studio lo tiene
+  // solo in memoria (docs/studio/js/session.js: mai in localStorage, mai rinnovato o chiuso da lì; «Esci» torna qui come Visitatore).
+  // Nell'anteprima con l'account Studio non fa partire pagamenti. «Visitatore»: Studio senza accesso, come chi arriva sul sito.
+  // Le pagine fuori da noonframe.com non si aprono dentro una cornice: la CSP del pannello (frame-src solo noonframe.com) ferma
   // l'uscita dal sito e al posto della pagina d'errore compare «Apri Studio».
   const PV_W = 1440, PH_W = 390, PH_H = 844, PH_B = 12;   // computer largo 1440; iPhone 390 × 844 (barra di stato 54, pagina 790)
   const PV = { root: null, frame: null, stage: null, box: null, load: null, out: null, ro: null, key: '', dev: '' };
@@ -429,12 +436,12 @@
     // ogni disegno completo rifà la cornice (un iframe spostato nella pagina si ricarica comunque)
     const dev = PHONE_UI.matches ? 'fit' : G.pv.dev, key = dev + '|' + G.pv.lang;
     if (PV.ro) PV.ro.disconnect();
-    const frame = el('iframe', { class: 'gd-pvf', src: pvUrl(), title: 'NoonFrame Studio come lo vede un visitatore', referrerpolicy: 'strict-origin-when-cross-origin',
+    const frame = el('iframe', { class: 'gd-pvf', src: pvUrl(), title: pvTitle(), referrerpolicy: 'strict-origin-when-cross-origin',
       sandbox: 'allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox', allow: 'autoplay; fullscreen; clipboard-write' });
     const load = el('div', { class: 'gd-pvload', 'aria-hidden': 'true' }, el('span', { class: 'gd-pvspin' }));
     frame.addEventListener('load', () => load.classList.add('done'));
     const out = el('div', { class: 'gd-pvout', hidden: true }, el('div', { class: 'gd-pvoutc' },
-      el('b', null, 'Questa parte si apre in una scheda'), el('small', null, 'Accesso e pagamenti non funzionano dentro una cornice.'),
+      el('b', null, 'Questa parte si apre in una scheda'), el('small', null, 'Le pagine fuori da noonframe.com non si aprono dentro una cornice.'),
       el('div', { class: 'gd-pvouta' }, el('button', { class: 'btn sm', type: 'button', onclick: pvReload }, 'Torna all’anteprima'),
         el('a', { class: 'btn sm primary', href: pvUrl(), target: '_blank', rel: 'noopener noreferrer' }, 'Apri Studio', svgPath(IC.ext, 14)))));
     let box;
@@ -448,7 +455,10 @@
     lang.addEventListener('change', () => { G.pv.lang = lang.value; paint(true); });
     const root = el('div', { class: 'gd-pv' },
       el('div', { class: 'gd-pvbar' }, seg,
-        el('div', { class: 'gd-addr' }, svgPath(IC.lock, 13), el('span', null, 'noonframe.com' + pvPath()), el('em', { title: 'Senza accesso: come lo vede chi arriva su Studio' }, 'Visitatore')),
+        el('div', { class: 'gd-addr' }, svgPath(IC.lock, 13), el('span', null, 'noonframe.com' + pvPath())),
+        el('div', { class: 'seg gd-pvas', role: 'radiogroup', 'aria-label': 'Come vedi Studio' }, ...[['me', 'Il tuo account', 'Account'], ['guest', 'Visitatore', 'Visitatore']].map(([k, l, sh]) =>
+          el('button', { type: 'button', role: 'radio', 'data-as': k, 'aria-checked': String(G.pv.as === k), 'aria-pressed': String(G.pv.as === k), title: k === 'me' ? 'Studio entra con il tuo account Google del pannello' : 'Studio senza accesso, come chi arriva sul sito', onclick: () => pvAs(k) },
+            el('span', { class: 'l' }, l), el('span', { class: 's' }, sh)))),
         lang,
         el('button', { class: 'btn sm gd-pvic', type: 'button', 'aria-label': 'Ricarica', title: 'Ricarica', onclick: pvReload }, svgPath(IC.reload, 15)),
         el('a', { class: 'btn sm primary gd-pvopen', href: pvUrl(), target: '_blank', rel: 'noopener noreferrer' }, el('span', null, 'Apri Studio'), svgPath(IC.ext, 14))),
@@ -481,6 +491,45 @@
     PV.out.hidden = true; PV.load.classList.remove('done');
     PV.frame.src = pvUrl();
   }
+  const pvTitle = () => G.pv.as === 'me' ? 'NoonFrame Studio con il tuo account' : 'NoonFrame Studio come lo vede un visitatore';
+  // il tuo account o visitatore: la pagina non si ricarica, riceve il token (o niente) e si ridisegna da sola
+  function pvAs(k) {
+    if (k !== 'me' && k !== 'guest') return;
+    G.pv.as = k;
+    try { localStorage.setItem(AS_KEY, k); } catch (e) { /* niente */ }
+    if (PV.root && PV.root.isConnected) {
+      PV.root.querySelectorAll('.gd-pvas [data-as]').forEach((b) => { const on = b.dataset.as === k; b.setAttribute('aria-checked', String(on)); b.setAttribute('aria-pressed', String(on)); });
+      if (PV.frame) PV.frame.title = pvTitle();
+    }
+    pvSend();
+  }
+  // manda a Studio il token di accesso del pannello (solo con «Il tuo account»), oppure niente: solo alla cornice, solo a noonframe.com
+  async function pvSend() {
+    const f = PV.frame, w = f && f.isConnected ? f.contentWindow : null;
+    if (!w) return;
+    let at = null, exp = 0;
+    if (G.pv.as === 'me') {
+      try {
+        const { data } = await sb.auth.getSession();
+        const ses = data && data.session;
+        if (ses && typeof ses.access_token === 'string') { at = ses.access_token; exp = Number(ses.expires_at) || 0; }
+      } catch (e) { /* senza sessione Studio resta come visitatore */ }
+    }
+    if (PV.frame !== f || !f.isConnected || f.contentWindow !== w) return;
+    w.postMessage({ type: 'nf-preview', at, exp }, SITE);
+  }
+  // messaggi della cornice: accettati solo da noonframe.com e solo dalla finestra della cornice di adesso
+  addEventListener('message', (e) => {
+    const f = PV.frame;
+    if (e.origin !== SITE || !f || !f.isConnected || e.source !== f.contentWindow) return;
+    const d = e.data;
+    if (!d || typeof d !== 'object') return;
+    if (d.type === 'nf-preview-ready') pvSend();
+    else if (d.type === 'nf-preview-login') pvAs('me');        // «Accedi» dentro Studio: entra con il tuo account del pannello
+    else if (d.type === 'nf-preview-out') pvAs('guest');       // «Esci» dentro Studio: torna a visitatore, il pannello resta dentro
+  });
+  // il pannello rinnova il suo token (circa ogni ora): Studio riceve quello nuovo
+  sb.auth.onAuthStateChange((ev) => { if ((ev === 'TOKEN_REFRESHED' || ev === 'SIGNED_IN' || ev === 'SIGNED_OUT') && PV.frame && PV.frame.isConnected) pvSend(); });
   // Studio prova ad aprire una pagina fuori dal sito (accesso con Google, pagamento): la CSP la ferma e qui arriva l'avviso
   document.addEventListener('securitypolicyviolation', (e) => {
     if (!PV.frame || !PV.frame.isConnected) return;
@@ -585,9 +634,9 @@
   // Disegno identico a quello di Studio: stesse foto e video (noonframe.com/studio/media), stesse scritte in rilievo, stessi bottoni.
   // Gli id che Studio conosce hanno la loro scheda; gli altri usano il modello generico con il colore del tipo (come home.js).
   const NC = {
-    'contest-gennaio': { media: 'contest', shade: 'ct', chip: 'chip-gold', color: '#FFC94D', tpl: 'contest' },
-    creator: { media: 'creator', shade: 'ugc', chip: 'chip-pink-l', color: '#FF5A5F', tpl: 'ugc' },
-    discord: { media: 'n-discord', shade: 'hl', chip: 'chip-dark', color: '#B9A2FF', tpl: 'discord' },
+    'contest-gennaio': { media: 'contest', color: '#FFC94D', tpl: 'contest' },
+    creator: { media: 'creator', color: '#FF5A5F', tpl: 'ugc' },
+    discord: { media: 'n-discord', color: '#B9A2FF', tpl: 'discord' },
   };
   const KIND_COLOR = { contest: '#FFC94D', creators: '#FF5A5F', discord: '#B9A2FF', annuncio: '#B9A2FF' };
   const NCMEMO = new Map();
@@ -604,21 +653,15 @@
     if (!o.still && NCMEMO.has(key)) return NCMEMO.get(key);
     const k = NC[p.id], color = k ? k.color : KIND_COLOR[p.kind] || KIND_COLOR.annuncio;
     const s = (f) => (typeof T[f] === 'string' ? T[f] : '');
-    const txt = (cls, f, fixed) => { const v = fixed != null ? fixed : s(f); return v ? el('span', { class: cls }, v) : null; };
-    const arrow = () => svgPath(IC.arrow, 12, 2.6);
-    const m = el('span', { class: 'nc-m', style: k ? 'background:#141414 url(' + MEDIA + k.media + '.jpg) 50% 50%/cover no-repeat' : null });
+    // stesso markup di tools/studio/build.py news() e docs/studio/js/home.js fillPanel (chip, titolo, pulsante, data del contest)
+    const m = el('span', { class: 'nc-m', style: k ? 'background:#131519 url(' + MEDIA + k.media + '.jpg) 50% 50%/cover no-repeat' : null });
     if (k && !o.still) { const v = el('video', { muted: true, playsinline: true, loop: true, preload: 'none', poster: MEDIA + k.media + '.jpg', 'data-src': MEDIA + k.media + '.mp4', 'aria-hidden': 'true', tabindex: '-1' }); v.muted = true; m.append(v); ncWatch(v); }
-    m.append(el('span', { class: 'nc-shade ' + (k ? k.shade : 'hl') }));
-    if (s('chip')) m.append(el('span', { class: k ? k.chip : 'chip-dark' }, el('i'), el('span', null, s('chip'))));
-    const tpl = k ? k.tpl : 'gen';
-    if (tpl === 'contest' && (s('until') || s('date'))) m.append(el('span', { class: 'nc-date' }, s('until') ? el('span', null, s('until')) : null, s('date') ? el('b', null, s('date')) : null));
-    let hl, b3 = null;
-    if (tpl === 'contest') { hl = el('span', { class: 'hl3' }, txt('hl-s', 'l1'), txt('hl-gold', 'big'), txt('hl-w', 'l3')); if (s('cta')) b3 = el('span', { class: 'b3 b3-gold' }, s('cta')); }
-    else if (tpl === 'ugc') { hl = el('span', { class: 'hl2' }, txt('hl-w2', 'l1'), txt('hl-ac', 'l2')); if (s('cta')) b3 = el('span', { class: 'b3 b3-ac' }, s('cta')); }
-    else { hl = el('span', { class: 'hl3' }, txt('hl-s', 'l1'), tpl === 'discord' ? txt('hl-c', null, 'Discord') : txt('hl-c', 'big'), txt('hl-w hl-sm', 'l3')); if (s('cta')) b3 = el('span', { class: 'b3 b3-c' }, el('span', null, s('cta')), arrow()); }
-    m.append(el('span', { class: 'nc-foot' }, hl, b3));
+    m.append(el('span', { class: 'nc-shade' }));
+    if (k && k.tpl === 'contest' && (s('until') || s('date'))) m.append(el('span', { class: 'nc-date' }, s('until') ? el('span', null, s('until')) : null, s('date') ? el('b', null, s('date')) : null));
+    const tx = el('span', { class: 'nc-tx' }, s('chip') ? el('span', { class: 'nc-chip' }, el('i'), el('span', null, s('chip'))) : null, s('title') ? el('span', { class: 'nc-t' }, s('title')) : null);
+    m.append(el('span', { class: 'nc-in' }, tx, s('cta') ? el('span', { class: 'nc-btn' }, s('cta')) : null));
     if (test) m.append(el('span', { class: 'nc-team' }, 'Solo team'));
-    const a = el('span', { class: 'nc' + (k ? '' : ' nc-gen'), style: '--nc:' + color + ';--hc:' + color }, m, s('title') ? el('span', { class: 'nc-t' }, s('title')) : null);
+    const a = el('span', { class: 'nc' + (k ? '' : ' nc-gen'), style: '--nc:' + color }, m);
     if (!o.still) { NCMEMO.set(key, a); if (NCMEMO.size > 60) NCMEMO.delete(NCMEMO.keys().next().value); }
     return a;
   }
@@ -634,7 +677,6 @@
       el('div', { class: 'gd-ptop' }, el('h2', null, title), el('span', { class: 'gd-pn' }, num(items.length))),
       items.length ? el('div', { class: 'gd-panels' }, ...items.map((p) => panelItem(p, pub, live))) : el('p', { class: 'gd-pempty' }, empty));
     return [
-      el('div', { class: 'gd-note-i' }, el('span', { class: 'gd-dot wait' }), el('span', null, 'Sul sito ci sono ancora le schede fisse: queste arrivano con la prossima pubblicazione di Studio.')),
       sec('Online', on, 'Nessuna scheda online: la sezione Novità non si vede.', true),
       sec('Proposte', props, 'Nessuna proposta. Quando gli agenti ne preparano una, la trovi qui.', false),
     ];
