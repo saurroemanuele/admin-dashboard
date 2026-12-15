@@ -37,6 +37,9 @@
   const PANEL_KIND = { contest: 'Contest', discord: 'Discord', creators: 'Ricerca creator', annuncio: 'Annuncio' };
   // Studio online nelle 6 lingue (stessi indirizzi di hreflang della pagina)
   const PV_LANGS = [['it', 'IT', '/studio/'], ['en', 'EN', '/en/studio/'], ['fr', 'FR', '/fr/studio/'], ['de', 'DE', '/de/studio/'], ['pt', 'PT', '/pt/studio/'], ['es', 'ES', '/es/studio/']];
+  // «In prova»: la versione nuova di Studio (Trasforma, Crea video, Clip) pubblicata solo per provarla da qui, solo in italiano
+  // (vodcut-aggiornamenti: python tools/studio/build.py --anteprima). noonframe.com/studio resta quella di oggi.
+  const PV_PROVA = '/anteprima/studio/';
   // Regola di gen (supabase/functions/gen/core.ts, MIN_CR_PER_USD = 220): una rotta parte solo se il prezzo vale almeno 220 crediti
   // per 1 $ di costo del fornitore, cioè il 40% di margine nel caso peggiore (abbonato Ultimate che usa tutti i crediti).
   // Qui serve solo a leggere la tabella: il controllo vero lo fa gen a ogni preventivo.
@@ -48,9 +51,11 @@
   const TAB_KEY = 'nf.admin.god.tab';
   const AS_KEY = 'nf.admin.god.pvas';
   const savedAs = () => { try { return localStorage.getItem(AS_KEY) === 'guest' ? 'guest' : 'me'; } catch (e) { return 'me'; } };
+  const VER_KEY = 'nf.admin.god.pvver';
+  const savedVer = () => { try { return localStorage.getItem(VER_KEY) === 'live' ? 'live' : 'prova'; } catch (e) { return 'prova'; } };
 
   const savedTab = () => { try { const t = localStorage.getItem(TAB_KEY); return TABS.some(([k]) => k === t) ? t : 'anteprima'; } catch (e) { return 'anteprima'; } };
-  const G = S.god = { tab: savedTab(), days: 30, d: null, off: false, wc: null, p: null, pOff: false, err: '', pv: { dev: 'pc', lang: 'it', as: savedAs() } };
+  const G = S.god = { tab: savedTab(), days: 30, d: null, off: false, wc: null, p: null, pOff: false, err: '', pv: { dev: 'pc', lang: 'it', as: savedAs(), ver: savedVer() } };
 
   // ------------------------------------------------------------------ utilità
   const num = (n) => (+n || 0).toLocaleString('it-IT');
@@ -430,11 +435,11 @@
   const PV_W = 1440, PH_W = 390, PH_H = 844, PH_B = 12;   // computer largo 1440; iPhone 390 × 844 (barra di stato 54, pagina 790)
   const PV = { root: null, frame: null, stage: null, box: null, load: null, out: null, ro: null, key: '', dev: '' };
   const PHONE_UI = matchMedia('(max-width: 900px)');
-  const pvPath = () => (PV_LANGS.find((l) => l[0] === G.pv.lang) || PV_LANGS[0])[2];
+  const pvPath = () => G.pv.ver === 'prova' ? PV_PROVA : (PV_LANGS.find((l) => l[0] === G.pv.lang) || PV_LANGS[0])[2];
   const pvUrl = () => SITE + pvPath();
   function panePreview() {
     // ogni disegno completo rifà la cornice (un iframe spostato nella pagina si ricarica comunque)
-    const dev = PHONE_UI.matches ? 'fit' : G.pv.dev, key = dev + '|' + G.pv.lang;
+    const dev = PHONE_UI.matches ? 'fit' : G.pv.dev, key = dev + '|' + G.pv.lang + '|' + G.pv.ver;
     if (PV.ro) PV.ro.disconnect();
     const frame = el('iframe', { class: 'gd-pvf', src: pvUrl(), title: pvTitle(), referrerpolicy: 'strict-origin-when-cross-origin',
       sandbox: 'allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox', allow: 'autoplay; fullscreen; clipboard-write' });
@@ -451,10 +456,15 @@
     const stage = el('div', { class: 'gd-pvstage ' + dev }, box);
     const seg = PHONE_UI.matches ? null : el('div', { class: 'seg gd-pvdev', role: 'radiogroup', 'aria-label': 'Schermo' }, ...[['pc', 'Computer', IC.pc], ['phone', 'Telefono', IC.phone]].map(([k, l, ic]) =>
       el('button', { type: 'button', role: 'radio', 'aria-checked': String(G.pv.dev === k), 'aria-pressed': String(G.pv.dev === k), onclick: () => { if (G.pv.dev === k) return; G.pv.dev = k; paint(true); } }, svgPath(ic, 15), el('span', null, l))));
-    const lang = el('select', { class: 'gd-pvlang', 'aria-label': 'Lingua di Studio' }, ...PV_LANGS.map(([k, l]) => el('option', { value: k, selected: G.pv.lang === k }, l)));
+    const prova = G.pv.ver === 'prova';
+    const lang = el('select', { class: 'gd-pvlang', 'aria-label': 'Lingua di Studio', disabled: prova, title: prova ? 'La versione in prova è solo in italiano' : 'Lingua di Studio' },
+      ...PV_LANGS.map(([k, l]) => el('option', { value: k, selected: prova ? k === 'it' : G.pv.lang === k }, l)));
     lang.addEventListener('change', () => { G.pv.lang = lang.value; paint(true); });
+    const ver = el('div', { class: 'seg gd-pvver', role: 'radiogroup', 'aria-label': 'Quale Studio' }, ...[['prova', 'In prova', 'La versione nuova con Trasforma, pubblicata solo per provarla da qui'], ['live', 'Online', 'Studio com’è oggi su noonframe.com']].map(([k, l, tip]) =>
+      el('button', { type: 'button', role: 'radio', 'aria-checked': String(G.pv.ver === k), 'aria-pressed': String(G.pv.ver === k), title: tip,
+        onclick: () => { if (G.pv.ver === k) return; G.pv.ver = k; try { localStorage.setItem(VER_KEY, k); } catch (e) { /* niente */ } paint(true); } }, el('span', null, l))));
     const root = el('div', { class: 'gd-pv' },
-      el('div', { class: 'gd-pvbar' }, seg,
+      el('div', { class: 'gd-pvbar' }, seg, ver,
         el('div', { class: 'gd-addr' }, svgPath(IC.lock, 13), el('span', null, 'noonframe.com' + pvPath())),
         el('div', { class: 'seg gd-pvas', role: 'radiogroup', 'aria-label': 'Come vedi Studio' }, ...[['me', 'Il tuo account', 'Account'], ['guest', 'Visitatore', 'Visitatore']].map(([k, l, sh]) =>
           el('button', { type: 'button', role: 'radio', 'data-as': k, 'aria-checked': String(G.pv.as === k), 'aria-pressed': String(G.pv.as === k), title: k === 'me' ? 'Studio entra con il tuo account Google del pannello' : 'Studio senza accesso, come chi arriva sul sito', onclick: () => pvAs(k) },
