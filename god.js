@@ -1,6 +1,11 @@
 // Sezione "Studio" (view `god`, perm `money`, dic 2026): il centro di NoonFrame Studio (V3) nel pannello, dal documento
 // "Admin Panel God". Schede: Anteprima (Studio vero, la pagina online di noonframe.com in una cornice, come lo vede un visitatore),
-// Video, Foto, Audio, Clipping, Catalogo, Monitor, Pannelli (questa con il permesso `shop`).
+// Video, Foto, Audio, Musica, Clipping, Catalogo, Monitor, Pannelli (questa con il permesso `shop`).
+// Catalogo completo (16 dic 2026): tutti i modelli di fal che Studio potrà offrire sono in gen_models, spenti e nascosti
+// (migrazione 20261216040000_studio_catalogo_completo di VODcut, generata da tools/studio_catalogo.py). Quelli con
+// params.info.wired = false gen non li sa ancora usare: qui sono «Da collegare». params.info = produttore, chi lo fa girare, paese,
+// nota; list_price.endpoints = gli endpoint di fal. Prezzi: al secondo di video (per risoluzione), a foto, ogni 1.000 caratteri,
+// al minuto (musica, doppiaggio, cambio voce), al secondo di audio (effetti sonori).
 // Dati: rotta `god` (sola lettura: gen_models, gen_routes, piani, ricariche, offerte attive, lavori di Studio, controllo studio_gen),
 // `webclip` (clip dal web), `god_panels` / `god_panel_save` (schede «Novità» di Studio, con audit). Da qui nessun prezzo si cambia:
 // Catalogo mostra i valori salvati nel database, così come sono. «Pronto» si legge dal catalogo con le regole di gen (goodRoutes +
@@ -12,9 +17,13 @@
   'use strict';
   SUB.Studio = 'Modelli, prezzi, prove e pannelli di NoonFrame Studio.';
 
-  const TABS = [['anteprima', 'Anteprima'], ['video', 'Video'], ['foto', 'Foto'], ['audio', 'Audio'], ['clip', 'Clipping'], ['catalogo', 'Catalogo'], ['monitor', 'Monitor'], ['pannelli', 'Pannelli']];
-  const KIND = { video: ['video', 'video'], foto: ['image', 'immagini'], audio: ['audio', 'audio e voce'] };
-  const MODE = { t2v: 'Testo → video', i2v: 'Foto → video', motion: 'Muovi', recast: 'Sostituisci persone', v2v: 'Modifica il video' };
+  const TABS = [['anteprima', 'Anteprima'], ['video', 'Video'], ['foto', 'Foto'], ['audio', 'Audio'], ['musica', 'Musica'], ['clip', 'Clipping'], ['catalogo', 'Catalogo'], ['monitor', 'Monitor'], ['pannelli', 'Pannelli']];
+  const KIND = { video: ['video', 'video'], foto: ['image', 'immagini'], audio: ['audio', 'audio e voce'], musica: ['music', 'musica'] };
+  const KIND_TABS = Object.keys(KIND);
+  const KIND_WORD = { video: 'Video', image: 'Foto', audio: 'Audio', music: 'Musica' };
+  const MODE = { t2v: 'Testo → video', i2v: 'Foto → video', r2v: 'Riferimenti → video', motion: 'Muovi', recast: 'Sostituisci persone', v2v: 'Modifica il video',
+    t2i: 'Testo → foto', i2i: 'Modifica la foto', tts: 'Testo → voce', sts: 'Cambia la voce', dub: 'Doppiaggio', sfx: 'Effetti sonori', iso: 'Isola la voce', music: 'Musica' };
+  const RUNS = { fal: 'fal', partner: 'il produttore' };
   const TIER = { top: 'Top', bilanciato: 'Bilanciato', veloce: 'Veloce' };
   const PLAN = { free: 'Gratis', starter: 'Starter', pro: 'Pro', ultimate: 'Ultimate' };
   const ACCESS = { team: 'Solo il team', paid: 'Abbonati', off: 'Spenta' };
@@ -42,7 +51,7 @@
 
   // ------------------------------------------------------------------ utilità
   const num = (n) => (+n || 0).toLocaleString('it-IT');
-  const usd = (n) => '$' + (+n || 0).toLocaleString('it-IT', { minimumFractionDigits: 2, maximumFractionDigits: 3 });
+  const usd = (n) => '$' + (+n || 0).toLocaleString('it-IT', { minimumFractionDigits: 2, maximumFractionDigits: 4 });
   const pct = (a, b) => (b ? Math.round((a / b) * 100) + '%' : '—');
   const dur = (s) => (s == null ? '—' : s < 60 ? Math.round(s) + ' s' : Math.floor(s / 60) + ' min ' + String(Math.round(s % 60)).padStart(2, '0') + ' s');
   const pill = (txt, cls) => el('span', { class: 'pill ' + (cls || 'no') }, txt);
@@ -87,7 +96,7 @@
   async function fetchTab(force) {
     const t = G.tab; G.err = '';
     try {
-      if (['video', 'foto', 'audio', 'catalogo', 'monitor'].includes(t)) await loadGod(force);
+      if ([...KIND_TABS, 'catalogo', 'monitor'].includes(t)) await loadGod(force);
       if (t === 'clip' && (force || !G.wc)) G.wc = await sql('webclip', { days: G.days });
       if (t === 'pannelli' && CAN('shop')) await loadPanels(force);
     } catch (e) { G.err = explain(e); }
@@ -124,7 +133,7 @@
     const on = seg.querySelector('[aria-selected="true"]');
     if (on && seg.scrollWidth > seg.clientWidth) seg.scrollLeft = Math.max(0, on.offsetLeft - (seg.clientWidth - on.offsetWidth) / 2);
     if (G.err) { rc(ov, el('div', { class: 'err' }, G.err)); return; }
-    const pane = { anteprima: panePreview, video: () => paneKind('video'), foto: () => paneKind('foto'), audio: () => paneKind('audio'), clip: paneClip, catalogo: paneCatalog, monitor: paneMonitor, pannelli: panePanels }[G.tab];
+    const pane = KIND[G.tab] ? () => paneKind(G.tab) : { anteprima: panePreview, clip: paneClip, catalogo: paneCatalog, monitor: paneMonitor, pannelli: panePanels }[G.tab];
     rc(ov, ...[].concat(pane()));
   }
   const offBox = () => card('Manca un passo sul database',
@@ -151,20 +160,33 @@
     const ini = String(m.name || m.id || '?').split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join('').toUpperCase();
     return el('span', { class: 'gd-logo', style: 'width:' + s + 'px;height:' + s + 'px', 'aria-hidden': 'true' }, ini);
   }
+  // risoluzioni in ordine (il database riordina le chiavi: «4K» finirebbe prima di «480p»); «base» = una sola misura
+  const resRank = (k) => { const s = String(k); let x = s.match(/^(\d+(?:\.\d+)?)K$/i); if (x) return +x[1] * 1000; x = s.match(/^(\d+)p$/i); return x ? +x[1] : 0; };
+  const byRes = (o) => Object.entries(o || {}).sort((a, b) => resRank(a[0]) - resRank(b[0]));
+  const resLab = (k) => (k === 'base' ? 'Una misura' : k);
+  const range = (o) => { const v = Object.values(o || {}).map(Number).filter((n) => n > 0); if (!v.length) return ''; const a = Math.min(...v), b = Math.max(...v); return a === b ? num(a) : num(a) + '–' + num(b); };
   // prezzo come è salvato, nella forma più corta: niente ricalcoli, solo i valori del listino di Studio
   function priceShort(p) {
     p = p || {};
     const extra = ['billed_s', 'in_s', 'img'].some((k) => p[k] != null);
-    if (p.per_second) { const v = Object.values(p.per_second).map(Number).filter((n) => n > 0); if (v.length) { const a = Math.min(...v), b = Math.max(...v); return (a === b ? num(a) : num(a) + '–' + num(b)) + ' cr/s'; } }
+    if (p.per_second && range(p.per_second)) return range(p.per_second) + ' cr/s';
+    if (p.per_image && range(p.per_image)) return range(p.per_image) + ' cr/foto';
+    if (p.per_1k_chars != null) return num(p.per_1k_chars) + ' cr/1.000 car.';
+    if (p.per_min != null) return num(p.per_min) + ' cr/min';
+    if (p.audio_s != null) return num(p.audio_s) + ' cr/s';
     if (p.out_s != null) return (extra ? 'da ' : '') + num(p.out_s) + ' cr/s';
     if (p.billed_s != null) return num(p.billed_s) + ' cr/s';
     if (p.img != null) return num(p.img) + ' cr/foto';
     return '—';
   }
-  const PKNOWN = new Set(['per_second', 'out_s', 'billed_s', 'in_s', 'img', 'min_out']);
+  const PKNOWN = new Set(['per_second', 'per_image', 'per_1k_chars', 'per_min', 'audio_s', 'out_s', 'billed_s', 'in_s', 'img', 'min_out']);
   function priceLines(p) {
     p = p || {}; const out = [];
-    if (p.per_second) for (const [res, v] of Object.entries(p.per_second)) out.push(res + ' · ' + num(v) + ' cr/s');
+    for (const [res, v] of byRes(p.per_second)) out.push(res + ' · ' + num(v) + ' cr/s');
+    for (const [res, v] of byRes(p.per_image)) out.push(resLab(res) + ' · ' + num(v) + ' cr per foto');
+    if (p.per_1k_chars != null) out.push(num(p.per_1k_chars) + ' cr ogni 1.000 caratteri');
+    if (p.per_min != null) out.push(num(p.per_min) + ' cr al minuto');
+    if (p.audio_s != null) out.push(num(p.audio_s) + ' cr al secondo di audio');
     if (p.out_s != null) out.push(num(p.out_s) + ' cr/s di video');
     if (p.billed_s != null) out.push(num(p.billed_s) + ' cr/s conteggiato');
     if (p.in_s != null) out.push(num(p.in_s) + ' cr/s di partenza');
@@ -173,10 +195,14 @@
     for (const [k, v] of Object.entries(p)) if (!PKNOWN.has(k)) out.push(k + ': ' + JSON.stringify(v));
     return out.length ? out : ['—'];
   }
-  const CKNOWN = new Set(['per_second', 'out_s', 'in_s', 'tok_k', 'tok_s', 'img_tok', 'min_out']);
+  const CKNOWN = new Set(['per_second', 'per_image', 'per_1k_chars', 'per_min', 'audio_s', 'round_min', 'out_s', 'in_s', 'tok_k', 'tok_s', 'img_tok', 'min_out']);
   function costLines(c) {
     c = c || {}; const out = [];
-    if (c.per_second) for (const [res, v] of Object.entries(c.per_second)) out.push(res + ' · ' + usd(v) + '/s');
+    for (const [res, v] of byRes(c.per_second)) out.push(res + ' · ' + usd(v) + '/s');
+    for (const [res, v] of byRes(c.per_image)) out.push(resLab(res) + ' · ' + usd(v) + ' a foto');
+    if (c.per_1k_chars != null) out.push(usd(c.per_1k_chars) + ' ogni 1.000 caratteri');
+    if (c.per_min != null) out.push(usd(c.per_min) + ' al minuto' + (c.round_min ? ', arrotondato al minuto' : ''));
+    if (c.audio_s != null) out.push(usd(c.audio_s) + ' al secondo di audio');
     if (c.out_s != null) out.push(usd(c.out_s) + '/s di video');
     if (c.in_s != null) out.push(usd(c.in_s) + '/s di partenza');
     if (c.tok_k != null) out.push(usd(c.tok_k) + ' ogni 1.000 token');
@@ -189,7 +215,9 @@
   // coppie prezzo / costo che si confrontano una a una (stessa unità); il resto lo controlla gen a ogni preventivo
   function ratioRows(price, cost) {
     price = price || {}; cost = cost || {}; const out = [];
-    if (price.per_second && cost.per_second) for (const [res, v] of Object.entries(price.per_second)) { const c = +cost.per_second[res]; if (c > 0) out.push([res, +v, c]); }
+    if (price.per_second && cost.per_second) for (const [res, v] of byRes(price.per_second)) { const c = +cost.per_second[res]; if (c > 0) out.push([res, +v, c]); }
+    if (price.per_image && cost.per_image) for (const [res, v] of byRes(price.per_image)) { const c = +cost.per_image[res]; if (c > 0) out.push([res === 'base' ? 'foto' : res, +v, c]); }
+    for (const [k, lab] of [['per_1k_chars', '1.000 caratteri'], ['per_min', 'minuto'], ['audio_s', 'secondo']]) if (price[k] != null && +cost[k] > 0) out.push([lab, +price[k], +cost[k]]);
     if (price.out_s != null && +cost.out_s > 0) out.push(['video', +price.out_s, +cost.out_s]);
     return out;
   }
@@ -222,7 +250,13 @@
     return rows.length > 0 && rows.every(([, cr, c]) => passes(cr, c));
   }
   const isReady = (m) => !!(m.active && m.visible && routesOf(m.id).some((r) => okRoute(m, r)));
+  // info del catalogo (params.info): produttore, chi lo fa girare, paese, nota; wired = false → gen non lo sa ancora usare
+  const infoOf = (m) => (m.params && typeof m.params.info === 'object' && m.params.info) || {};
+  const wired = (m) => infoOf(m).wired !== false;
+  const noDpa = (rs) => rs.length > 0 && rs.every((r) => r.enterprise_status && r.enterprise_status !== 'ready');
   function modelState(m, rs) {
+    if (noDpa(rs)) return ['Senza DPA', 'bad', 'fal lo segna «' + rs[0].enterprise_status + '»: i suoi termini tolgono il DPA a questi modelli, quindi non si può usare con i file degli utenti.'];
+    if (!wired(m)) return ['Da collegare', 'queued', 'È nel catalogo con prezzo e costo, ma Studio non sa ancora usarlo: va collegato nella funzione gen. Fino ad allora resta spento e nessun utente lo vede.'];
     if (!m.active) return ['Spento', 'no', 'Spento nel catalogo'];
     if (!m.visible) return ['Nascosto', 'no', 'Nascosto in Studio'];
     if (isReady(m)) return ['Pronto', 'done', ''];
@@ -234,6 +268,13 @@
     else if (rs.every((r) => +r.month_cap_usd > 0 && +r.month_usd >= +r.month_cap_usd)) why = 'Tetto di spesa del mese finito';
     return ['In pausa', 'new', why];
   }
+  // filtri della lista: Tutti, Pronti, In pausa (spenti e nascosti compresi), Da collegare, Senza DPA
+  const FILTERS = [['tutti', 'Tutti'], ['pronti', 'Pronti'], ['pausa', 'In pausa'], ['collegare', 'Da collegare'], ['dpa', 'Senza DPA']];
+  const bucket = (m) => { const l = modelState(m, routesOf(m.id))[0]; return l === 'Pronto' ? 'pronti' : l === 'Da collegare' ? 'collegare' : l === 'Senza DPA' ? 'dpa' : 'pausa'; };
+  const fold = (s) => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
+  const endpointsOf = (m) => { const e = m.list_price && m.list_price.endpoints; return e && typeof e === 'object' ? e : {}; };
+  const hay = (m) => fold([m.name, m.id, infoOf(m).maker, ...Object.values(endpointsOf(m)), ...(m.modes || []).map((x) => MODE[x] || x)].join(' '));
+  G.mf = G.mf || {};
   function paneKind(k) {
     if (G.off) return offBox();
     const D = G.d; if (!D) return loading();
@@ -248,16 +289,32 @@
         el('button', { class: 'btn sm', type: 'button', onclick: () => go('apis') }, 'API e fornitori')));
       return out;
     }
-    out.push(stats([['Attivi', num(ms.filter((m) => m.active && m.visible).length) + '/' + num(ms.length)], ['Pronti', num(live), null, live === 0 ? 'warn' : ''],
-      ['Generazioni', num(tot), G.days + ' giorni'], ['Riuscite', tot ? pct(ok, tot) : '—']]));
-    out.push(el('div', { class: 'card gd-mlist' },
-      el('div', { class: 'gd-mrow gd-mhd', 'aria-hidden': 'true' }, el('span', null, 'Modello'), el('span', null, 'Prezzo'), el('span', null, 'Margine'), el('span', null, G.days + ' giorni'), el('span', null, 'Stato'), el('span')),
-      ...ms.map(modelRow)));
+    const cnt = { tutti: ms.length, pronti: 0, pausa: 0, collegare: 0, dpa: 0 };
+    ms.forEach((m) => { cnt[bucket(m)]++; });
+    out.push(stats([['Nel catalogo', num(ms.length)], ['Pronti', num(live), null, live === 0 ? 'warn' : ''], cnt.collegare ? ['Da collegare', num(cnt.collegare)] : null,
+      ['Generazioni', num(tot), G.days + ' giorni'], tot ? ['Riuscite', pct(ok, tot)] : null]));
+    const F = G.mf[k] = G.mf[k] || { q: '', f: 'tutti' };
+    if (F.f !== 'tutti' && !cnt[F.f]) F.f = 'tutti';
+    const head = el('div', { class: 'gd-mrow gd-mhd', 'aria-hidden': 'true' }, el('span', null, 'Modello'), el('span', null, 'Prezzo'), el('span', null, 'Margine'), el('span', null, G.days + ' giorni'), el('span', null, 'Stato'), el('span'));
+    const list = el('div', { class: 'card gd-mlist' });
+    const fill = () => {
+      const t = fold(F.q.trim());
+      const rows = ms.filter((m) => (F.f === 'tutti' || bucket(m) === F.f) && (!t || hay(m).includes(t)));
+      rc(list, head, ...(rows.length ? rows.map(modelRow) : [el('p', { class: 'gd-mnone muted' }, 'Nessun modello con questi filtri.')]));
+    };
+    const fbtns = FILTERS.filter(([key]) => key === 'tutti' || cnt[key]).map(([key, l]) => el('button', { type: 'button', role: 'radio', 'aria-checked': String(F.f === key), 'aria-pressed': String(F.f === key),
+      onclick: (e) => { F.f = key; [...e.currentTarget.parentNode.children].forEach((b) => { const on = b === e.currentTarget; b.setAttribute('aria-checked', String(on)); b.setAttribute('aria-pressed', String(on)); }); fill(); } },
+      l, el('span', { class: 'gd-mfn' }, num(cnt[key]))));
+    const q = el('input', { class: 'search gd-mq', type: 'search', placeholder: 'Cerca un modello o un produttore', value: F.q, 'aria-label': 'Cerca un modello di ' + word,
+      oninput: () => { F.q = q.value; fill(); } });
+    out.push(el('div', { class: 'gd-mtools' }, q, fbtns.length > 2 ? el('div', { class: 'seg gd-mf', role: 'radiogroup', 'aria-label': 'Mostra' }, ...fbtns) : null));
+    fill();
+    out.push(list);
     return out;
   }
   function modelRow(m) {
     const rs = routesOf(m.id), st = statsOf(m.id), [lab, cls] = modelState(m, rs);
-    const sub = [(m.modes || []).map((x) => MODE[x] || x).join(', '), TIER[m.tier] || m.tier].filter(Boolean).join(' · ');
+    const sub = [(m.modes || []).map((x) => MODE[x] || x).join(', '), TIER[m.tier] || m.tier, infoOf(m).maker].filter(Boolean).join(' · ');
     return el('button', { class: 'gd-mrow', type: 'button', onclick: () => modelSheet(m), 'aria-label': m.name + ': ' + lab + ', apri i dettagli' },
       el('span', { class: 'gd-mname' }, logo(m), el('span', null, el('b', null, m.name), el('small', null, sub))),
       el('span', { class: 'gd-mc', 'data-l': 'Prezzo' }, priceShort(m.price)),
@@ -266,24 +323,43 @@
       el('span', { class: 'gd-mst' }, pill(lab, cls)),
       el('span', { class: 'gd-chev', 'aria-hidden': 'true' }));
   }
+  // chi fa il modello e dove gira, dal catalogo (params.info), più gli endpoint di fal con il link alla pagina del modello
+  function whoLines(m) {
+    const i = infoOf(m), out = [];
+    if (i.maker) out.push('Produttore · ' + i.maker);
+    if (i.runs) out.push('Lo fa girare · ' + (RUNS[i.runs] || i.runs) + (i.where ? ' (' + i.where + ')' : ''));
+    else if (i.where) out.push('Paese · ' + i.where);
+    if (i.note) out.push(el('small', { class: 'muted' }, String(i.note)));
+    return out.length ? out : ['—'];
+  }
+  function endpointList(m) {
+    const e = Object.entries(endpointsOf(m)).filter(([, v]) => /^[\w.-]+\/[\w./-]+$/.test(String(v)));
+    if (!e.length) return null;
+    return el('div', { class: 'gd-eps' }, ...e.map(([mode, ep]) => el('a', { class: 'gd-ep', href: 'https://fal.ai/models/' + ep, target: '_blank', rel: 'noopener noreferrer' },
+      el('span', null, MODE[mode] || mode), el('code', null, String(ep)), svgPath(IC.ext, 13))));
+  }
   // dettagli di un modello in una finestra (sul telefono si apre dal basso): prezzo, costo, margine, rotte, parametri, storico
   function modelSheet(m) {
     const rs = routesOf(m.id), st = statsOf(m.id), [lab, cls, why] = modelState(m, rs);
     const close = () => { bg.remove(); document.removeEventListener('keydown', esc); };
     const esc = (e) => { if (e.key === 'Escape') close(); };
     document.addEventListener('keydown', esc);
+    const eps = endpointList(m), info = infoOf(m);
     const bg = el('div', { class: 'modal-bg', onclick: (e) => { if (e.target === bg) close(); } },
       el('div', { class: 'modal gd-modal gd-msheet', role: 'dialog', 'aria-modal': 'true', 'aria-label': m.name },
         el('div', { class: 'row gd-mshead' }, logo(m, 40), el('div', { class: 'grow' }, el('h2', null, m.name), el('small', null, m.id)), pill(lab, cls), el('button', { class: 'btn', type: 'button', 'aria-label': 'Chiudi', onclick: close })),
-        why ? el('p', { class: 'gd-why' }, why) : null,
+        why ? el('p', { class: 'gd-why' + (cls === 'bad' ? ' bad' : cls === 'queued' ? ' info' : '') }, why) : null,
         el('div', { class: 'gd-chips' }, ...(m.modes || []).map((mo) => el('span', { class: 'gd-chip' }, MODE[mo] || mo)), m.tier ? el('span', { class: 'gd-chip' }, TIER[m.tier] || m.tier) : null, el('span', { class: 'gd-chip' }, 'Da ' + (PLAN[m.min_plan] || m.min_plan))),
         el('div', { class: 'gd-facts' },
           el('div', { class: 'gd-fact' }, el('span', null, 'Crediti NoonFrame'), lines(priceLines(m.price))),
           el('div', { class: 'gd-fact' }, el('span', null, 'Costo del fornitore'), lines(rs.length ? [].concat(...rs.map((r) => costLines(r.cost))) : ['Nessuna rotta'])),
           el('div', { class: 'gd-fact' }, el('span', null, 'Margine · minimo ' + MIN_CR_PER_USD + ' cr/$'), lines(marginLines(m, rs))),
           el('div', { class: 'gd-fact' }, el('span', null, 'Generazioni · ' + G.days + ' g'), lines(st ? [num(st.n) + ' · ' + pct(st.done, st.n) + ' riuscite', 'media ' + dur(st.avg_s), num(st.credits) + ' cr · ' + usd(st.usd)] : ['Nessuna']))),
+        info.maker || info.runs || eps ? el('h3', { class: 'gd-h3' }, 'Chi lo fa') : null,
+        info.maker || info.runs ? el('div', { class: 'gd-who' }, lines(whoLines(m))) : null,
+        eps,
         el('h3', { class: 'gd-h3' }, 'Rotte'), routeTable(rs),
-        el('h3', { class: 'gd-h3' }, 'Parametri'), paramsTable(m),
+        el('h3', { class: 'gd-h3' }, 'Parametri'), wired(m) ? paramsTable(m) : el('p', { class: 'muted gd-mnone' }, 'Si scrivono quando il modello viene collegato in gen.'),
         el('h3', { class: 'gd-h3' }, 'Ultime generazioni'), historyTable(m),
         el('div', { class: 'row' }, el('span', { class: 'grow' }), el('a', { class: 'btn primary', href: STUDIO, target: '_blank', rel: 'noopener noreferrer' }, 'Apri Studio', svgPath(IC.ext, 14)))));
     document.body.append(bg);
@@ -456,12 +532,12 @@
     const cfg = D.config || {}, welcome = cfg.welcome_credits != null ? +cfg.welcome_credits : null;
     const mrows = (D.models || []).map((m) => {
       const rs = routesOf(m.id).sort((a, b) => a.priority - b.priority), r = rs[0];
-      return el('tr', null, td(el('div', { class: 'gd-cell' }, el('b', null, m.name), el('small', null, (m.modes || []).map((x) => MODE[x] || x).join(', ') + (m.active ? '' : ' · spento')))),
+      return el('tr', null, td(el('div', { class: 'gd-cell' }, el('b', null, m.name), el('small', null, [KIND_WORD[m.kind] || m.kind, (m.modes || []).map((x) => MODE[x] || x).join(', '), !wired(m) ? 'da collegare' : m.active ? '' : 'spento'].filter(Boolean).join(' · ')))),
         td(lines(priceLines(m.price))), td(r ? lines(costLines(r.cost)) : '—'), td(lines(marginLines(m, rs))),
         td(r ? (r.gdpr_ok ? pill('Ok', 'done') : pill('Manca', 'bad')) : '—'), td(r ? r.provider + (r.cost_checked ? ' · ' + dayShort(r.cost_checked) : '') : '—'));
     });
-    const lrows = (D.models || []).map((m) => { const l = m.list_price || {}; const rest = Object.entries(l).filter(([k]) => !['source', 'checked', 'currency'].includes(k));
-      return el('tr', null, td(m.name), td(l.source || '—'), td(lines(rest.map(([k, v]) => k + ': ' + (typeof v === 'object' ? Object.entries(v).map(([a, b]) => a + ' ' + b).join(' · ') : v) + (l.currency && typeof v === 'number' && /usd|per_|price/.test(k) ? ' ' + l.currency : '')))), td(l.checked ? dayShort(l.checked) : '—')); });
+    const lrows = (D.models || []).map((m) => { const l = m.list_price || {}; const rest = Object.entries(l).filter(([k]) => !['source', 'checked', 'currency', 'endpoints'].includes(k));
+      return el('tr', null, td(m.name), td(l.source || '—'), td(lines(rest.map(([k, v]) => k + ': ' + (v && typeof v === 'object' ? byRes(v).map(([a, b]) => a + ' ' + b).join(' · ') : v) + (l.currency && typeof v === 'number' && /usd|per_|price/.test(k) ? ' ' + l.currency : '')))), td(l.checked ? dayShort(l.checked) : '—')); });
     const tile = (name, big, sub, off) => el('div', { class: 'gd-tile' + (off ? ' off' : '') }, el('span', null, name), el('b', null, big), sub ? el('small', null, sub) : null);
     return [
       el('div', { class: 'gd-ro' }, el('span', { class: 'gd-dot' }), 'Sola lettura · valori salvati nel database'),

@@ -73,6 +73,13 @@
 .gd-logo { flex: none; display: grid; place-items: center; border-radius: 10px; background: var(--bg2); border: 1px solid var(--line); color: var(--text2); font-size: 12.5px; font-weight: 700; letter-spacing: .02em; }
 .gd-logo.img { background: #0b0b0d; border-color: #0b0b0d; }
 .gd-logo img { display: block; object-fit: contain; }
+/* ricerca e filtri sopra la lista dei modelli */
+.gd-mtools { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.gd-mq.search { flex: 1 1 260px; width: auto; max-width: 420px; }
+.gd-mf { flex-wrap: wrap; }
+.gd-mfn { margin-left: 6px; color: var(--text3); font-variant-numeric: tabular-nums; font-weight: 500; }
+.gd-mf [aria-checked="true"] .gd-mfn { color: inherit; opacity: .7; }
+.gd-mnone { margin: 0; padding: 18px 14px; font-size: 13.5px; }
 .gd-blank { display: grid; justify-items: start; gap: 6px; padding: 26px; }
 .gd-blank b { font-size: 15px; font-weight: 600; }
 .gd-blank span { color: var(--text2); font-size: 13.5px; margin-bottom: 8px; }
@@ -84,6 +91,18 @@
 .gd-mshead h2 { line-height: 1.2; }
 .gd-mshead small { color: var(--text3); font-size: 12px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
 .gd-why { margin: 0; padding: 10px 14px; border-radius: 12px; background: var(--wait-soft); color: var(--wait); font-size: 13px; line-height: 1.45; }
+.gd-why.bad { background: var(--bug-soft); color: var(--bug); }
+.gd-why.info { background: var(--accent-soft); color: var(--accent-ink, var(--accent-hi)); }
+.gd-who { font-size: 13.5px; }
+.gd-who .gd-lines { gap: 4px; }
+.gd-eps { display: grid; gap: 6px; }
+.gd-ep { display: grid; grid-template-columns: 150px minmax(0, 1fr) auto; align-items: center; gap: 12px; min-height: 38px; padding: 0 12px; border: 1px solid var(--line); border-radius: 10px;
+  color: var(--text); text-decoration: none; font-size: 13px; }
+.gd-ep:hover { background: var(--hover); }
+.gd-ep:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.gd-ep > span { color: var(--text2); }
+.gd-ep code { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; color: var(--text2); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+.gd-ep svg { color: var(--text3); }
 .gd-chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .gd-chip { display: inline-flex; align-items: center; height: 26px; padding: 0 11px; border-radius: 999px; background: var(--bg2); border: 1px solid var(--line); color: var(--text2); font-size: 12.5px; white-space: nowrap; }
 .gd-facts { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); border: 1px solid var(--line); border-radius: 14px; overflow: hidden; }
@@ -289,6 +308,9 @@ html[data-theme="dark"] .gd-win { box-shadow: 0 0 0 1px rgba(255,255,255,.10), 0
   .gd-mrow { grid-template-columns: minmax(200px, 2fr) repeat(3, minmax(80px, 1fr)) 88px 14px; gap: 12px; }
 }
 @media (max-width: 900px) {
+  .gd-mq.search { max-width: none; flex-basis: 100%; }
+  .gd-ep { grid-template-columns: minmax(0, 1fr) auto; row-gap: 2px; padding: 8px 12px; }
+  .gd-ep > span { grid-column: 1 / -1; font-size: 12px; }
   .gd-tabrow { padding: 0 16px 6px; }
   .gd-per { margin-left: 0; }
   .gd-bar { flex-wrap: wrap; gap: 4px 10px; padding: 10px 14px; border-radius: 16px; }
