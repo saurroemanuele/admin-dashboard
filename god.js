@@ -30,7 +30,7 @@
   const ACCESS = { team: 'Solo il team', paid: 'Abbonati', off: 'Spenta' };
   const ST = { new: ['In partenza', 'queued'], prep: ['In preparazione', 'queued'], queued: ['In coda', 'queued'], running: ['In corso', 'queued'], saving: ['Salvataggio', 'queued'],
     done: ['Riuscita', 'done'], failed: ['Non riuscita', 'bad'], cancelled: ['Annullata', 'no'] };
-  const PARAM = { duration: 'Durata', resolution: 'Risoluzione', aspect_ratio: 'Formato', audio: 'Audio', keep_audio: 'Tieni l’audio', orientation: 'Inquadratura' };
+  const PARAM = { duration: 'Durata', resolution: 'Risoluzione', aspect_ratio: 'Formato', audio: 'Audio', keep_audio: 'Tieni l’audio', orientation: 'Inquadratura', voice: 'Voce', instrumental: 'Solo strumentale' };
   const PVAL = { orientation: { video: 'Come il video', image: 'Come la foto' } };
   const INPUT = { video: 'Video di partenza', image: 'Foto', refs: 'Foto di riferimento' };
   const AUD = { all: 'Tutti', free: 'Chi non paga', paid: 'Chi paga', new: 'Nuovi iscritti', firstbuy: 'Mai comprato', firstsub: 'Mai abbonati' };
