@@ -30,7 +30,7 @@
   const ACCESS = { team: 'Solo il team', paid: 'Abbonati', off: 'Spenta' };
   const ST = { new: ['In partenza', 'queued'], prep: ['In preparazione', 'queued'], queued: ['In coda', 'queued'], running: ['In corso', 'queued'], saving: ['Salvataggio', 'queued'],
     done: ['Riuscita', 'done'], failed: ['Non riuscita', 'bad'], cancelled: ['Annullata', 'no'] };
-  const PARAM = { duration: 'Durata', resolution: 'Risoluzione', aspect_ratio: 'Formato', audio: 'Audio', keep_audio: 'Tieni l’audio', orientation: 'Inquadratura', voice: 'Voce', instrumental: 'Solo strumentale' };
+  const PARAM = { duration: 'Durata', resolution: 'Risoluzione', aspect_ratio: 'Formato', audio: 'Audio', keep_audio: 'Tieni l’audio', orientation: 'Inquadratura', voice: 'Voce', voice_b: 'Seconda voce', instrumental: 'Solo strumentale' };
   const PVAL = { orientation: { video: 'Come il video', image: 'Come la foto' } };
   const INPUT = { video: 'Video di partenza', image: 'Foto', refs: 'Foto di riferimento' };
   const AUD = { all: 'Tutti', free: 'Chi non paga', paid: 'Chi paga', new: 'Nuovi iscritti', firstbuy: 'Mai comprato', firstsub: 'Mai abbonati' };
@@ -187,13 +187,13 @@
     if (p.img != null) return num(p.img) + ' cr/foto';
     return '—';
   }
-  const PKNOWN = new Set(['per_second', 'per_image', 'per_1k_chars', 'per_min', 'audio_s', 'out_s', 'billed_s', 'in_s', 'img', 'min_out']);
+  const PKNOWN = new Set(['per_second', 'per_image', 'per_1k_chars', 'round_k', 'per_min', 'round_min', 'audio_s', 'out_s', 'billed_s', 'in_s', 'img', 'min_out']);
   function priceLines(p) {
     p = p || {}; const out = [];
     for (const [res, v] of byRes(p.per_second)) out.push(res + ' · ' + num(v) + ' cr/s');
     for (const [res, v] of byRes(p.per_image)) out.push(resLab(res) + ' · ' + num(v) + ' cr per foto');
-    if (p.per_1k_chars != null) out.push(num(p.per_1k_chars) + ' cr ogni 1.000 caratteri');
-    if (p.per_min != null) out.push(num(p.per_min) + ' cr al minuto');
+    if (p.per_1k_chars != null) out.push(num(p.per_1k_chars) + ' cr ogni 1.000 caratteri' + (p.round_k ? ' iniziati' : ''));
+    if (p.per_min != null) out.push(num(p.per_min) + ' cr al minuto' + (p.round_min ? ' iniziato' : ''));
     if (p.audio_s != null) out.push(num(p.audio_s) + ' cr al secondo di audio');
     if (p.out_s != null) out.push(num(p.out_s) + ' cr/s di video');
     if (p.billed_s != null) out.push(num(p.billed_s) + ' cr/s conteggiato');
@@ -203,12 +203,12 @@
     for (const [k, v] of Object.entries(p)) if (!PKNOWN.has(k)) out.push(k + ': ' + JSON.stringify(v));
     return out.length ? out : ['—'];
   }
-  const CKNOWN = new Set(['per_second', 'per_image', 'per_1k_chars', 'per_min', 'audio_s', 'round_min', 'out_s', 'in_s', 'tok_k', 'tok_s', 'img_tok', 'min_out']);
+  const CKNOWN = new Set(['per_second', 'per_image', 'per_1k_chars', 'round_k', 'per_min', 'audio_s', 'round_min', 'out_s', 'in_s', 'tok_k', 'tok_s', 'img_tok', 'min_out']);
   function costLines(c) {
     c = c || {}; const out = [];
     for (const [res, v] of byRes(c.per_second)) out.push(res + ' · ' + usd(v) + '/s');
     for (const [res, v] of byRes(c.per_image)) out.push(resLab(res) + ' · ' + usd(v) + ' a foto');
-    if (c.per_1k_chars != null) out.push(usd(c.per_1k_chars) + ' ogni 1.000 caratteri');
+    if (c.per_1k_chars != null) out.push(usd(c.per_1k_chars) + ' ogni 1.000 caratteri' + (c.round_k ? ' iniziati' : ''));
     if (c.per_min != null) out.push(usd(c.per_min) + ' al minuto' + (c.round_min ? ', arrotondato al minuto' : ''));
     if (c.audio_s != null) out.push(usd(c.audio_s) + ' al secondo di audio');
     if (c.out_s != null) out.push(usd(c.out_s) + '/s di video');
