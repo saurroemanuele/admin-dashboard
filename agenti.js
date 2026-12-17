@@ -506,7 +506,7 @@
     rc(hr, kids);
   }
   async function setPaused(p, input) {
-    if (p && !(await askOk('Smettono di fare giri e di rispondere finché non li riaccendi. Si spegne anche l\'Operativo e si ferma quello che è in corso.', { title: 'Fermare tutti gli agenti?', ok: 'Ferma tutti', danger: true }))) { if (input) input.checked = true; return; }
+    if (p && !(await askOk('Smettono di fare giri e di rispondere finché non li riaccendi. Si spegne anche l\'Operativo e si ferma quello che è in corso. Resta solo l\'Architect, che scrive i piani delle idee pronte.', { title: 'Fermare tutti gli agenti?', ok: 'Ferma tutti', danger: true }))) { if (input) input.checked = true; return; }
     try { const r = await call('pause', { paused: p }); toast(p ? (r && r.stopped ? 'Agenti fermati, anche quelli al lavoro' : 'Agenti fermati') : 'Agenti riaccesi' + (agentOf('operativo') ? ': l\'Operativo resta spento' : '')); } catch (e) { toast(why(e)); }
     await loadState(true); paint();
   }

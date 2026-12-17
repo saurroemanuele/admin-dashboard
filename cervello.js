@@ -305,7 +305,7 @@
     if (B.off) return el('div', { class: 'cb-empty' }, 'Qui arriveranno i piani dell\'Agent Architect: un file BUILD_PLAN per ogni idea pronta, da approvare e portare in Claude Code.');
     if (!B.plans) return el('div', { class: 'cb-empty' }, 'Caricamento…');
     const live = B.plans.filter((p) => p.status !== 'archiviato'), old = B.plans.filter((p) => p.status === 'archiviato');
-    if (!B.plans.length) return el('div', { class: 'cb-empty' }, el('b', null, 'Ancora nessun piano.'), ' Segna un\'idea come "Pronta per un piano": l\'Architect scrive il file BUILD_PLAN quando gli agenti sono accesi.');
+    if (!B.plans.length) return el('div', { class: 'cb-empty' }, el('b', null, 'Ancora nessun piano.'), ' Segna un\'idea come "Pronta per un piano": l\'Architect scrive subito il file BUILD_PLAN, anche con gli agenti fermi.');
     return el('div', { class: 'cb-list' }, live.map(planRow),
       old.length ? el('details', { class: 'cb-old' }, el('summary', null, 'Archiviati (' + old.length + ')'), old.map(planRow)) : null);
   }
@@ -516,9 +516,21 @@
       const r = await brain('POST', '/brain/notes/' + n.id + '/tags', null, on ? { add: [READY] } : { remove: [READY] });
       if (B.det[n.id]) B.det[n.id].note = r.note;
       const gn = B.g && B.g.byId.get(n.id); if (gn) gn.tags = r.note.tags;
-      toast(on ? 'Idea pronta: l\'Architect ne farà un piano al prossimo giro.' : 'Tolta dalla coda dei piani.');
+      toast(on ? readyText(r.plan_job) : 'Tolta dalla coda dei piani.');
+      if (on && r.plan_job && r.plan_job.status === 'in_scrittura') setTimeout(() => { loadPlans().then(() => { if (B.sel === n.id) openNote(n.id); }); }, 90e3);
     } catch (e) { toast(why(e)); }
     paint();
+  }
+  // cosa succede al piano quando segni un'idea pronta: dal 17 dic 2026 l'Architect lo scrive subito, anche con gli agenti fermi
+  function readyText(j) {
+    const s = j && j.status;
+    if (s === 'in_scrittura') return 'Idea pronta: l\'Architect sta scrivendo il piano. Lo trovi in Piani tra qualche minuto.';
+    if (s === 'in_coda') return 'Idea pronta: l\'Architect finisce un altro piano e poi scrive questo, entro 15-20 minuti.';
+    if (s === 'gia_fatto') return 'Questa idea ha già un piano: lo trovi in Piani.';
+    if (s === 'spento') return 'Idea pronta, ma l\'Agent Architect è spento: accendilo da Agenti, Reparti.';
+    if (s === 'tetto') return 'Idea pronta, ma il tetto di spesa del mese è raggiunto: il piano non parte.';
+    if (s === 'troppi_tentativi') return 'Il piano di questa idea non è riuscito 3 volte: prova con Scrivi il piano ora.';
+    return 'Idea pronta: l\'Architect ne farà un piano al prossimo giro.';
   }
   async function runArchitect(n, btn) {
     if (btn) { btn.disabled = true; btn.textContent = 'Lo chiedo all\'Architect…'; }
