@@ -157,11 +157,9 @@
 .gd-more[open] summary { margin-bottom: 12px; }
 
 /* monitor */
-.gd-health { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 52px; padding: 0 18px; border: 1px solid var(--line); border-radius: 16px; background: var(--panel); color: var(--text); text-align: left; font: inherit; cursor: pointer; }
-.gd-health:hover { background: var(--hover); }
+.gd-health { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 52px; padding: 0 18px; border: 1px solid var(--line); border-radius: 16px; background: var(--panel); color: var(--text); text-align: left; font: inherit; }
 .gd-health b { font-size: 14px; font-weight: 600; white-space: nowrap; }
 .gd-health small { color: var(--text2); font-size: 12.5px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.gd-health .gd-chev { margin-left: auto; }
 .gd-health.bad { border-color: color-mix(in srgb, var(--bug) 30%, transparent); }
 
 /* ------------------------------------------------------------------ Anteprima: Studio vero in una cornice */
@@ -319,7 +317,6 @@ html[data-theme="dark"] .gd-win { box-shadow: 0 0 0 1px rgba(255,255,255,.10), 0
   .gd-pvas .s { display: inline; }
   .gd-health { flex-wrap: wrap; gap: 4px 10px; padding: 12px 16px; }
   .gd-health small { flex-basis: 100%; white-space: normal; padding-left: 18px; }
-  .gd-health .gd-chev { display: none; }
 }
 /* tabelle sul telefono: ogni riga diventa una scheda con le etichette delle colonne */
 @media (max-width: 700px) {

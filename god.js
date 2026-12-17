@@ -733,9 +733,9 @@
     const n = tot('n'), done = tot('done'), h = D.health;
     const avg = (() => { const w = st.filter((s) => s.avg_s != null); const k = w.reduce((a, s) => a + s.done, 0); return k ? w.reduce((a, s) => a + s.avg_s * s.done, 0) / k : null; })();
     return [
-      el('button', { class: 'gd-health ' + (!h ? 'wait' : h.ok ? 'ok' : 'bad'), type: 'button', onclick: () => go('status') }, el('span', { class: 'gd-dot ' + (!h ? 'wait' : h.ok ? 'ok' : 'bad') }),
+      el('div', { class: 'gd-health ' + (!h ? 'wait' : h.ok ? 'ok' : 'bad') }, el('span', { class: 'gd-dot ' + (!h ? 'wait' : h.ok ? 'ok' : 'bad') }),
         el('b', null, !h ? 'Controllo non ancora attivo' : h.ok ? 'Generazioni ok' : 'Generazioni con problemi'),
-        h ? el('small', null, (h.detail || '') + (h.checked_at ? ' · ' + when(h.checked_at) : '')) : null, el('span', { class: 'gd-chev r', 'aria-hidden': 'true' })),
+        h ? el('small', null, (h.detail || '') + (h.checked_at ? ' · ' + when(h.checked_at) : '')) : null),
       stats([['Generazioni', num(n), G.days + ' giorni'], ['Riuscite', pct(done, n), num(tot('failed')) + ' non riuscite'], ['Crediti presi', num(tot('credits')), num(tot('refunded')) + ' restituiti'],
         ['Costo fornitore', usd(tot('usd')), 'stima dal listino'], ['Tempo medio', dur(avg)]]),
       card('Modelli a confronto', table([['Modello'], ['Generazioni', 'num'], ['Riuscite', 'num'], ['Media', 'num'], ['9 su 10 entro', 'num'], ['Crediti', 'num'], ['Costo', 'num'], ['Crediti per 1 $', 'num']],

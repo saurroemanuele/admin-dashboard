@@ -208,7 +208,7 @@
     // l'icona della scheda e' il logo Yunoly (favicon.png): niente piu' iniziale disegnata
   }
   // Menu a sinistra sul computer (dic 2026, rifatto su richiesta: con i gruppi chiusi restavano titoletti grigi e un menu vuoto).
-  // I gruppi restano sempre aperti, con titoli tutti uguali; in fondo lo stato dei servizi e il tasto per ridurre il menu
+  // I gruppi restano sempre aperti, con titoli tutti uguali; in fondo il tasto per ridurre il menu
   // alle sole icone (la scelta resta su questo dispositivo: localStorage nf.admin.rail). Sul telefono il menu e' il foglio «Menu».
   try { localStorage.removeItem('nf.admin.fold'); } catch (e) { /* vecchia scelta dei gruppi chiusi */ }
   function applyFold() { document.querySelectorAll('.nav-i.folded').forEach((b) => b.classList.remove('folded')); }
@@ -225,7 +225,7 @@
   let navTip = null;
   function navTipShow(b) {
     if (!railOn() || !DESK.matches) return;
-    const t = b.classList.contains('nav-st') ? (b.querySelector('span') || {}).textContent : navText(b); if (!t) return;
+    const t = navText(b); if (!t) return;
     if (!navTip) { navTip = el('div', { class: 'nav-tip', role: 'tooltip' }); document.body.append(navTip); }
     const n = b.querySelector('.badge:not([hidden])');
     rc(navTip, t, n && n.textContent ? el('b', null, n.textContent) : null);
@@ -234,36 +234,26 @@
     navTip.hidden = false;
   }
   function navTipHide() { if (navTip) navTip.hidden = true; }
-  function paintNavSt() {
-    const b = $('#navSt'); if (!b) return;
-    const n = ME ? +ME.issues || 0 : -1;
-    b.className = 'nav-st' + (n > 0 ? ' bad' : n === 0 ? ' ok' : '');
-    b.querySelector('span').textContent = n > 0 ? (n === 1 ? '1 servizio con problemi' : n + ' servizi con problemi') : n === 0 ? 'Tutto funziona' : 'Stato dei servizi';
-    b.setAttribute('aria-current', S.view === 'status' ? 'page' : 'false');
-  }
   function setupFold() {
     document.querySelectorAll('.nav-h[data-g]').forEach((hd) => { hd.removeAttribute('role'); hd.removeAttribute('tabindex'); hd.removeAttribute('title'); });
     applyFold();
-    const nav = $('#nav'); if (!nav || $('#navEnd')) { paintNavSt(); return; }
-    const st = el('button', { class: 'nav-st', id: 'navSt', type: 'button', onclick: () => go('status') }, el('i', { 'aria-hidden': 'true' }), el('span'));
+    const nav = $('#nav'); if (!nav || $('#navEnd')) return;
     const rb = el('button', { class: 'nav-railb', id: 'navRail', type: 'button', onclick: () => setRail(!railOn()) }, svgIcon('M15 6l-6 6 6 6', 'M4 4v16'));
-    nav.insertBefore(el('div', { class: 'nav-end', id: 'navEnd' }, st, rb), nav.querySelector('.nav-foot'));
-    nav.addEventListener('mouseover', (e) => { const b = e.target.closest('.nav-i, .nav-st'); if (b && nav.contains(b)) navTipShow(b); else navTipHide(); });
+    nav.insertBefore(el('div', { class: 'nav-end', id: 'navEnd' }, rb), nav.querySelector('.nav-foot'));
+    nav.addEventListener('mouseover', (e) => { const b = e.target.closest('.nav-i'); if (b && nav.contains(b)) navTipShow(b); else navTipHide(); });
     nav.addEventListener('mouseleave', navTipHide);
-    nav.addEventListener('focusin', (e) => { const b = e.target.closest('.nav-i, .nav-st'); if (b) navTipShow(b); });
+    nav.addEventListener('focusin', (e) => { const b = e.target.closest('.nav-i'); if (b) navTipShow(b); });
     nav.addEventListener('focusout', navTipHide);
     nav.addEventListener('scroll', navTipHide, { passive: true });
-    // il numero dei servizi giu' arriva con l'account (app.js lo scrive in #sbadge): la riga in fondo lo segue
-    const sb2 = $('#sbadge'); if (sb2) new MutationObserver(paintNavSt).observe(sb2, { attributes: true, childList: true, characterData: true, subtree: true });
     let rail = false; try { rail = localStorage.getItem(RAIL_KEY) === '1'; } catch (e) { /* */ }
-    setRail(rail); paintNavSt();
+    setRail(rail);
   }
   function svgIcon(...paths) {
     const s = svgEl('svg', { viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': '2', 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'aria-hidden': 'true' });
     for (const d of paths) s.append(svgEl('path', { d }));
     return s;
   }
-  function markCurrent() { document.querySelectorAll('.nav-i').forEach((b) => b.setAttribute('aria-current', b.dataset.view === S.view ? 'page' : 'false')); paintNavSt(); }
+  function markCurrent() { document.querySelectorAll('.nav-i').forEach((b) => b.setAttribute('aria-current', b.dataset.view === S.view ? 'page' : 'false')); }
   function openGroupOf() { /* i gruppi non si chiudono piu' */ }
   async function loadApps(force) { if (force || !S.apps) S.apps = await sql('apps'); return S.apps; }
   async function navApps(force) {
@@ -394,7 +384,7 @@
   // Senza una scelta: Fatturato, Email, Segnalazioni; chi non ha un permesso riceve la sezione dopo nella lista.
   const HOME_T = ['home', 'Home'];
   const TAB_KEY = 'nf.admin.tabs';
-  const DEF_T = ['revenue', 'mail', 'reports', 'users', 'overview', 'status'];
+  const DEF_T = ['revenue', 'mail', 'reports', 'users', 'overview'];
   const SHORT_T = { overview: 'Uso', mail: 'Email', team: 'Team', shop: 'Crediti', apis: 'API', leads: 'Lead', fornitori: 'Fornitori' };
   const navText = (b) => (b ? [...b.childNodes].filter((n) => n.nodeType === 3).map((n) => n.textContent).join('').trim() : '');
   function tabChoices() {   // le sezioni che questa persona puo' aprire, nell'ordine del menu
@@ -480,8 +470,7 @@
   }
   // notifiche: la campanella in alto (barra del telefono, marchio nel menu sul computer) apre l'elenco delle cose da guardare
   function ntfItems() {
-    const out = [], ov = S.ov || {}, bad = (ME && +ME.issues) || 0;
-    if (bad) out.push({ tone: 'bad', text: bad === 1 ? 'Un servizio non funziona' : bad + ' servizi non funzionano', sub: 'Apri Stato per vedere cosa', view: 'status' });
+    const out = [], ov = S.ov || {};
     if (CAN('reports') && +ov.reports_new) out.push({ tone: 'warn', text: +ov.reports_new === 1 ? '1 segnalazione da decidere' : num(ov.reports_new) + ' segnalazioni da decidere', sub: +ov.reports_queued ? num(ov.reports_queued) + ' già in coda per Claude' : null, view: 'reports' });
     const leads = CAN('yunoly_leads') && S.yl ? (S.yl.leads || []).filter((l) => l.stato === 'nuovo').length : 0;
     if (leads) out.push({ tone: 'info', text: leads === 1 ? '1 lead da gestire' : num(leads) + ' lead da gestire', sub: 'Dai form di yunoly.com', view: 'leads' });
@@ -500,7 +489,7 @@
     const items = ntfItems();
     const row = (x) => el('button', { class: 'hm-at ' + x.tone, type: 'button', onclick: () => { setNtf(false); setMenu(false); go(x.view); } },
       el('i', { 'aria-hidden': 'true' }), el('span', { class: 'grow' }, el('b', null, x.text), x.sub ? el('small', null, x.sub) : null), chev());
-    rc(box, el('div', { class: 'ntf-h' }, el('b', null, 'Notifiche'), (ME && +ME.issues) ? null : el('span', { class: 'ntf-ok' }, el('i'), 'Tutti i servizi funzionano')),
+    rc(box, el('div', { class: 'ntf-h' }, el('b', null, 'Notifiche')),
       items.length ? el('div', { class: 'ntf-l' }, ...items.map(row)) : el('p', { class: 'ntf-none' }, 'Niente da guardare adesso.'));
   }
   function setNtf(open) {

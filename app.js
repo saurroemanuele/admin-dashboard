@@ -53,7 +53,7 @@ const NFC = (() => {
   };
 })();
 // letture da tenere in cache; le letture di dettaglio passano sempre dal server; tutto il resto e' una modifica (svuota la cache)
-const CACHE_READ = new Set(['me', 'overview', 'today', 'users', 'reports', 'status', 'money', 'releases', 'team', 'audit', 'creators', 'studio', 'apps', 'app', 'yunoly_leads', 'growth', 'funnel', 'drip', 'webtest', 'god', 'god_panels', 'webclip', 'feedback']);
+const CACHE_READ = new Set(['me', 'overview', 'today', 'users', 'reports', 'money', 'releases', 'team', 'audit', 'creators', 'studio', 'apps', 'app', 'yunoly_leads', 'growth', 'funnel', 'drip', 'webtest', 'god', 'god_panels', 'webclip', 'feedback']);
 const CACHE_PASS = new Set(['user_detail', 'report_detail', 'report_replies', 'users_audience', 'mail_preview', 'feedback_tests']);
 function cacheKind(fn, arg) {
   if (fn === 'catalog') return arg && arg.op === 'list' ? 'read' : 'write';
@@ -210,8 +210,8 @@ function lightbox(u) { const lb = el('div', { class: 'lightbox', onclick: () => 
 // ------------------------------------------------------------------ navigazione
 const S = { view: 'overview', tf: 'all', tp: '', ov: null, users: null, reports: null, uq: '', uf: 'all', rtab: 'nuova', rq: '', rsel: null, rdet: {}, drafts: {} };
 let lastLoad = null;
-// sezioni tolte a dicembre 2026 (Messaggi, Beta tester, Sito, Lancio, Clip dal web, Social del team, Creator, Task, Persone): i loro dati restano nel database
-const VIEW_PERM = { today: 'launch', mail: 'creators', overview: '', apis: 'money', status: '', money: 'money', revenue: 'money', reports: 'reports', updates: '', users: 'users', shop: 'shop', team: 'team' };
+// sezioni tolte a dicembre 2026 (Messaggi, Beta tester, Sito, Lancio, Clip dal web, Social del team, Creator, Task, Persone, Stato): i loro dati restano nel database
+const VIEW_PERM = { today: 'launch', mail: 'creators', overview: '', apis: 'money', money: 'money', revenue: 'money', reports: 'reports', updates: '', users: 'users', shop: 'shop', team: 'team' };
 // sezioni aggiunte da altri file (studio.js: Home, app del portafoglio, Lead dal sito). Ognuna: { match(view), allowed(view), load(view, force), render(main) }
 const EXT = [];
 const extOf = (v) => EXT.find((x) => x.match(String(v || '')));
@@ -223,7 +223,6 @@ function paintMe() {
   // titoli dei gruppi: spariscono se nel gruppo non c'e' niente da vedere
   document.querySelectorAll('.nav-h').forEach((hd) => { let x = hd.nextElementSibling, any = false; while (x && x.classList.contains('nav-i')) { if (!x.hidden) any = true; x = x.nextElementSibling; } hd.hidden = !any; });
   const me = $('#me'); if (me && ME) rc(me, el('b', null, ME.name || ME.email), el('small', null, ROLE_NAME[ME.role] || ME.role));
-  const sb2 = $('#sbadge'); if (sb2 && ME) { sb2.hidden = !ME.issues; sb2.textContent = ME.issues || ''; sb2.title = 'Servizi che non funzionano'; }
 }
 function go(view) {
   if (!allowed(view)) view = 'home';
@@ -247,7 +246,6 @@ async function load(view, force) {
     if (view === 'users' && (force || !S.users)) S.users = await sql('users', { limit: 2000 });
     if (view === 'reports' && (force || !S.reports)) S.reports = await sql('reports', {});
     if (view === 'shop' && (force || !S.shop)) S.shop = await sql('catalog', { op: 'list' });
-    if (view === 'status' && (force || !S.status)) S.status = await sql('status');
     if (view === 'money' && (force || !S.money)) S.money = await sql('money', { days: S.mdays || 30 });
     if (view === 'revenue' && (force || !S.fin)) S.fin = await loadFin();
     if (view === 'apis' && (force || !S.keys)) S.keys = await loadKeys();
@@ -278,7 +276,6 @@ function render() {
   if (S.view === 'shop') renderShop(main);
   if (S.view === 'mail' && !extOf('mail')) renderMail(main);
   if (S.view === 'team') renderTeam(main);
-  if (S.view === 'status') renderStatus(main);
   if (S.view === 'money') renderMoney(main);
   if (S.view === 'revenue') renderRevenue(main);
   if (S.view === 'apis') renderApis(main);
@@ -293,7 +290,6 @@ const SUB = {
   'Crediti e offerte': 'Prezzi dei piani, ricariche e offerte lampo che vedono gli utenti nell\'app.',
   'Team e permessi': 'Chi può entrare in questo pannello e cosa può fare.',
   'Email e messaggi': 'Email agli utenti dell\'app e ai creator. Le bozze valgono per entrambi: le email partono da NoonFrame, i messaggi DM si copiano e incollano. {nome} si mette da solo, gli altri campi li completa chi assegna la bozza.',
-  Stato: 'Se i servizi di NoonFrame funzionano. Se qualcosa diventa rosso, è da sistemare.',
   Fatturato: 'I soldi veri da Stripe: quanto è entrato, chi ha pagato e cosa, quanto ci resta dopo commissioni, costi e spese.',
   'Costi AI': 'Quanto costano davvero le AI e quanti crediti sono ancora in giro.',
   Aggiornamenti: 'Tutte le versioni di NoonFrame: cosa c\'è in beta, cosa hanno gli utenti e cosa è cambiato ogni volta.',
@@ -1620,52 +1616,6 @@ function memberModal(m, main) {
   if (isNew) setTimeout(() => email.focus(), 30);
 }
 
-// ------------------------------------------------------------------ stato dei servizi: verde se va, rosso se qualcosa è rotto
-const CHECKS = [
-  ['site', 'Sito noonframe.com', 'La pagina da cui la gente scarica l\'app'],
-  ['fn_dl', 'Link via email', 'Chi visita dal telefono riceve il link per il PC'],
-  ['upd_stable', 'Aggiornamenti', 'L\'app trova le versioni nuove'],
-  ['upd_beta', 'Aggiornamenti beta', 'Le versioni di prova per i beta tester'],
-  ['fn_ai', 'Servizio AI', 'Video, immagini e voci generati con i crediti'],
-  ['fn_outbox', 'Invio email del team', 'Le risposte a chi segnala'],
-  ['studio_gen', 'NoonFrame Studio', 'Generazioni video dell\'ultima ora (sezione Studio)'],
-  ['admin', 'Pannello admin', 'Questa pagina'],
-];
-const CRON_NAME = { 'credits-renew': 'Rinnovo crediti mensili', 'dl-fetch': 'Conteggio download', 'dl-collect': 'Conteggio download (lettura)', 'health-fetch': 'Controlli dei servizi', 'health-collect': 'Controlli dei servizi (lettura)', 'outbox-retry': 'Nuovi tentativi email', 'download-requests-retention': 'Pulizia richieste link (privacy)', 'gen-sweep': 'Pulizia generazioni di Studio', 'gen-health': 'Controllo generazioni di Studio' };
-function renderStatus(main) {
-  const st = S.status;
-  const body = el('div', { class: 'body' });
-  rc(main, head('Stato'), body);
-  if (S.err) { rc(body, el('div', { class: 'err' }, S.err)); return; }
-  if (!st) { rc(body, el('div', { class: 'loading' }, 'Caricamento…')); return; }
-  const rows = [];
-  const row = (ok, label, desc, detail, at) => rows.push({ ok, el: el('div', { class: 'srow ' + (ok === true ? 'ok' : ok === false ? 'bad' : ok === 'warn' ? 'warn' : 'wait') },
-    el('span', { class: 'sdot' }), el('div', { class: 'stxt' }, el('b', null, label), el('small', null, desc)),
-    el('div', { class: 'sdet' }, el('span', null, detail || (ok === true ? 'Funziona' : ok === false ? 'Non funziona' : ok === 'warn' ? 'Da controllare' : 'In attesa del primo controllo')), at ? el('small', null, when(at)) : null)) });
-  for (const [k, label, desc] of CHECKS) {
-    const c = (st.checks || {})[k];
-    row(c ? c.ok : null, label, desc, c ? (c.ok ? (c.detail || 'Funziona') : (c.detail || 'Non risponde') + (c.since ? ' da ' + when(c.since).replace(' fa', '') : '')) : null, c && c.at);
-  }
-  const ai = st.ai || {};
-  row(ai.stuck ? false : (ai.jobs && ai.failed / ai.jobs > 0.3) ? 'warn' : true, 'Generazioni AI', 'Lavori AI delle ultime 24 ore',
-    ai.jobs ? ai.jobs + ' lavori, ' + ai.failed + ' falliti e rimborsati' + (ai.stuck ? ' · ' + ai.stuck + ' bloccati' : '') : 'Nessun lavoro nelle ultime 24 ore', ai.last);
-  const em = st.email || {};
-  row(em.failed || em.pending ? 'warn' : true, 'Email', 'Link di download e risposte del team (24 ore)',
-    (em.sent || 0) + ' inviate' + (em.failed ? ' · ' + em.failed + ' non partite' : '') + (em.pending ? ' · ' + em.pending + ' in coda da più di 15 minuti' : ''));
-  const dlAge = st.dl_at ? (Date.now() - new Date(st.dl_at)) / 36e5 : 99;
-  row(dlAge < 3 ? true : 'warn', 'Contatore download', 'I download dell\'app, contati in automatico', st.dl_at ? 'Aggiornato ' + when(st.dl_at) : 'Mai aggiornato');
-  const cronRows = Object.entries(st.cron || {}).map(([k, c]) => el('div', { class: 'srow sm ' + (c.ok === false ? 'bad' : c.ok ? 'ok' : 'wait') }, el('span', { class: 'sdot' }),
-    el('div', { class: 'stxt' }, el('b', null, CRON_NAME[k] || k)), el('div', { class: 'sdet' }, el('span', null, c.ok === false ? 'Ultimo giro fallito' + (c.msg ? ': ' + c.msg : '') : c.ok ? 'Ok' : 'Non ancora partito'), c.at ? el('small', null, when(c.at)) : null)));
-  const bad = rows.filter((r) => r.ok === false).length, warn = rows.filter((r) => r.ok === 'warn').length + Object.values(st.cron || {}).filter((c) => c.ok === false).length;
-  rc(body, el('div', { class: 'ov' },
-    el('div', { class: 'shero ' + (bad ? 'bad' : warn ? 'warn' : 'ok') }, el('span', { class: 'sdot big' }),
-      el('div', null, el('b', null, bad ? (bad === 1 ? 'Un servizio non funziona' : bad + ' servizi non funzionano') : warn ? 'Funziona tutto, ma c\'è qualcosa da controllare' : 'Funziona tutto'),
-        el('small', null, 'Controlli automatici ogni 15 minuti. ' + (st.active_1h ? st.active_1h + (st.active_1h === 1 ? ' persona sta' : ' persone stanno') + ' usando l\'app ora.' : '')))),
-    el('section', { class: 'card' }, el('h2', null, 'Servizi'), el('div', { class: 'slist' }, ...rows.map((r) => r.el))),
-    el('section', { class: 'card' }, el('h2', null, 'Lavori automatici del server'), el('div', { class: 'slist' }, ...cronRows)),
-    st.bugs_24h ? el('p', { class: 'muted fine' }, st.bugs_24h + (st.bugs_24h === 1 ? ' bug segnalato' : ' bug segnalati') + ' nelle ultime 24 ore.') : null));
-}
-
 // ------------------------------------------------------------------ risposta a chi ha segnalato (nel dettaglio della segnalazione)
 function replyBox(r) {
   const box = el('div', { class: 'box reply' }, el('h3', null, 'Rispondi a ' + (r.who || 'chi ha segnalato')), el('p', { class: 'muted', style: 'margin:0' }, 'Caricamento…'));
@@ -2017,6 +1967,7 @@ let startView = 'home';
 try { startView = localStorage.getItem('nf.admin.view3') || 'home'; } catch (e) { /* */ }
 if (startView === 'today') startView = 'home';   // «Oggi» non e' piu' nel menu (dic 2026): c'e' gia' tutto in Home
 if (startView === 'apis') startView = 'fornitori';   // «API e fornitori» e' dentro Yunoly › Fornitori e costi (17 dic 2026)
+if (startView === 'status') startView = 'home';   // «Stato» tolto dal pannello (18 dic 2026): era rimasto come ultima pagina aperta
 S.view = startView;
 // ------------------------------------------------------------------ accesso: Google + codice dell'app di autenticazione (2 passaggi)
 let poll = null;

@@ -318,18 +318,9 @@ html[data-theme="dark"] .nav-t img { box-shadow: 0 0 0 1px var(--line); }
 .nav-h:hover { color: var(--text3); }
 .nav-h::after { content: none; display: none; }
 .nav-h-ic { width: 16px; height: 16px; border-radius: 4px; flex: none; }
-/* in fondo: stato dei servizi (porta a Stato) e il tasto per ridurre il menu */
-.nav-end { position: sticky; bottom: 0; z-index: 1; display: flex; align-items: center; gap: 4px; margin: auto -12px 0; padding: 10px 12px 12px; background: var(--bg2); border-top: 1px solid var(--line); }
+/* in fondo: il tasto per ridurre il menu */
+.nav-end { position: sticky; bottom: 0; z-index: 1; display: flex; align-items: center; justify-content: flex-end; gap: 4px; margin: auto -12px 0; padding: 10px 12px 12px; background: var(--bg2); border-top: 1px solid var(--line); }
 .nav { padding-bottom: 0; }
-.nav-st { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; min-height: 36px; padding: 0 10px; border: 0; border-radius: 10px; background: transparent; color: var(--text2);
-  font: 500 13px/1.2 var(--font); text-align: left; cursor: pointer; transition: background .12s, color .12s; }
-.nav-st span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.nav-st i { width: 8px; height: 8px; border-radius: 50%; flex: none; background: var(--line3); }
-.nav-st.ok i { background: var(--ok); box-shadow: 0 0 0 3px var(--ok-soft); }
-.nav-st.bad { color: var(--bug); }
-.nav-st.bad i { background: var(--bug); box-shadow: 0 0 0 3px var(--bug-soft); }
-.nav-st:hover, .nav-st[aria-current="page"] { background: var(--bg); color: var(--text); }
-.nav-st.bad:hover { color: var(--bug); }
 .nav-railb { width: 36px; height: 36px; flex: none; display: grid; place-items: center; padding: 0; border: 0; border-radius: 10px; background: transparent; color: var(--text3); cursor: pointer; transition: background .12s, color .12s; }
 .nav-railb:hover { background: var(--bg); color: var(--text); }
 .nav-railb svg { width: 18px; height: 18px; transition: transform .2s; }
@@ -339,9 +330,6 @@ html[data-theme="dark"] .nav-t img { box-shadow: 0 0 0 1px var(--line); }
 .nav-tip[hidden] { display: none; }
 @media (min-width: 901px) {
   .app { transition: grid-template-columns .2s cubic-bezier(.2,0,0,1); }
-  /* «Stato» resta per il foglio del telefono: sul computer c'e' la riga in fondo; con il solo Stato il riquadro Yunoly sparisce */
-  .nav-i[data-view="status"] { display: none; }
-  .nav-g[data-g="yunoly"]:not(:has(> .nav-i:not([hidden]):not([data-view="status"]))) { display: none; }
   /* menu ridotto alle icone: le etichette compaiono passandoci sopra (.nav-tip) */
   body.rail .app { grid-template-columns: 68px minmax(0, 1fr); }
   body.rail .nav { padding-left: 10px; padding-right: 10px; }
@@ -353,8 +341,6 @@ html[data-theme="dark"] .nav-t img { box-shadow: 0 0 0 1px var(--line); }
   body.rail .nav-g > .nav-h:not([hidden]) { height: 1px; margin: 5px 6px; font-size: 0; gap: 0; background: var(--line); }
   body.rail .nav-h-ic { display: none; }
   body.rail .nav-end { flex-direction: column; margin-left: -10px; margin-right: -10px; padding: 8px 10px 12px; gap: 2px; }
-  body.rail .nav-st { flex: none; width: 100%; justify-content: center; padding: 0; }
-  body.rail .nav-st span { display: none; }
   body.rail .nav-railb { width: 100%; }
   body.rail .nav-railb svg { transform: scaleX(-1); }
 }
@@ -483,8 +469,6 @@ html[data-theme="dark"] .nav-t img { box-shadow: 0 0 0 1px var(--line); }
 .ntf[hidden] { display: none; }
 .ntf-h { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 2px 2px 0; }
 .ntf-h b { font-size: 15px; font-weight: 600; letter-spacing: -0.01em; }
-.ntf-ok { display: inline-flex; align-items: center; gap: 6px; color: var(--text3); font-size: 12px; }
-.ntf-ok i { width: 7px; height: 7px; border-radius: 50%; background: var(--ok); }
 .ntf-l { display: grid; gap: 8px; }
 .ntf-none { margin: 2px 2px 4px; color: var(--text3); font-size: 13.5px; }
 
