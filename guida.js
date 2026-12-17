@@ -7,8 +7,8 @@
   'use strict';
   const T = 'Guida di Muse';
   SUB[T] = 'Cosa dire a Muse per usare il Second brain e farti scrivere i piani.';
-  // le regole di stile (tag stile_piani) l'Architect le legge da `agenti` con il commit 7a94a37: true quando quella versione è online
-  const STYLE_ON = false;
+  // le regole di stile (tag stile_piani) l'Architect le legge da `agenti` con il commit 7a94a37, online dal 17 dic 2026 alle 6.09
+  const STYLE_ON = true;
   const TABS = [['ricorda', 'Ricordare'], ['piani', 'Piani'], ['stile', 'Stile dei piani'], ['controlli', 'Controlli ed email'], ['imposta', 'Impostare Muse']];
   const KEY = 'nf.admin.guide.tab';
   let tab = 'ricorda', MAIN = null;
