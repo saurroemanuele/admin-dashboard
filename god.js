@@ -551,6 +551,112 @@
   // ------------------------------------------------------------------ Clipping: la pipeline delle clip dal web che c'è già
   const WST = { queued: ['In coda', 'queued'], running: ['In corso', 'queued'], done: ['Riuscito', 'done'], failed: ['Non riuscito', 'bad'], cancelled: ['Annullato', 'no'] };
   const PLAT = { twitch: 'Twitch', kick: 'Kick', youtube: 'YouTube', drive: 'Google Drive', file: 'File', vimeo: 'Vimeo' };
+  // ------------------------------------------------------------------ Da dove si scaricano i video: tutte le fonti in un posto
+  // Fatti fissi (come si scarica, dove si usa, che link accetta) più i numeri veri del web: `platforms` di admin_api.webclip_stats
+  // (migrazione 20261218020000_webclip_fonti di VODcut); senza, gli ultimi 40 lavori del periodo. Se cambia una fonte, cambia qui.
+  const PLOGO = {
+    youtube: 'M23 7.2a3 3 0 0 0-2.1-2.1C19 4.6 12 4.6 12 4.6s-7 0-8.9.5A3 3 0 0 0 1 7.2 31 31 0 0 0 .5 12a31 31 0 0 0 .5 4.8 3 3 0 0 0 2.1 2.1c1.9.5 8.9.5 8.9.5s7 0 8.9-.5a3 3 0 0 0 2.1-2.1 31 31 0 0 0 .5-4.8 31 31 0 0 0-.5-4.8zM9.7 15V9l5.8 3-5.8 3z',
+    twitch: 'M4 2 2.5 6v14h5v3h3l3-3h4L22 15.5V2H4zm16 12.5-3 3h-5l-3 3v-3H5V4h15v10.5zM16 7h2v6h-2V7zm-5 0h2v6h-2V7z',
+    kick: 'M3 3h6v4h2V5h2V3h8v6h-2v2h-2v2h2v2h2v6h-8v-2h-2v-2H9v4H3V3z',
+    drive: 'M7.71 3.5 1.15 15l3.43 6 6.55-11.5L7.71 3.5zM9.73 15 6.3 21h13.12l3.43-6H9.73zm12.55-1L15.42 2H8.58l6.85 12h6.85z',
+  };
+  const GLOBE = 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM3 12h18M12 3c2.5 2.6 3.8 5.6 3.8 9s-1.3 6.4-3.8 9c-2.5-2.6-3.8-5.6-3.8-9S9.5 5.6 12 3z';
+  // dove si usa: 1 = sì, 'beta' = solo nella beta dell'app, 'soon' = quando Studio V3 va online, 0 = no
+  const WHERE = [['sito', 'Sito'], ['studio', 'Studio V3'], ['mcp', 'Agenti AI'], ['app', 'App per computer']];
+  const WSTATE = { 1: 'sì', beta: 'beta 1.7.10', soon: 'in arrivo' };
+  const WEB = { sito: 1, studio: 'soon', mcp: 1 };
+  const YTDLP = 'yt-dlp: sul server delle clip (Modal) per il web, sul computer di chi la usa per l’app.';
+  const SRC = [
+    { k: 'youtube', name: 'YouTube', how: 'yt-dlp', howL: YTDLP, links: ['youtube.com/watch?v=…', 'youtu.be/…', '/live/…, /shorts/…'], where: { ...WEB, app: 1 },
+      note: 'Dal server delle clip YouTube chiede di confermare che non siamo un bot. Strada decisa: proxy residenziale, in preparazione. Nell’app scarica il computer di chi la usa.',
+      limits: 'Video pubblici da 2 minuti a 6 ore. Niente live in corso, video privati o per abbonati.' },
+    { k: 'twitch', name: 'Twitch', how: 'yt-dlp', howL: YTDLP, links: ['twitch.tv/videos/… (la replica della live)'], where: { ...WEB, app: 1 },
+      note: 'Clip e link del canale non vanno: chi incolla quelli legge come trovare la replica. Twitch cancella le repliche dopo 7–60 giorni.',
+      limits: 'Da 2 minuti a 6 ore. Niente live in corso.' },
+    { k: 'kick', name: 'Kick', how: 'yt-dlp', howL: YTDLP, links: ['kick.com/<canale>/videos/…'], where: { ...WEB, app: 1 },
+      note: 'Pronto sul web come Twitch. Clip e link del canale non vanno.', limits: 'Da 2 minuti a 6 ore. Niente live in corso.' },
+    { k: 'drive', name: 'Google Drive', how: 'Link di Google', howL: 'Link di download ufficiale di Google, senza yt-dlp (engine/gdrive.py), sul server delle clip e nell’app.',
+      links: ['drive.google.com/file/d/…/view', 'open?id=…, uc?id=…, resourcekey'], where: { ...WEB, app: 'beta' },
+      note: 'Dal 17 dicembre. Il file deve essere condiviso con «Chiunque abbia il link»; le cartelle non vanno. Se un file si scarica troppe volte, Google lo blocca per qualche ora.',
+      limits: 'Sul web fino a 20 GB e 6 ore.' },
+    { k: 'file', name: 'File dal computer', how: 'Già sul computer', howL: 'Nessun download: l’app legge il file dal computer.', links: ['trascinato nell’app o con «Scegli un file»'], where: { app: 1 },
+      note: 'Sul sito e in Studio non si può ancora caricare un file (caricamenti grandi: da fare).' },
+    { k: 'altri', name: 'TikTok, Instagram e altri siti', how: 'yt-dlp', howL: 'yt-dlp nell’app, se sa aprire quel sito.', links: ['i link che yt-dlp sa aprire'], where: { app: 1 },
+      note: 'Solo nell’app e senza garanzie: dipende da yt-dlp. Sul web no.' },
+    { k: 'vimeo', name: 'Vimeo', how: '—', howL: 'yt-dlp non entra senza un account Vimeo.', links: ['vimeo.com/…'], where: {},
+      note: 'Da agosto 2026 Vimeo vuole un account anche per i video pubblici: non si scarica né dal web né dall’app. Dalla 1.7.10 l’app lo dice chiaro.' },
+  ];
+  function srcLogo(s, size) {
+    const z = size || 36, box = el('span', { class: 'gd-logo gd-srclogo', style: 'width:' + z + 'px;height:' + z + 'px', 'aria-hidden': 'true' });
+    if (PLOGO[s.k]) { const sv = svgEl('svg', { width: Math.round(z * 0.5), height: Math.round(z * 0.5), viewBox: '0 0 24 24', fill: 'currentColor' }); sv.append(svgEl('path', { d: PLOGO[s.k] })); box.append(sv); }
+    else if (s.k === 'file') box.append(svgPath(IC.up, Math.round(z * 0.48)));
+    else if (s.k === 'altri') box.append(svgPath(GLOBE, Math.round(z * 0.5), 1.8));
+    else box.append('V');
+    return box;
+  }
+  // numeri del web per una fonte; senza la migrazione si contano gli ultimi 40 lavori (la lista è dal più nuovo)
+  function srcNums(k) {
+    const W2 = G.wc || {};
+    if (W2.platforms && typeof W2.platforms === 'object') return Object.assign({ n: 0, ok: 0, failed: 0, ok_all: 0 }, W2.platforms[k] || {}, { full: true });
+    const js = (W2.list || []).filter((j) => j.platform === k), last = (st) => { const x = js.find((j) => j.status === st); return x ? x.created_at : null; };
+    const f = js.find((j) => j.status === 'failed' && j.error);
+    return { n: js.length, ok: js.filter((j) => j.status === 'done').length, failed: js.filter((j) => j.status === 'failed').length, last: js[0] ? js[0].created_at : null,
+      last_ok: last('done'), last_fail: last('failed'), last_err: f ? f.error : null, full: false };
+  }
+  function srcState(s, P) {
+    if (!s.where.sito && !s.where.app) return ['Non si scarica', 'bad'];
+    if (!s.where.sito) return ['Solo app', 'no'];
+    if (!P.n) return P.ok_all || P.last_ok ? ['Nessun lavoro', 'no'] : s.k === 'drive' ? ['Nuovo', 'new'] : ['Mai usato', 'no'];
+    if (!P.ok && P.failed >= 3) return ['Bloccato', 'bad'];
+    if (P.ok && (!P.last_fail || P.last_ok >= P.last_fail || P.ok / Math.max(1, P.ok + P.failed) >= 0.5)) return ['Funziona', 'done'];
+    return ['Da guardare', 'wait'];
+  }
+  const whereShort = (w) => (w.sito && w.app ? (w.app === 'beta' ? 'Web · app in beta' : 'Web e app') : w.sito ? 'Web' : w.app ? 'Solo app' : 'Da nessuna parte');
+  function srcRow(s) {
+    const P = srcNums(s.k), [lab, cls] = srcState(s, P);
+    return el('button', { class: 'gd-mrow', type: 'button', onclick: () => sourceSheet(s), 'aria-label': s.name + ': ' + lab + ', apri i dettagli' },
+      el('span', { class: 'gd-mname' }, srcLogo(s), el('span', null, el('b', null, s.name), el('small', null, s.links[0]))),
+      el('span', { class: 'gd-mc', 'data-l': 'Come' }, s.how),
+      el('span', { class: 'gd-mc', 'data-l': 'Dove' }, whereShort(s.where)),
+      el('span', { class: 'gd-mc', 'data-l': 'Dal web · ' + G.days + ' g' }, !s.where.sito ? '—' : P.n ? num(P.n) + ' · ' + pct(P.ok, P.ok + P.failed) : '0'),
+      el('span', { class: 'gd-mst' }, pill(lab, cls)),
+      el('span', { class: 'gd-chev', 'aria-hidden': 'true' }));
+  }
+  function paneSources(W2) {
+    const head = el('div', { class: 'gd-mrow gd-mhd', 'aria-hidden': 'true' }, el('span', null, 'Da dove si scaricano i video'), el('span', null, 'Come'), el('span', null, 'Dove'),
+      el('span', null, 'Dal web · ' + G.days + ' g'), el('span', null, 'Stato'), el('span'));
+    return [el('div', { class: 'card gd-mlist gd-srcs' }, head, ...SRC.map(srcRow),
+      W2.platforms ? null : el('p', { class: 'gd-foot gd-srcfoot' }, 'Numeri degli ultimi 40 lavori del periodo: per contarli tutti serve la migrazione 20261218020000_webclip_fonti.'))];
+  }
+  // dettagli di una fonte in una finestra: cosa accetta, come si scarica, dove si usa, numeri, ultimo errore, ultimi lavori
+  function sourceSheet(s) {
+    const P = srcNums(s.k), [lab, cls] = srcState(s, P), web = !!s.where.sito;
+    const close = () => { bg.remove(); document.removeEventListener('keydown', esc); };
+    const esc = (e) => { if (e.key === 'Escape') close(); };
+    document.addEventListener('keydown', esc);
+    const jobs = (G.wc && G.wc.list || []).filter((j) => j.platform === s.k).slice(0, 10);
+    const bg = el('div', { class: 'modal-bg', onclick: (e) => { if (e.target === bg) close(); } },
+      el('div', { class: 'modal gd-modal gd-msheet', role: 'dialog', 'aria-modal': 'true', 'aria-label': s.name },
+        el('div', { class: 'row gd-mshead' }, srcLogo(s, 40), el('div', { class: 'grow' }, el('h2', null, s.name), el('small', null, s.how)), pill(lab, cls),
+          el('button', { class: 'btn', type: 'button', 'aria-label': 'Chiudi', onclick: close })),
+        el('p', { class: 'gd-why' + (cls === 'bad' ? ' bad' : cls === 'done' || cls === 'new' ? ' info' : '') }, s.note),
+        el('div', { class: 'gd-chips' }, ...WHERE.map(([k, l]) => el('span', { class: 'gd-chip' + (s.where[k] ? '' : ' off') }, l + ' · ' + (WSTATE[s.where[k]] || 'no')))),
+        el('div', { class: 'gd-facts' },
+          el('div', { class: 'gd-fact' }, el('span', null, 'Link che accetta'), lines(s.links)),
+          el('div', { class: 'gd-fact' }, el('span', null, 'Come si scarica'), lines([s.howL])),
+          el('div', { class: 'gd-fact' }, el('span', null, 'Dal web · ' + G.days + ' g'), lines(!web ? ['Non passa dal web'] : [P.n ? num(P.n) + ' lavori · ' + pct(P.ok, P.ok + P.failed) + ' riusciti' : 'Nessun lavoro',
+            P.full ? num(P.ok_all) + ' riusciti da sempre' : 'ultimi 40 lavori'])),
+          el('div', { class: 'gd-fact' }, el('span', null, 'Ultimi'), lines(!web ? ['—'] : ['Riuscito · ' + (P.last_ok ? when(P.last_ok) : 'mai'), 'Non riuscito · ' + (P.last_fail ? when(P.last_fail) : 'mai')]))),
+        s.limits ? el('p', { class: 'gd-srclim' }, s.limits) : null,
+        web && P.last_err ? el('h3', { class: 'gd-h3' }, 'Ultimo errore che ha letto chi usa il sito') : null,
+        web && P.last_err ? el('p', { class: 'gd-srcerr' }, String(P.last_err)) : null,
+        web ? el('h3', { class: 'gd-h3' }, 'Ultimi lavori') : null,
+        web ? table([['Quando'], ['Stato'], ['Video', 'num'], ['Clip', 'num'], ['Errore']],
+          jobs.map((j) => { const [l, c] = WST[j.status] || [j.status, 'no']; return el('tr', null, td(when(j.created_at)), td(pill(l, c)), td(dur(j.duration), 'num'), td(num(j.clips), 'num'), td(j.error || '')); }),
+          { empty: 'Nessun lavoro da ' + s.name + ' nel periodo' }) : null));
+    document.body.append(bg);
+    const x = bg.querySelector('button[aria-label="Chiudi"]'); if (x) x.focus();
+  }
   function paneClip() {
     const W2 = G.wc; if (!W2) return loading();
     const cost = (+W2.ai_usd || 0) + (+W2.server_usd || 0);
@@ -558,6 +664,7 @@
     const bad = W2.done + W2.failed && W2.failed / (W2.done + W2.failed) > 0.2;
     return [
       W2.paused ? el('div', { class: 'err' }, 'Clip dal web in pausa (webclip_paused).') : null,
+      ...paneSources(W2),
       stats([['Lavori', num(W2.jobs), num(W2.users) + ' persone'], ['Riusciti', pct(W2.done, W2.done + W2.failed), num(W2.failed) + ' non riusciti', bad ? 'warn' : ''],
         ['In corso', num(W2.running), W2.avg_min != null ? 'media ' + String(W2.avg_min).replace('.', ',') + ' min' : null], ['Ore di video', String(W2.video_hours || 0).replace('.', ','), num(W2.credits) + ' crediti'],
         ['Costo', usd(cost), 'AI ' + usd(W2.ai_usd) + ' · server ' + usd(W2.server_usd)], ['Spesa del mese', usd(W2.month_usd), capPct + '% di ' + usd(W2.cap_usd), capPct >= 90 ? 'warn' : '']]),

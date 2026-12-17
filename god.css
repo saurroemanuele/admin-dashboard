@@ -73,6 +73,14 @@
 .gd-logo { flex: none; display: grid; place-items: center; border-radius: 10px; background: var(--bg2); border: 1px solid var(--line); color: var(--text2); font-size: 12.5px; font-weight: 700; letter-spacing: .02em; }
 .gd-logo.img { background: #0b0b0d; border-color: #0b0b0d; }
 .gd-logo img { display: block; object-fit: contain; }
+/* Clipping › da dove si scaricano i video: stessa lista dei modelli, icone a una tinta */
+.gd-srcs { margin-bottom: 0; }
+.gd-srclogo { color: var(--text); }
+.gd-srclogo svg { display: block; }
+.gd-srcfoot { margin: 6px 14px 10px; }
+.gd-chip.off { color: var(--text3); background: none; border-style: dashed; }
+.gd-srclim { margin: 0; color: var(--text2); font-size: 13px; line-height: 1.5; }
+.gd-srcerr { margin: 0; padding: 10px 14px; border-radius: 12px; background: var(--bg2); border: 1px solid var(--line); font-size: 13px; line-height: 1.45; }
 /* ricerca e filtri sopra la lista dei modelli */
 .gd-mtools { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 .gd-mq.search { flex: 1 1 260px; width: auto; max-width: 420px; }
