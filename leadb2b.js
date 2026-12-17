@@ -7,6 +7,9 @@
 //  - Lead: le aziende trovate con il voto dell'AI; approva, scarta, rivaluta, «non scrivere mai»
 //  - Invio: interruttore degli invii (si accende con la nota dell'ok legale e l'informativa), invio a una campagna di lemlist, numeri, regole
 //  - Paesi: le regole per paese (A si scrive, B solo a mano, C serve il consenso), con la fonte
+// LinkedIn (server v3, 17 dic 2026, Emanuele: «diamo la possibilità anche di impostarlo nel pannello perché serve per generare lead b2b»): una ricerca può
+// leggere le pagine aziendali di LinkedIn (settore, dipendenti, sede; mai persone) e tenere solo le aziende con i dipendenti scelti. Si accende in Regole
+// (o dalla finestra della ricerca), con l'attore di Apify che le legge.
 // Server: funzione `lead-b2b` (VODcut, ramo feature/lead-b2b), sempre dopo admin_api.panel_gate. Avvio di una ricerca, accensione degli invii
 // e invio vogliono il codice degli ultimi 15 minuti (il server lo chiede, la finestra del codice la apre call()).
 // Testi dal database e da Google Maps: sempre con el() (nodi di testo), link solo https.
@@ -20,7 +23,7 @@
     B: ['Solo a mano', 'new', 'Si salvano le aziende senza email: le contatti tu.'],
     C: ['Serve il consenso', 'no', 'Non si cerca e non si scrive.'],
   };
-  const SST = { bozza: ['Bozza', 'no'], in_corso: ['In corso', 'queued'], importa: ['Importo', 'queued'], pronta: ['Pronta', 'done'], errore: ['Errore', 'bad'], annullata: ['Fermata', 'no'] };
+  const SST = { bozza: ['Bozza', 'no'], in_corso: ['In corso', 'queued'], importa: ['Importo', 'queued'], pronta: ['Pronta', 'done'], errore: ['Errore', 'bad'], annullata: ['Fermata', 'no'], linkedin: ['LinkedIn', 'queued'] };
   const CST = {
     nuovo: ['Da decidere', 'new'], approvato: ['Approvata', 'queued'], scartato: ['Scartata', 'no'], in_campagna: ['In campagna', 'queued'],
     risposto: ['Ha risposto', 'done'], interessato: ['Interessata', 'done'], non_ora: ['Non ora', 'no'], no: ['Non interessata', 'no'],
@@ -50,6 +53,8 @@
     apify_failed: 'Apify non ha finito il lavoro: riprova o guarda la run su Apify.',
     no_targets: 'Prima scrivi chi cerchi.', ai_key: 'Manca la chiave di Anthropic: scrivi le frasi tu.', ai_down: 'L’AI non risponde. Riprova o scrivi le frasi tu.',
     bad_app: 'Questa app non c’è più: scegline un’altra.', bad_op: 'Il server non sa ancora farlo: va aggiornata la funzione «lead-b2b».',
+    li_off: 'LinkedIn è spento: accendilo in Invio › Regole o togli LinkedIn dalla ricerca.', bad_size: 'Dipendenti: il primo numero non può superare il secondo.',
+    li_budget: 'Il budget è finito prima di LinkedIn: alcune aziende sono rimaste senza i dati di LinkedIn.',
   };
   const why = (e) => ERR[(e && e.code) || ''] || ERR.server;
   const pref = (k, d) => { try { return localStorage.getItem('nf.admin.b2b.' + k) ?? d; } catch (e) { return d; } };
@@ -73,7 +78,13 @@
   const searches = () => (LB.d && LB.d.searches) || [];
   const count = (s) => (((LB.d && LB.d.counts) || []).find((x) => x.status === s) || {}).n || 0;
   const total = () => ((LB.d && LB.d.counts) || []).reduce((a, x) => a + x.n, 0);
-  const running = (s) => s.status === 'in_corso' || s.status === 'importa';
+  const running = (s) => s.status === 'in_corso' || s.status === 'importa' || s.status === 'linkedin';
+  // LinkedIn: server v3; dipendenti scritti come su LinkedIn («11–50», «10.001+»)
+  const liV = () => !!LB.d && (LB.d.v || 0) >= 3;
+  const liActors = () => (LB.d && LB.d.li) || [];
+  const per1k = (a) => a ? usd(a.item * 1000).replace(/,00 \$$/, ' $') + ' ogni 1.000 aziende' : '';
+  const sizeTxt = (a, b) => a == null ? '' : b == null ? num(a) + '+' : a === b ? num(a) : num(a) + '–' + num(b);
+  const SIZE_FROM = [2, 11, 51, 201, 501, 1001, 5001, 10001], SIZE_TO = [10, 50, 200, 500, 1000, 5000, 10000];
   const seg = (list, cur, set, label) => el('div', { class: 'seg', role: 'group', 'aria-label': label },
     ...list.map(([k, l, n]) => el('button', { type: 'button', 'aria-pressed': String(cur === k), onclick: () => { if (cur !== k) set(k); } }, l, n ? el('i', null, num(n)) : null)));
   const kpi = (v, l, cls) => el('div', { class: 'lb-kpi' + (cls ? ' ' + cls : '') }, el('b', null, v), el('span', null, l));
@@ -236,13 +247,18 @@
       w.top(s.name),
       el('div', { class: 'lb-chips' }, pill(ss[0], ss[1]), ...s.countries.map((c) => el('span', { class: 'chip' }, cname(c)))),
       s.error ? el('div', { class: 'lb-warn' }, ERR[s.error] || s.error) : null,
+      s.status === 'linkedin' ? el('p', { class: 'lb-note' }, 'Google Maps ha finito: ora LinkedIn legge le pagine aziendali. Il voto dell’AI arriva dopo.') : null,
       el('section', { class: 'lb-sec' }, el('h3', null, 'Cosa cerca'),
         dl([['Per', apps().length > 1 ? appName(s.app_id) : null], ['Chi', s.targets.map(tLabel).join(', ')], ['Frasi', s.terms.join(' · ')], ['Paesi', s.countries.map(cname).join(', ')],
-          ['Zone', (s.places || []).join(', ')], ['In parole tue', s.note], ['Quante al massimo', num(s.max_places)], ['Voto minimo', s.min_score + ' su 10']])),
+          ['Zone', (s.places || []).join(', ')], ['In parole tue', s.note], ['Quante al massimo', num(s.max_places)], ['Voto minimo', s.min_score + ' su 10'],
+          ['LinkedIn', s.linkedin ? 'Sì' + (s.size_min != null || s.size_max != null ? ' · ' + (s.size_max == null ? 'da ' + num(s.size_min) : s.size_min == null ? 'fino a ' + num(s.size_max)
+            : num(s.size_min) + '–' + num(s.size_max)) + ' dipendenti' : '') : null]])),
       el('section', { class: 'lb-sec' }, el('h3', null, 'Numeri'),
         dl([['Budget', usd(s.budget_usd)], ['Stima', s.est_usd != null ? usd(s.est_usd) : null], ['Spesa vera', s.status === 'bozza' ? null : usd(s.spent_usd)],
           ['Luoghi letti', s.status === 'bozza' ? null : num(s.found)], ['Aziende nuove', s.status === 'bozza' ? null : num(s.imported)],
-          ['Con email', s.status === 'bozza' ? null : num(s.with_email)], ['Creata', when(s.created_at)], ['Partita', s.started_at ? when(s.started_at) : null],
+          ['Con email', s.status === 'bozza' ? null : num(s.with_email)],
+          ['Trovate su LinkedIn', s.linkedin && s.status !== 'bozza' && s.li_asked ? num(s.li_found) + ' su ' + num(s.li_asked) : null],
+          ['Creata', when(s.created_at)], ['Partita', s.started_at ? when(s.started_at) : null],
           ['Finita', s.finished_at ? when(s.finished_at) : null]])),
       msg,
       el('div', { class: 'row wrap' },
@@ -256,7 +272,13 @@
   function startAsk(s) {
     const B = s.countries.filter((c) => ruleOf(c).tier === 'B').map(cname);
     return askOk('Parte su Apify: al massimo ' + usd(s.budget_usd) + (s.est_usd != null ? ' (stima ' + usd(s.est_usd) + ')' : '') + '.'
+      + (s.linkedin ? ' Dopo Google Maps legge le pagine aziendali di LinkedIn.' : '')
       + (B.length ? ' In ' + B.join(', ') + ' si salvano le aziende senza email.' : ''), { title: 'Avviare «' + s.name + '»?', ok: 'Avvia' });
+  }
+  // accendere LinkedIn per tutte le ricerche (Regole o finestra della ricerca)
+  function liAsk() {
+    return askOk('Le ricerche potranno leggere le pagine aziendali di LinkedIn con un attore di Apify: settore, dipendenti, sede, anno e descrizione. Mai persone, nessun account LinkedIn. '
+      + 'I termini di LinkedIn vietano lo scraping: è tra le domande per l’avvocato.', { title: 'Accendere LinkedIn?', ok: 'Accendi' });
   }
   function openLeads(f) {
     Object.assign(LB.lf, { status: 'nuovo', search: '', country: '', min: '', q: '' }, f);
@@ -282,6 +304,7 @@
       app: s && s.app_id && A.some((a) => a.id === s.app_id) ? s.app_id : A.some((a) => a.id === saved) ? saved : A[0].id,
       targets: s ? [...s.targets] : [], terms: s ? [...s.terms] : [], countries: s ? s.countries.filter((c) => ruleOf(c).tier !== 'C') : [],
       places: s ? [...(s.places || [])] : [], ideas: [],
+      li: !!(s && s.linkedin), smin: s && s.size_min != null ? s.size_min : null, smax: s && s.size_max != null ? s.size_max : null,
     };
     const AI = !!(LB.d && LB.d.keys && LB.d.keys.ai) && (LB.d.v || 0) >= 2;
     const w = win('Cosa cerchi', 'lb-edit');
@@ -397,13 +420,46 @@
     }
     const places = chipInput(V.places, 10, 80, 'Aggiungi una città o una zona', 'Facoltative. Ogni zona è una ricerca in più in ogni paese.', () => quoteSoon());
 
+    // LinkedIn: pagine aziendali dopo Google Maps, con i dipendenti voluti (server v3)
+    const liBox = el('div', { class: 'lb-li' });
+    const optN = (n, first) => el('option', { value: n == null ? '' : String(n) }, n == null ? first : num(n));
+    const dFrom = el('select', { class: 'search', 'aria-label': 'Dipendenti da' }, optN(null, 'Qualsiasi'), ...SIZE_FROM.map((n) => optN(n)));
+    const dTo = el('select', { class: 'search', 'aria-label': 'Dipendenti fino a' }, optN(null, 'Qualsiasi'), ...SIZE_TO.map((n) => optN(n)));
+    dFrom.value = V.smin == null ? '' : String(V.smin); dTo.value = V.smax == null ? '' : String(V.smax);
+    if (V.smin != null && dFrom.value !== String(V.smin)) { dFrom.append(optN(V.smin)); dFrom.value = String(V.smin); }
+    if (V.smax != null && dTo.value !== String(V.smax)) { dTo.append(optN(V.smax)); dTo.value = String(V.smax); }
+    const onSize = () => { V.smin = dFrom.value ? +dFrom.value : null; V.smax = dTo.value ? +dTo.value : null; say(V.smin != null && V.smax != null && V.smin > V.smax ? ERR.bad_size : ''); };
+    dFrom.addEventListener('change', onSize); dTo.addEventListener('change', onSize);
+    function paintLi() {
+      const on = !!st().li_on, A = liActors().find((a) => a.id === st().li_actor) || liActors()[0];
+      const sw = el('button', { class: 'tgl lb-tgl', type: 'button', role: 'switch', 'aria-checked': String(V.li && on), disabled: on ? null : true,
+        onclick: () => { V.li = !V.li; paintLi(); quoteSoon(); } },
+        el('span', null, 'Completa con LinkedIn',
+          el('small', null, 'Settore, dipendenti e sede dalla pagina aziendale, prima del voto dell’AI. Mai persone.' + (A ? ' Circa ' + per1k(A) + '.' : ''))),
+        el('i', { 'aria-hidden': 'true' }));
+      rc(liBox, sw,
+        !on ? el('div', { class: 'lb-fh' }, el('span', { class: 'lb-help' }, 'LinkedIn è spento per tutte le ricerche.'),
+          el('button', { class: 'btn sm', type: 'button', onclick: liTurnOn }, 'Accendi LinkedIn')) : null,
+        on && V.li ? el('div', { class: 'lb-fld' }, el('span', null, 'Dipendenti'),
+          el('div', { class: 'lb-2' }, el('label', { class: 'fld lb-fld' }, el('small', { class: 'lb-help' }, 'Da'), dFrom), el('label', { class: 'fld lb-fld' }, el('small', { class: 'lb-help' }, 'Fino a'), dTo)),
+          el('small', { class: 'lb-help' }, 'Fuori da questi numeri l’azienda si scarta da sola. Se LinkedIn non dice quanti sono, resta.')) : null);
+    }
+    async function liTurnOn(e) {
+      const b = e.currentTarget;
+      if (!(await liAsk())) return;
+      b.disabled = true;
+      try { await call('settings_save', { li_on: true }); LB.d.settings.li_on = true; V.li = true; toast('LinkedIn acceso'); paintLi(); quoteSoon(); }
+      catch (er) { say(why(er)); b.disabled = false; }
+    }
+
     const maxP = el('input', { class: 'search', type: 'number', inputmode: 'numeric', min: '10', max: '5000', step: '10', value: String(s ? s.max_places : 300) });
     const budget = el('input', { class: 'search', type: 'number', inputmode: 'decimal', min: '1', max: '500', step: '1', value: String(s ? s.budget_usd : 10) });
     const minS = el('select', { class: 'search' }, ...Array.from({ length: 11 }, (_, i) => el('option', { value: String(i) }, i === 0 ? 'Nessuno' : i + ' su 10')));
     minS.value = String(s ? s.min_score : 6);
 
     const collect = () => ({ id: !isNew && s ? s.id : null, app: V.app, name: name.value.trim() || autoName(), targets: V.targets, terms: V.terms, countries: V.countries,
-      places: V.places, max_places: +maxP.value || 300, budget_usd: +budget.value || 10, min_score: +minS.value, note: note.value.trim() || null });
+      places: V.places, max_places: +maxP.value || 300, budget_usd: +budget.value || 10, min_score: +minS.value, note: note.value.trim() || null,
+      ...(liV() ? { linkedin: V.li && !!st().li_on, size_min: V.li ? V.smin : null, size_max: V.li ? V.smax : null } : {}) });
     let qn = 0, qTo = 0;
     function quoteSoon() { clearTimeout(qTo); qTo = setTimeout(doQuote, 400); }
     async function doQuote() {
@@ -415,7 +471,8 @@
         if (me !== qn) return;
         const q = r.quote, over = q.usd > v.budget_usd;
         rc(est, el('b', null, 'Fino a ' + num(q.places) + ' luoghi'), el('span', null, ' · ' + num(q.runs) + (q.runs === 1 ? ' ricerca' : ' ricerche') + ' su Apify · al massimo '),
-          el('b', { class: over ? 'lb-bad' : '' }, usd(q.usd)), over ? el('span', { class: 'lb-bad' }, ', più del budget') : null);
+          el('b', { class: over ? 'lb-bad' : '' }, usd(q.usd)), q.li_usd > 0 ? el('span', null, ' (LinkedIn ' + usd(q.li_usd) + ')') : null,
+          over ? el('span', { class: 'lb-bad' }, ', più del budget') : null);
       } catch (e) { if (me === qn) rc(est, el('span', { class: 'lb-bad' }, why(e))); }
     }
     [maxP, budget].forEach((i) => i.addEventListener('input', quoteSoon));
@@ -427,6 +484,7 @@
       if (!v.countries.length) { say(ERR.no_countries); where.focus(); return null; }
       if (v.max_places < 10 || v.max_places > 5000) { say('Le aziende vanno da 10 a 5.000.'); maxP.focus(); return null; }
       if (v.budget_usd < 1 || v.budget_usd > 500) { say('Il budget va da 1 a 500 $.'); budget.focus(); return null; }
+      if (v.linkedin && v.size_min != null && v.size_max != null && v.size_min > v.size_max) { say(ERR.bad_size); dFrom.focus(); return null; }
       return v;
     };
     const save = async (andStart, btn) => {
@@ -449,7 +507,7 @@
     const sec = (title, ...kids) => el('section', { class: 'lb-sec lb-fsec' }, title ? el('h3', null, title) : null, ...kids);
     const sub = A.length > 1 ? null : el('small', null, 'Per ' + appName(V.app));
 
-    paintApp(); paintQuick(); paintIdeas(); paintCQuick(); paintName();
+    paintApp(); paintQuick(); paintIdeas(); paintCQuick(); paintName(); if (liV()) paintLi();
     rc(w.box,
       w.top(isNew ? 'Nuova ricerca' : 'Modifica la ricerca', sub),
       el('div', { class: 'lb-form' },
@@ -457,6 +515,7 @@
           fld('Il cliente giusto, in parole tue', note, 'Facoltativo. Lo legge l’AI che suggerisce le frasi e dà il voto alle aziende.')),
         sec('Frasi da cercare su Google Maps', el('div', { class: 'lb-fh' }, el('span', { class: 'lb-help' }, 'Apify cerca queste frasi in ogni paese.'), aiBtn), terms.node, ideas, aiNote),
         sec('Dove', where.node, cQuick, el('div', { class: 'lb-fld' }, el('span', null, 'Città o zone'), places.node)),
+        liV() ? sec('LinkedIn', liBox) : null,
         sec('Quanto', el('div', { class: 'lb-3' }, fld('Aziende al massimo', maxP), fld('Budget ($)', budget, 'Apify si ferma lì.'), fld('Voto minimo', minS, 'Per la lista dei lead.'))),
         sec(null, fld('Nome della ricerca', name, 'Facoltativo: se lo lasci vuoto si usa quello in grigio.')),
         msg),
@@ -622,7 +681,8 @@
       scoreTag(r),
       el('button', { class: 'lb-lmain', type: 'button', onclick: () => leadWin(r.id) },
         el('b', null, r.name),
-        el('small', null, [r.category, [r.city, cname(r.country)].filter(Boolean).join(', '), r.domain].filter(Boolean).join(' · ')),
+        el('small', null, [r.category, [r.city, cname(r.country)].filter(Boolean).join(', '), r.domain, r.li_size_min != null ? sizeTxt(r.li_size_min, r.li_size_max) + ' dipendenti' : null]
+          .filter(Boolean).join(' · ')),
         r.score_why ? el('small', { class: 'lb-why' }, r.score_why) : null),
       el('span', { class: 'lb-tags' },
         r.tier !== 'A' ? pill(TIER[r.tier] ? TIER[r.tier][0] : r.tier, 'no') : mails ? el('span', { class: 'chip' }, mails === 1 ? '1 email' : mails + ' email') : pill('Senza email', 'no'),
@@ -661,6 +721,7 @@
       el('div', { class: 'lb-scorebox' }, scoreTag(r), el('p', { class: 'lb-lead' }, r.score == null ? (r.score_why || 'Il voto arriva tra poco.') : r.score_why || '')),
       dl([['Categoria', r.category], ['Città', r.city], ['Sito', r.website ? extA(r.domain || r.website, r.website, 'lb-link') : null],
         ['Fonte', r.source_url ? extA('Google Maps', r.source_url, 'lb-link') : 'Google Maps'], ['Trovata', when(r.created_at)], ['Ultima novità', r.last_event_at ? when(r.last_event_at) : null]]),
+      liSec(r),
       el('section', { class: 'lb-sec' }, el('h3', null, 'Email'),
         C.length ? el('div', { class: 'lb-mails' }, ...C.map((k) => {
           const v = VERIFY[k.verify] || VERIFY.da_verificare;
@@ -674,6 +735,19 @@
         el('span', { class: 'grow' }),
         canPick(r) && r.status !== 'scartato' ? set('scartato', 'Scarta') : null,
         canPick(r) && r.status !== 'approvato' ? set('approvato', 'Approva') : null));
+  }
+
+  // dati dalla pagina aziendale di LinkedIn (testo dell'azienda: solo come testo)
+  const LIS = { attesa: 'La pagina LinkedIn arriva tra poco.', in_corso: 'LinkedIn la sta leggendo.', non_trovata: 'Pagina LinkedIn non trovata.',
+    errore: 'LinkedIn non ha risposto per questa azienda.', saltata: 'Non cercata su LinkedIn (budget finito o LinkedIn spento).' };
+  function liSec(r) {
+    if (!r.li_status && !r.li_url) return null;
+    const page = r.li_url ? extA('Pagina aziendale', r.li_url, 'lb-link') : null;
+    if (r.li_status !== 'ok') return el('section', { class: 'lb-sec' }, el('h3', null, 'LinkedIn'), el('p', { class: 'lb-note' }, LIS[r.li_status] || ''), page ? dl([['Pagina', page]]) : null);
+    return el('section', { class: 'lb-sec' }, el('h3', null, 'LinkedIn'),
+      dl([['Settore', r.li_industry], ['Dipendenti', r.li_size_min != null ? sizeTxt(r.li_size_min, r.li_size_max) : null], ['Sede', r.li_hq], ['Fondata', r.li_founded ? String(r.li_founded) : null],
+        ['Pagina', page]]),
+      r.li_desc ? el('p', { class: 'lb-txt lb-desc' }, r.li_desc) : null);
   }
 
   // ------------------------------------------------------------------ invio
@@ -794,21 +868,32 @@
     const ret = el('input', { class: 'search', type: 'number', inputmode: 'numeric', min: '1', max: '36', value: String(s.retention_months || 12) });
     const mx = el('input', { class: 'search', type: 'number', inputmode: 'numeric', min: '1', max: '200', value: String(s.max_send || 50) });
     const cap = el('input', { class: 'search', type: 'number', inputmode: 'numeric', min: '1', max: '2000', value: String(s.month_cap_usd || 100) });
+    // LinkedIn (server v3): acceso o spento per tutte le ricerche, e chi legge le pagine
+    const liOn = el('input', { type: 'checkbox', checked: s.li_on ? true : null });
+    const liSel = el('select', { class: 'search' }, ...liActors().map((a) => el('option', { value: a.id }, a.label + ' · circa ' + per1k(a))));
+    if (s.li_actor) liSel.value = s.li_actor;
     const msg = el('p', { class: 'lb-err', role: 'alert' });
     const fld = (label, input, hint) => el('label', { class: 'fld lb-fld' }, el('span', null, label), input, hint ? el('small', { class: 'lb-help' }, hint) : null);
     const save = el('button', { class: 'btn primary sm', type: 'button', onclick: async () => {
       const u = link.value.trim();
       if (u && !/^https:\/\/\S{3,}$/.test(u)) { msg.textContent = ERR.bad_link; link.focus(); return; }
       if (!u && s.send_on) { msg.textContent = 'Con gli invii accesi l’informativa serve: prima spegni gli invii.'; link.focus(); return; }
+      if (liV() && liOn.checked && !s.li_on && !(await liAsk())) return;
       save.disabled = true; msg.textContent = '';
-      try { await call('settings_save', { privacy_url: u || null, retention_months: +ret.value, max_send: +mx.value, month_cap_usd: +cap.value }); toast('Salvato'); await reload(); }
-      catch (e) { msg.textContent = why(e); save.disabled = false; }
+      try {
+        await call('settings_save', Object.assign({ privacy_url: u || null, retention_months: +ret.value, max_send: +mx.value, month_cap_usd: +cap.value },
+          liV() ? { li_on: liOn.checked, li_actor: liSel.value || 'meka' } : {}));
+        toast('Salvato'); await reload();
+      } catch (e) { msg.textContent = why(e); save.disabled = false; }
     } }, 'Salva');
     return el('section', { class: 'card lb-card' }, el('h2', null, 'Regole'),
       el('div', { class: 'lb-form' },
         fld('Informativa per i lead', link),
         el('div', { class: 'lb-3' }, fld('Chi non risponde si cancella dopo (mesi)', ret), fld('Aziende per invio', mx), fld('Tetto su Apify al mese ($)', cap)),
         el('p', { class: 'lb-note' }, 'Chi risponde resta 36 mesi dall’ultimo contatto. Dei disiscritti resta solo un’impronta, mai l’indirizzo.'),
+        liV() ? el('div', { class: 'lb-lirule' },
+          el('label', { class: 'lb-check' }, liOn, el('span', null, 'Le ricerche possono usare LinkedIn: settore, dipendenti e sede dalle pagine aziendali. Mai persone, nessun account LinkedIn.')),
+          fld('Chi legge le pagine (su Apify)', liSel, 'Meka controlla che il sito sulla pagina sia quello dell’azienda. Con Glasswing le aziende non trovate non si pagano.')) : null,
         msg),
       el('div', { class: 'row' }, el('span', { class: 'grow' }), save));
   }

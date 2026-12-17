@@ -206,3 +206,11 @@ button.lb-row:hover { background: var(--hover); }
   .lb-tbar .lb-chipin-i { flex-basis: 160px; }
 }
 @media (prefers-reduced-motion: reduce) { .lb-det > summary::before { transition: none; } }
+
+/* LinkedIn (pagine aziendali): interruttore nella finestra della ricerca, dipendenti, dati nella finestra dell'azienda, regola */
+.lb-li { display: grid; gap: 10px; }
+.lb-li .tgl { padding: 0; min-height: 44px; }
+.lb-li .tgl[disabled] { opacity: .55; cursor: not-allowed; }
+.lb-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.lb-desc { color: var(--text2); }
+.lb-lirule { display: grid; gap: 10px; padding-top: 12px; border-top: 1px solid var(--line); }
