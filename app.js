@@ -53,7 +53,7 @@ const NFC = (() => {
   };
 })();
 // letture da tenere in cache; le letture di dettaglio passano sempre dal server; tutto il resto e' una modifica (svuota la cache)
-const CACHE_READ = new Set(['me', 'overview', 'today', 'users', 'reports', 'status', 'money', 'releases', 'team', 'audit', 'creators', 'studio', 'apps', 'app', 'yunoly_leads', 'growth', 'funnel', 'drip', 'webtest', 'god', 'god_panels', 'webclip']);
+const CACHE_READ = new Set(['me', 'overview', 'today', 'users', 'reports', 'status', 'money', 'releases', 'team', 'audit', 'creators', 'studio', 'apps', 'app', 'yunoly_leads', 'growth', 'funnel', 'drip', 'webtest', 'god', 'god_panels', 'webclip', 'feedback']);
 const CACHE_PASS = new Set(['user_detail', 'report_detail', 'report_replies', 'users_audience', 'mail_preview']);
 function cacheKind(fn, arg) {
   if (fn === 'catalog') return arg && arg.op === 'list' ? 'read' : 'write';
