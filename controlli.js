@@ -41,6 +41,8 @@
     no_job: 'Prima collega il lavoro con il codice NF.', nothing: 'Non c’è niente da salvare.', bad_input: 'Controlla i campi.',
     no_perm: 'Solo il proprietario può usare questa sezione.', auth: 'Accesso scaduto: rientra nel pannello.',
     net: 'Non riesco a raggiungere il server. Riprova.', server: 'Qualcosa non è andato. Riprova tra poco.',
+    bad_ground: 'Scegli il motivo per l’avviso.', explain_needed: 'Con «Illegale per un altro motivo» scrivi quale legge e perché.',
+    too_long: 'Il testo è troppo lungo.',
   };
   const why = (e) => ERR[(e && e.code) || ''] || ERR.server;
   const pref = (k, d) => { try { return localStorage.getItem('nf.admin.ctl.' + k) ?? d; } catch (e) { return d; } };
@@ -192,7 +194,8 @@
       if (t.job_id) {
         job = el('section', { class: 'ct-sec' }, el('h3', null, 'Il lavoro'),
           dl([['Codice', t.nf_code], ['Modello', t.model_id], ['Creato', t.job_at ? full(t.job_at) : null], ['Tipo', KINDS[t.out_kind] || t.out_kind],
-            ['Account', who(t.user_email, t.user_id)], ['Contenuto', t.taken_down_at ? 'Tolto ' + when(t.taken_down_at) : 'Ancora nello spazio della persona']]),
+            ['Account', who(t.user_email, t.user_id)], ['Contenuto', t.taken_down_at ? 'Tolto ' + when(t.taken_down_at) : 'Ancora nello spazio della persona'],
+            ['Avviso', t.notice_at ? 'Mandato a chi l’ha creato ' + when(t.notice_at) : t.taken_down_at ? 'Non mandato' : null]]),
           el('div', { class: 'row wrap' }, userBtn(t.user_id, t.user_email),
             t.nf_code ? el('button', { class: 'btn sm', type: 'button', onclick: () => { w.close(); C.q = t.nf_code; go('find'); doFind(t.nf_code); } }, 'Vedi la prova') : null,
             el('span', { class: 'grow' }),
@@ -258,22 +261,53 @@
   }
 
   // togliere il contenuto segnalato: file cancellati, prova segnata, account bloccato se serve, risposta a chi ha segnalato
+  // motivi dell'avviso a chi ha creato il contenuto (le frasi dell'email sono nella funzione: regole.ts, removalNotice)
+  const GROUNDS = [
+    ['persona', 'Persona vera senza il suo permesso'], ['famoso', 'Personaggio famoso o politico'], ['minore', 'Un minore'],
+    ['abuso_minori', 'Un minore in un contesto sessuale'], ['inganno', 'Serve a ingannare o a far credere cose false'],
+    ['diritti', 'Video, foto o opera di altri senza diritto'], ['illegale', 'Illegale per un altro motivo'],
+  ];
   function removeWin(t, back) {
     const w = win('Togliere il contenuto?', 'ct-small');
     const block = el('input', { type: 'checkbox' });
     const reply = el('input', { type: 'checkbox' });
     reply.checked = true;
+    // avviso col motivo (Digital Services Act, art. 17): di base sì; per un minore in un contesto sessuale no,
+    // perché un avviso può disturbare una denuncia
+    const canNotify = !!(t.user_id && t.user_email);
+    const notify = el('input', { type: 'checkbox' });
+    notify.checked = canNotify && !t.minors;
+    const ground = el('select', { class: 'search', 'aria-label': 'Motivo dell’avviso' }, ...GROUNDS.map(([k, v]) => el('option', { value: k }, v)));
+    ground.value = t.minors ? 'abuso_minori' : 'persona';
+    const explain = el('textarea', { class: 'search', rows: '3', maxlength: '600', 'aria-label': 'Spiegazione per la persona',
+      placeholder: 'Spiegazione per la persona, facoltativa. Con «Illegale per un altro motivo» scrivi quale legge e perché.' });
+    const lang = el('small', { class: 'ct-help' });
+    const notifyBox = el('div', { class: 'ct-fld' }, el('span', null, 'Motivo'), ground, explain, lang);
+    const syncN = () => {
+      notifyBox.hidden = !notify.checked;
+      explain.required = ground.value === 'illegale';
+      lang.textContent = 'Email di servizio in italiano o in inglese (dalla lingua del suo profilo): cosa abbiamo tolto, '
+        + (block.checked ? 'il blocco dell’account, ' : '') + 'il motivo con la regola dei Termini, che hai deciso tu dopo una segnalazione, come contestare.';
+    };
+    notify.addEventListener('change', syncN); ground.addEventListener('change', syncN); block.addEventListener('change', syncN);
+    syncN();
     const msg = el('p', { class: 'ct-err', role: 'alert' });
+    explain.addEventListener('input', () => { if (msg.textContent === ERR.explain_needed) msg.textContent = ''; });
     const go2 = el('button', { class: 'btn danger', type: 'button', onclick: async () => {
-      go2.disabled = true; msg.textContent = '';
+      msg.textContent = '';
+      if (notify.checked && ground.value === 'illegale' && !explain.value.trim()) { msg.textContent = ERR.explain_needed; explain.focus(); return; }
+      go2.disabled = true;
       try {
-        const r = await call('takedown_remove', { id: t.id, block_user: block.checked });
+        const body = { id: t.id, block_user: block.checked };
+        if (notify.checked) Object.assign(body, { notify: true, ground: ground.value, explain: explain.value.trim() });
+        const r = await call('takedown_remove', body);
         let sent = false;
         if (reply.checked && !t.reply_sent_at && t.email) {
           try { sent = !!(await call('takedown_save', { id: t.id, status: 'rimossa', reply: true })).replied; } catch (e) { /* la risposta si può rimandare dalla finestra */ }
         }
         w.close();
-        toast('Contenuto tolto' + (r && r.blocked ? ', account bloccato' : '') + (sent ? ', risposta in partenza' : ''));
+        toast('Contenuto tolto' + (r && r.blocked ? ', account bloccato' : '') + (r && r.notified ? ', avviso a chi l’ha creato in partenza' : '')
+          + (r && r.notice === 'already' ? ', avviso già mandato prima' : '') + (sent ? ', risposta in partenza' : ''));
         await reload(); if (back) back();
       } catch (e) { msg.textContent = why(e); go2.disabled = false; }
     } }, 'Togli');
@@ -281,11 +315,16 @@
       el('p', { class: 'ct-lead' }, 'Cancello il risultato del lavoro ' + (t.nf_code || '') + ': sparisce dalla libreria della persona. La prova del lavoro resta 12 mesi, segnata come tolta.'),
       el('label', { class: 'ct-check' }, block, el('span', null, el('b', null, 'Blocca anche l’account che l’ha creato'),
         el('small', { class: 'ct-help' }, t.user_email ? t.user_email + ' non potrà più usare NoonFrame. Lo sblocchi da Utenti.' : 'L’account non c’è più.'))),
+      el('label', { class: 'ct-check' }, notify, el('span', null, el('b', null, 'Avvisa chi l’ha creato, col motivo'),
+        el('small', { class: 'ct-help' }, !canNotify ? 'L’account non c’è più: nessun avviso.'
+          : 'Lo chiede la legge europea sui servizi digitali (DSA, art. 17) quando togliamo un contenuto o blocchiamo un account.'))),
+      t.minors && canNotify ? el('p', { class: 'ct-warn' }, 'Riguarda un minore: se hai fatto o farai una denuncia alla Polizia Postale, chiedi prima a loro se avvisare la persona.') : null,
+      notifyBox,
       t.reply_sent_at || !t.email ? null : el('label', { class: 'ct-check' }, reply, el('span', null, el('b', null, 'Manda la risposta a chi ha segnalato'),
         el('small', { class: 'ct-help' }, 'Email in ' + (t.lang === 'en' ? 'inglese' : 'italiano') + ': ' + REPLY.rimossa + '.'))),
       msg,
       el('div', { class: 'row' }, el('span', { class: 'grow' }), el('button', { class: 'btn', type: 'button', onclick: w.close }, 'Annulla'), go2));
-    if (!t.user_id || !t.user_email) block.disabled = true;
+    if (!canNotify) { block.disabled = true; notify.disabled = true; }
   }
 
   // ------------------------------------------------------------------ tentativi bloccati
