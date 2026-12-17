@@ -171,6 +171,7 @@
         el('p', { class: 'gm-lead' }, 'Incolla questo blocco nelle istruzioni di Muse, nella parte del Second brain. Gli spiega i tipi di nota, i piani, le correzioni, lo stile e le regole di sicurezza.'),
         el('div', { class: 'gm-acts' }, el('button', { class: 'btn primary sm', type: 'button', onclick: copy }, 'Copia il blocco')),
         el('details', { class: 'gm-det' }, el('summary', null, 'Mostra il blocco'), el('pre', { class: 'gm-pre', tabindex: '0' }, BLOCK)),
+        el('p', { class: 'gm-foot' }, 'Il pulsante copia il blocco qui, dal pannello. Se nelle impostazioni di Muse non trovi un campo per le istruzioni, incollalo in una chat con Muse e digli: «Salva queste istruzioni e seguile sempre quando usi il Second brain».'),
         el('p', { class: 'gm-foot' }, 'La chiave di Muse non va mai nelle istruzioni, in chat o in una nota.')),
       card('Chi può usarlo', el('p', { class: 'gm-lead' }, 'Oggi il Second brain risponde solo all\'account di Emanuele e a Muse. Per farlo usare a un\'altra persona serve un suo accesso: chiedilo a Emanuele.')),
     ];
