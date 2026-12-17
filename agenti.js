@@ -16,6 +16,7 @@
     { id: 'marketing', office: 'noonframe', team: 'modelli', tag: 'Vetrina dello Studio', name: 'Marketing prodotto', short: 'Marketing', color: '#D55181', role: 'Decide come presentare un modello nuovo nello Studio: vetrina, testi nelle 6 lingue, cosa mettere in primo piano.', freq: 'Quando entra un modello e ogni lunedì', model: 'Sonnet 5.5' },
     { id: 'analista', office: 'noonframe', team: 'prodotto', tag: 'Numeri d\'uso, cosa funziona e cosa no', name: 'Data Analyst', short: 'Analyst', color: '#0E9AA8', role: 'Guarda come le persone usano NoonFrame, solo numeri aggregati: dove si fermano i nuovi, le funzioni che non usa nessuno o che falliscono. Ti manda un report con le proposte: decidi tu quali approvare.', freq: 'Ogni giorno un controllo veloce, il lunedì il report completo', model: 'Opus 5.5 per il report, Sonnet 5.5 in chat' },
     { id: 'designer', office: 'noonframe', team: 'prodotto', tag: 'Progetta le modifiche approvate', name: 'Designer', short: 'Designer', color: '#B45BD8', role: 'Prende le proposte che hai approvato e le progetta: specifica e anteprima. Poi le passa a Legale, GDPR e Sicurezza.', freq: 'Quando approvi una proposta', model: 'Opus 5.5 per i design, Sonnet 5.5 in chat' },
+    { id: 'ricerca', office: 'noonframe', team: 'clienti', screen: 'grafico', tag: 'Domande del feedback e test A/B', name: 'Ricerca utenti', short: 'Ricerca', color: '#8A9A1B', role: 'Legge i voti di Studio e i report degli altri reparti e scrive domande nuove per il riquadro delle stelle, da provare in A/B. Vanno online solo dopo il tuo ok in Feedback › Domande e test. Vince la domanda che fa rispondere più persone, mai quella che porta più stelle.', freq: 'Lunedì e giovedì alle 9.15', model: 'Sonnet 5.5' },
     { id: 'operativo', office: 'noonframe', team: 'prodotto', tag: 'Costruisce, prova e mette online', name: 'Operativo', short: 'Operativo', color: '#7C6A46', role: 'Costruisce le modifiche che hanno passato i controlli, le prova e fa gli screen. Quello che si vede o si paga aspetta il tuo ok, il resto va online da solo e lo puoi annullare.', freq: 'Quando una modifica passa i controlli', model: 'Claude Code su GitHub' },
     { id: 'architetto', office: 'yunoly', tag: 'Trasforma le idee in piani', name: 'Agent Architect', short: 'Architect', color: '#5B6CF0', role: 'Legge le idee pronte nel second brain e scrive i piani BUILD_PLAN da portare in Claude Code: specifica, costi, soglie, cosa fare se va storto, al massimo 3 decisioni per te. Progetta, non costruisce.', freq: 'Quando un\'idea è pronta per un piano', model: 'Opus 5.5 per i piani' },
     { id: 'email', office: 'yunoly', tag: 'Campagne e caselle', name: 'Email marketing', short: 'Email', color: '#9AA0A8', role: 'In arrivo: campagne e caselle dalla sezione Email.', freq: '', model: '', soon: true },
@@ -23,7 +24,8 @@
   const DEPT = Object.fromEntries(DEPTS.map((d) => [d.id, d]));
   // @ in chat: gli stessi nomi che capisce il server (funzione agenti, mentions)
   const AT_ALIAS = { privacy: 'gdpr', legal: 'legale', security: 'sicurezza', feedback: 'segnalazioni', modelli: 'scout', coordinatrice: 'coordinatore', coord: 'coordinatore', mkt: 'marketing', integratore: 'integrazione', architect: 'architetto', architetta: 'architetto', piani: 'architetto',
-    analyst: 'analista', analisi: 'analista', dati: 'analista', data: 'analista', design: 'designer', grafica: 'designer', ops: 'operativo', operations: 'operativo', sviluppo: 'operativo' };
+    analyst: 'analista', analisi: 'analista', dati: 'analista', data: 'analista', design: 'designer', grafica: 'designer', ops: 'operativo', operations: 'operativo', sviluppo: 'operativo',
+    ux: 'ricerca', research: 'ricerca', ricercatore: 'ricerca', ricercatrice: 'ricerca', domande: 'ricerca', sondaggi: 'ricerca' };
   const atId = (w) => { w = String(w || '').toLowerCase(); return w === 'tutti' || w === 'all' ? 'tutti' : DEPT[w] && !DEPT[w].soon ? w : AT_ALIAS[w] || null; };
   const norm = (t) => String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
   const ST = {
@@ -768,6 +770,7 @@
       analista: ['Dove si fermano i nuovi iscritti?', 'Quali funzioni non usa nessuno?', 'Cosa è peggiorato questo mese?'],
       designer: ['A che punto sono i design?', 'Ti serve qualcosa da me?'],
       operativo: ['Cosa stai costruendo?', 'Cosa è andato online questa settimana?'],
+      ricerca: ['Come vanno i test delle domande?', 'Quale domanda proveresti adesso?', 'Cosa dicono i motivi toccati questa settimana?'],
     })[id] || [];
   }
   async function older(id) {
