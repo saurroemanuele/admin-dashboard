@@ -294,7 +294,7 @@
     const out = [statusBar()];
     if (!ms.length) {
       out.push(el('div', { class: 'card gd-blank' }, el('b', null, 'Nessun modello di ' + word), el('span', null, 'Compare qui quando aggiungi un modello «' + kind + '» al catalogo.'),
-        el('button', { class: 'btn sm', type: 'button', onclick: () => go('apis') }, 'API e fornitori')));
+        el('button', { class: 'btn sm', type: 'button', onclick: () => go('fornitori') }, 'Fornitori e costi')));
       return out;
     }
     const cnt = { tutti: ms.length, pronti: 0, pausa: 0, collegare: 0, dpa: 0 };

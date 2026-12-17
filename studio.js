@@ -395,7 +395,7 @@
   const HOME_T = ['home', 'Home'];
   const TAB_KEY = 'nf.admin.tabs';
   const DEF_T = ['revenue', 'mail', 'reports', 'users', 'overview', 'status'];
-  const SHORT_T = { overview: 'Uso', mail: 'Email', team: 'Team', shop: 'Crediti', apis: 'API', leads: 'Lead' };
+  const SHORT_T = { overview: 'Uso', mail: 'Email', team: 'Team', shop: 'Crediti', apis: 'API', leads: 'Lead', fornitori: 'Fornitori' };
   const navText = (b) => (b ? [...b.childNodes].filter((n) => n.nodeType === 3).map((n) => n.textContent).join('').trim() : '');
   function tabChoices() {   // le sezioni che questa persona puo' aprire, nell'ordine del menu
     return [...document.querySelectorAll('#nav .nav-i[data-view]')].map((b) => b.dataset.view)

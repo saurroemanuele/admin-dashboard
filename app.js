@@ -2016,6 +2016,7 @@ function renderApis(main) {
 let startView = 'home';
 try { startView = localStorage.getItem('nf.admin.view3') || 'home'; } catch (e) { /* */ }
 if (startView === 'today') startView = 'home';   // «Oggi» non e' piu' nel menu (dic 2026): c'e' gia' tutto in Home
+if (startView === 'apis') startView = 'fornitori';   // «API e fornitori» e' dentro Yunoly › Fornitori e costi (17 dic 2026)
 S.view = startView;
 // ------------------------------------------------------------------ accesso: Google + codice dell'app di autenticazione (2 passaggi)
 let poll = null;
