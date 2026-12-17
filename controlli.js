@@ -138,7 +138,9 @@
     const k = (v, l, sub, cls, tab) => el('button', { class: 'ct-kpi' + (cls ? ' ' + cls : ''), type: 'button', onclick: () => go(tab) },
       el('b', null, num(v)), el('span', null, l), sub ? el('small', null, sub) : null);
     return el('div', { class: 'ct-kpis' },
-      k(n.open, pl(n.open, 'segnalazione aperta', 'segnalazioni aperte'), n.late ? num(n.late) + ' oltre le 24 ore' : 'risposta entro 24 ore', n.late ? 'bad' : n.open ? 'warn' : '', 'seg'),
+      k(n.open, pl(n.open, 'segnalazione aperta', 'segnalazioni aperte'),
+        n.open_minors ? num(n.open_minors) + pl(n.open_minors, ' su un minore', ' su minori') : n.late ? num(n.late) + ' oltre le 24 ore' : 'risposta entro 24 ore',
+        n.open_minors || n.late ? 'bad' : n.open ? 'warn' : '', 'seg'),
       k(n.paused, 'in pausa adesso', n.asked ? num(n.asked) + pl(n.asked, ' chiede un controllo', ' chiedono un controllo') : '', n.asked ? 'warn' : '', 'pause'),
       k(n.blocks_7, pl(n.blocks_7, 'tentativo bloccato in 7 giorni', 'tentativi bloccati in 7 giorni'), num(n.serious_7) + pl(n.serious_7, ' grave', ' gravi'), '', 'try'),
       n.csam_30 ? k(n.csam_30, pl(n.csam_30, 'account bloccato per un minore', 'account bloccati per un minore'), 'ultimi 30 giorni', 'bad', 'try') : null,
@@ -172,9 +174,9 @@
   function tdRow(t) {
     const st = TDS[t.status] || TDS.nuova;
     return el('button', { class: 'ct-row', type: 'button', onclick: () => tdWin(t.id) },
-      el('span', { class: 'ct-main' }, el('b', null, t.code + ' · ' + t.name),
+      el('span', { class: 'ct-main' }, el('b', null, t.code + ' · ' + (t.name || 'Senza nome')),
         el('small', null, [REL[t.relation], when(t.created_at), t.nf_code].filter(Boolean).join(' · '))),
-      el('span', { class: 'ct-tags' }, dueBit(t), t.taken_down_at ? pill('Contenuto tolto', 'done') : null,
+      el('span', { class: 'ct-tags' }, t.minors ? pill('Minore', 'bad') : null, dueBit(t), t.taken_down_at ? pill('Contenuto tolto', 'done') : null,
         t.reply_sent_at ? chip('Risposta mandata') : null, pill(st[0], st[1])));
   }
 
@@ -219,15 +221,16 @@
       const hint = el('p', { class: 'ct-note' });
       const sync = () => {
         const s = stSel.value;
-        replyBox.hidden = !CLOSED.includes(s) || !!t.reply_sent_at;
+        replyBox.hidden = !CLOSED.includes(s) || !!t.reply_sent_at || !t.email;
         replyTxt.textContent = REPLY[s] ? 'Email in ' + (t.lang === 'en' ? 'inglese' : 'italiano') + ': ' + REPLY[s] + '.' : '';
         hint.textContent = s === 'rimossa' && t.job_id && !t.taken_down_at ? 'Così cambia solo lo stato: per cancellare davvero il file usa «Togli il contenuto».'
-          : t.reply_sent_at ? 'Risposta già mandata ' + when(t.reply_sent_at) + '.' : '';
+          : t.reply_sent_at ? 'Risposta già mandata ' + when(t.reply_sent_at) + '.'
+          : !t.email && CLOSED.includes(s) ? 'Senza email: chi ha segnalato non riceve risposta.' : '';
       };
       stSel.addEventListener('change', sync); sync();
       const save = el('button', { class: 'btn primary', type: 'button', onclick: async () => {
-        const s = stSel.value, r = CLOSED.includes(s) && !t.reply_sent_at && reply.checked;
-        if (r && !(await askOk('A ' + t.name + ' arriva un’email: ' + REPLY[s] + '.', { title: 'Chiudere e rispondere?', ok: 'Chiudi e rispondi' }))) return;
+        const s = stSel.value, r = CLOSED.includes(s) && !t.reply_sent_at && !!t.email && reply.checked;
+        if (r && !(await askOk('A ' + (t.name || t.email) + ' arriva un’email: ' + REPLY[s] + '.', { title: 'Chiudere e rispondere?', ok: 'Chiudi e rispondi' }))) return;
         save.disabled = true; msg.textContent = '';
         try {
           const out = await call('takedown_save', { id: t.id, status: s, note: note.value.trim(), reply: r });
@@ -236,9 +239,10 @@
       } }, 'Salva');
       rc(w.box,
         w.top(t.code),
-        el('div', { class: 'ct-chips' }, pill(st[0], st[1]), dueBit(t), chip(t.lang === 'en' ? 'Inglese' : 'Italiano')),
+        el('div', { class: 'ct-chips' }, t.minors ? pill('Minore', 'bad') : null, pill(st[0], st[1]), dueBit(t), chip(t.lang === 'en' ? 'Inglese' : 'Italiano')),
+        t.minors ? el('div', { class: 'ct-warn' }, 'Riguarda un minore in un contesto sessuale: guardala subito. Se il contenuto è nostro, toglilo e blocca l’account, poi valuta la segnalazione alla Polizia Postale.') : null,
         el('section', { class: 'ct-sec' }, el('h3', null, 'Chi scrive'),
-          dl([['Nome', t.name], ['Email', t.email], ['Chi è', REL[t.relation] || t.relation], ['Arrivata', full(t.created_at)]])),
+          dl([['Nome', t.name || 'Non lasciato'], ['Email', t.email || 'Non lasciata'], ['Chi è', REL[t.relation] || t.relation], ['Arrivata', full(t.created_at)]])),
         el('section', { class: 'ct-sec' }, el('h3', null, 'Cosa chiede'), el('p', { class: 'ct-txt' }, t.what),
           t.seen_at ? dl([['Dove l’ha visto', t.seen_at]]) : null,
           t.seen_at ? el('div', { class: 'row' }, extA('Apri il link', t.seen_at)) : null),
@@ -265,7 +269,7 @@
       try {
         const r = await call('takedown_remove', { id: t.id, block_user: block.checked });
         let sent = false;
-        if (reply.checked && !t.reply_sent_at) {
+        if (reply.checked && !t.reply_sent_at && t.email) {
           try { sent = !!(await call('takedown_save', { id: t.id, status: 'rimossa', reply: true })).replied; } catch (e) { /* la risposta si può rimandare dalla finestra */ }
         }
         w.close();
@@ -277,7 +281,7 @@
       el('p', { class: 'ct-lead' }, 'Cancello il risultato del lavoro ' + (t.nf_code || '') + ': sparisce dalla libreria della persona. La prova del lavoro resta 12 mesi, segnata come tolta.'),
       el('label', { class: 'ct-check' }, block, el('span', null, el('b', null, 'Blocca anche l’account che l’ha creato'),
         el('small', { class: 'ct-help' }, t.user_email ? t.user_email + ' non potrà più usare NoonFrame. Lo sblocchi da Utenti.' : 'L’account non c’è più.'))),
-      t.reply_sent_at ? null : el('label', { class: 'ct-check' }, reply, el('span', null, el('b', null, 'Manda la risposta a chi ha segnalato'),
+      t.reply_sent_at || !t.email ? null : el('label', { class: 'ct-check' }, reply, el('span', null, el('b', null, 'Manda la risposta a chi ha segnalato'),
         el('small', { class: 'ct-help' }, 'Email in ' + (t.lang === 'en' ? 'inglese' : 'italiano') + ': ' + REPLY.rimossa + '.'))),
       msg,
       el('div', { class: 'row' }, el('span', { class: 'grow' }), el('button', { class: 'btn', type: 'button', onclick: w.close }, 'Annulla'), go2));
