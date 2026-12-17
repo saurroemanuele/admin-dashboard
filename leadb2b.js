@@ -2,7 +2,8 @@
 // Emanuele: «una sezione di scraping, strumento di Yunoly, collegandolo con Apify», «deve essere mondo non solo Italia», «ci deve essere
 // un pannello dove ti vai a segnare che tipo di lead stai cercando», «usiamo lemlist». Ricerca e regole in Documents\VODcut\RICERCA-LEAD-B2B.md.
 // Schede:
-//  - Ricerche: «Cosa cerchi» (tipi di aziende, frasi per Google Maps, paesi per fascia, zone, quante, budget), stima, avvio su Apify, stato
+//  - Ricerche: «Cosa cerchi» (chi cerchi in una barra libera, frasi per Google Maps anche dall'AI, paesi cercati per nome, zone, quante, budget), stima,
+//    avvio su Apify, stato; ogni ricerca è per una delle nostre app (la scelta compare da 2 app in su)
 //  - Lead: le aziende trovate con il voto dell'AI; approva, scarta, rivaluta, «non scrivere mai»
 //  - Invio: interruttore degli invii (si accende con la nota dell'ok legale e l'informativa), invio a una campagna di lemlist, numeri, regole
 //  - Paesi: le regole per paese (A si scrive, B solo a mano, C serve il consenso), con la fonte
@@ -47,6 +48,8 @@
     lemlist_down: 'lemlist non risponde. Riprova tra poco.', campaign_missing: 'La campagna non c’è più su lemlist.', timeout: 'Ci ha messo troppo. Riprova.',
     no_perm: 'Solo il proprietario.', auth: 'Accesso scaduto: rientra nel pannello.', net: 'Non riesco a raggiungere il server. Riprova.', server: 'Qualcosa non è andato. Riprova tra poco.',
     apify_failed: 'Apify non ha finito il lavoro: riprova o guarda la run su Apify.',
+    no_targets: 'Prima scrivi chi cerchi.', ai_key: 'Manca la chiave di Anthropic: scrivi le frasi tu.', ai_down: 'L’AI non risponde. Riprova o scrivi le frasi tu.',
+    bad_app: 'Questa app non c’è più: scegline un’altra.', bad_op: 'Il server non sa ancora farlo: va aggiornata la funzione «lead-b2b».',
   };
   const why = (e) => ERR[(e && e.code) || ''] || ERR.server;
   const pref = (k, d) => { try { return localStorage.getItem('nf.admin.b2b.' + k) ?? d; } catch (e) { return d; } };
@@ -197,7 +200,8 @@
     const box = el('div', { class: 'modal lb-win ' + (cls || ''), role: 'dialog', 'aria-modal': 'true', 'aria-label': label });
     const bg = el('div', { class: 'modal-bg', onclick: (e) => { if (e.target === bg) close(); } }, box);
     document.body.append(bg);
-    const top = (title) => el('div', { class: 'row lb-win-h' }, el('h2', { class: 'grow' }, title), el('button', { class: 'btn sm', type: 'button', 'aria-label': 'Chiudi', onclick: close }));
+    const top = (title, sub) => el('div', { class: 'row lb-win-h' }, sub ? el('div', { class: 'grow lb-ttl' }, el('h2', null, title), sub) : el('h2', { class: 'grow' }, title),
+      el('button', { class: 'btn sm', type: 'button', 'aria-label': 'Chiudi', onclick: close }));
     return { box, close, top };
   }
   const dl = (pairs) => {
@@ -210,7 +214,6 @@
     const s = searches().find((x) => x.id === id);
     if (!s) { w.close(); return; }
     const ss = SST[s.status] || SST.bozza;
-    const T = targets();
     const msg = el('p', { class: 'lb-err', role: 'alert' });
     const act = (label, cls, fn) => el('button', { class: 'btn ' + (cls || ''), type: 'button', onclick: async (e) => {
       const b = e.currentTarget; b.disabled = true; msg.textContent = '';
@@ -234,7 +237,7 @@
       el('div', { class: 'lb-chips' }, pill(ss[0], ss[1]), ...s.countries.map((c) => el('span', { class: 'chip' }, cname(c)))),
       s.error ? el('div', { class: 'lb-warn' }, ERR[s.error] || s.error) : null,
       el('section', { class: 'lb-sec' }, el('h3', null, 'Cosa cerca'),
-        dl([['Chi', s.targets.map((t) => (T[t] || {}).label || t).join(', ')], ['Frasi', s.terms.join(' · ')], ['Paesi', s.countries.map(cname).join(', ')],
+        dl([['Per', apps().length > 1 ? appName(s.app_id) : null], ['Chi', s.targets.map(tLabel).join(', ')], ['Frasi', s.terms.join(' · ')], ['Paesi', s.countries.map(cname).join(', ')],
           ['Zone', (s.places || []).join(', ')], ['In parole tue', s.note], ['Quante al massimo', num(s.max_places)], ['Voto minimo', s.min_score + ' su 10']])),
       el('section', { class: 'lb-sec' }, el('h3', null, 'Numeri'),
         dl([['Budget', usd(s.budget_usd)], ['Stima', s.est_usd != null ? usd(s.est_usd) : null], ['Spesa vera', s.status === 'bozza' ? null : usd(s.spent_usd)],
@@ -261,81 +264,174 @@
   }
 
   // ------------------------------------------------------------------ «Cosa cerchi»
+  // 17 dic 2026, Emanuele: «anche il chi cerchi senza una barra ti limita davvero tanto… io guardo al dopo quando possiamo sviluppare più tool».
+  // «Chi cerchi» è una barra libera con le idee dell'app e quelle già usate; ogni ricerca è per una delle nostre app (la scelta si vede da 2 app in su);
+  // le frasi per Google Maps arrivano dalle idee o dall'AI (op terms_suggest, server v2); i paesi si cercano per nome.
+  const apps = () => (LB.d && LB.d.apps && LB.d.apps.length ? LB.d.apps : [{ id: 'noonframe', name: 'NoonFrame' }]);
+  const appName = (id) => (apps().find((a) => a.id === id) || {}).name || id;
+  const suggest = (app) => (LB.d && LB.d.suggest ? LB.d.suggest[app] || {} : app === 'noonframe' ? targets() : {});
+  const tLabel = (t) => { for (const m of Object.values((LB.d && LB.d.suggest) || { noonframe: targets() })) if (m[t]) return m[t].label; return t; };
+  const fold = (x) => String(x || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+  const cap1 = (x) => x ? x.charAt(0).toUpperCase() + x.slice(1) : x;
+
   function sEdit(s, copy) {
     const isNew = !s || copy;
-    const T = targets();
+    const A = apps();
+    const saved = pref('app', '');
     const V = {
+      app: s && s.app_id && A.some((a) => a.id === s.app_id) ? s.app_id : A.some((a) => a.id === saved) ? saved : A[0].id,
       targets: s ? [...s.targets] : [], terms: s ? [...s.terms] : [], countries: s ? s.countries.filter((c) => ruleOf(c).tier !== 'C') : [],
-      places: s ? [...(s.places || [])] : [],
+      places: s ? [...(s.places || [])] : [], ideas: [],
     };
+    const AI = !!(LB.d && LB.d.keys && LB.d.keys.ai) && (LB.d.v || 0) >= 2;
     const w = win('Cosa cerchi', 'lb-edit');
-    const name = el('input', { class: 'search', maxlength: '80', autocomplete: 'off', value: s ? (copy ? s.name + ' (copia)' : s.name) : '', placeholder: 'Agenzie social USA e UK' });
-    const note = el('textarea', { class: 'search', rows: '3', maxlength: '600', placeholder: 'Agenzie piccole che fanno video brevi per i clienti, meglio se con podcast' }, s && s.note ? s.note : '');
+    const msg = el('p', { class: 'lb-err', role: 'alert' });
+    const say = (t) => { msg.textContent = t || ''; };
+    const est = el('p', { class: 'lb-est', 'aria-live': 'polite' });
+
+    // nome scritto da solo: tutto se ci sta in 80 caratteri, altrimenti più corto (mai tagliato a metà)
+    const autoName = () => {
+      const T = V.targets.map(tLabel), C = V.countries.map(cname);
+      const mk = (t, c) => cap1([t, c].filter(Boolean).join(' · '));
+      const L = [mk(T.join(', '), C.join(', ')), mk(T.length > 1 ? T[0] + ' e altri' : T[0], C.length > 2 ? C.length + ' paesi' : C.join(', ')),
+        mk(T[0], C.length ? C.length + (C.length === 1 ? ' paese' : ' paesi') : '')];
+      return (L.find((x) => x.length <= 80) ?? L[2].slice(0, 80)) || 'Nuova ricerca';
+    };
+    const name = el('input', { class: 'search', maxlength: '80', autocomplete: 'off', value: s ? (copy ? s.name + ' (copia)' : s.name) : '' });
+    const paintName = () => { name.placeholder = autoName(); };
+    const note = el('textarea', { class: 'search', rows: '2', maxlength: '600', placeholder: 'Es. agenzie piccole che fanno video brevi per i clienti, meglio se hanno anche un podcast' }, s && s.note ? s.note : '');
+
+    // per quale app: da 2 app nostre in su
+    const appSeg = el('div');
+    const paintApp = () => rc(appSeg, A.length > 1 ? seg(A.map((a) => [a.id, a.name]), V.app, (k) => {
+      V.app = k; keep('app', k); V.ideas = []; paintApp(); paintQuick(); paintIdeas(); if (sub) sub.textContent = 'Per ' + appName(k);
+    }, 'Per quale app') : null);
+
+    // chi cerchi: barra libera con le idee dell'app e quelle già cercate
+    const tOpts = (q) => {
+      const S = suggest(V.app), f = fold(q);
+      const L = Object.entries(S).map(([k, t]) => ({ v: k, label: t.label, find: t.label + ' ' + t.terms.join(' ') }))
+        .concat(((LB.d.used || {})[V.app] || []).filter((t) => !S[t]).map((t) => ({ v: t, label: t, hint: 'già cercato', find: t })));
+      return f ? L.filter((x) => fold(x.find).includes(f)) : L;
+    };
+    const who = tagBar({ values: V.targets, max: 12, each: 60, label: 'Chi cerchi', free: true, options: tOpts, labelOf: tLabel,
+      placeholder: 'Scrivi chi cerchi: agenzie social, studi di podcast, videomaker…', more: 'Aggiungi altro…',
+      full: () => say('Al massimo 12.'), changed: onTarget });
+    const quick = el('div', { class: 'lb-quick' });
+    function paintQuick() {
+      const L = V.targets.length < 12 ? tOpts('').filter((x) => !V.targets.includes(x.v)).slice(0, 10) : [];
+      rc(quick, ...(L.length ? [el('small', null, 'Idee'), ...L.map((x) => el('button', { type: 'button', class: 'lb-idea', onclick: () => who.add(x.v) }, '＋ ' + x.label))] : []));
+    }
+    function onTarget(how, v) {
+      const t = suggest(V.app)[v];
+      if (t) {
+        if (how === 'add') { for (const x of t.terms) if (!V.terms.includes(x) && V.terms.length < 8) V.terms.push(x); }
+        else V.terms.splice(0, V.terms.length, ...V.terms.filter((x) => !t.terms.includes(x)));
+        terms.paint();
+      } else if (how === 'add') ideasSoon();
+      say(''); paintQuick(); paintIdeas(); paintName(); quoteSoon();
+    }
+
+    // frasi per Google Maps: idee dai suggerimenti scelti e dall'AI
+    const terms = chipInput(V.terms, 8, 80, 'Aggiungi una frase', 'Come le scriveresti nella barra di Google Maps, in inglese o nella lingua del paese. Al massimo 8.',
+      () => { paintIdeas(); quoteSoon(); });
+    const ideas = el('div', { class: 'lb-quick' });
+    const aiNote = el('small', { class: 'lb-help lb-ainote', 'aria-live': 'polite' });
+    const aiBtn = AI ? el('button', { type: 'button', class: 'btn sm', onclick: () => askIdeas(true) }, 'Suggerisci con l’AI') : null;
+    function paintIdeas() {
+      const S = suggest(V.app);
+      const L = [...new Set(V.targets.flatMap((t) => (S[t] ? S[t].terms : [])).concat(V.ideas))].filter((x) => !V.terms.includes(x)).slice(0, 12);
+      rc(ideas, ...(L.length && V.terms.length < 8 ? [el('small', null, 'Idee'), ...L.map((x) => el('button', { type: 'button', class: 'lb-idea', onclick: () => {
+        if (V.terms.length < 8 && !V.terms.includes(x)) { V.terms.push(x); terms.paint(); paintIdeas(); quoteSoon(); }
+      } }, '＋ ' + x)), L.length > 1 ? el('button', { type: 'button', class: 'btn sm ghost', onclick: () => {
+        for (const x of L) if (V.terms.length < 8 && !V.terms.includes(x)) V.terms.push(x);
+        terms.paint(); paintIdeas(); quoteSoon();
+      } }, 'Aggiungi tutte') : null] : []));
+    }
+    let aiN = 0, aiTo = 0;
+    function ideasSoon() { if (!AI) return; clearTimeout(aiTo); aiTo = setTimeout(() => askIdeas(false), 700); }
+    async function askIdeas(byHand) {
+      const S = suggest(V.app);
+      if (!byHand && !V.targets.some((t) => !S[t])) return;
+      if (!V.targets.length) { aiNote.textContent = 'Prima scrivi chi cerchi.'; who.focus(); return; }
+      const me = ++aiN; clearTimeout(aiTo);
+      aiNote.textContent = 'Cerco le frasi…'; if (aiBtn) aiBtn.disabled = true;
+      try {
+        const r = await call('terms_suggest', { app: V.app, targets: V.targets.map(tLabel), countries: V.countries, note: note.value.trim() || null });
+        if (me !== aiN) return;
+        V.ideas = (r && r.terms) || [];
+        // senza frasi le prime idee entrano da sole (si tolgono con la X), così la stima parte subito
+        if (!V.terms.length) { for (const x of V.ideas) if (V.terms.length < 8) V.terms.push(x); terms.paint(); quoteSoon(); }
+        aiNote.textContent = V.ideas.length ? '' : 'L’AI non ha trovato frasi: scrivile tu.';
+        paintIdeas();
+      } catch (e) { if (me === aiN) aiNote.textContent = why(e); }
+      if (me === aiN && aiBtn) aiBtn.disabled = false;
+    }
+
+    // paesi: si cercano per nome; sotto le idee dei paesi dove si scrive, quelli «solo a mano» in una riga che si apre, quelli col consenso solo in una frase
+    const cOpts = (q) => {
+      const f = fold(q);
+      return rules().filter((r) => !f || fold(r.name).includes(f) || fold(r.country) === f)
+        .sort((a, b) => a.tier.localeCompare(b.tier) || a.name.localeCompare(b.name, 'it'))
+        .map((r) => ({ v: r.country, label: r.name, hint: r.tier === 'C' ? 'serve il consenso' : TIER[r.tier][0], off: r.tier === 'C' }));
+    };
+    const where = tagBar({ values: V.countries, max: 12, each: 40, limit: 40, label: 'Paesi', options: cOpts,
+      labelOf: (c) => cname(c) + (ruleOf(c).tier === 'B' ? ' · a mano' : ''),
+      placeholder: 'Cerca un paese…', more: 'Un altro paese…', full: () => say('Al massimo 12 paesi per ricerca.'),
+      changed: () => { say(''); paintCQuick(); paintName(); quoteSoon(); } });
+    const cQuick = el('div', { class: 'lb-cq' });
+    let openB = V.countries.some((c) => ruleOf(c).tier === 'B');
+    function paintCQuick() {
+      const pick = (r) => el('button', { type: 'button', class: 'lb-idea', onclick: () => where.add(r.country) }, '＋ ' + r.name);
+      const by = (t) => rules().filter((r) => r.tier === t).sort((a, b) => a.name.localeCompare(b.name, 'it'));
+      const a = by('A').filter((r) => !V.countries.includes(r.country)), b = by('B'), bFree = b.filter((r) => !V.countries.includes(r.country)), c = by('C');
+      const full = V.countries.length >= 12;
+      const det = b.length ? el('details', { class: 'lb-det', open: openB ? true : null, ontoggle: (e) => { openB = e.currentTarget.open; } },
+        el('summary', null, 'Solo a mano', el('i', null, num(b.length))),
+        el('p', { class: 'lb-help' }, TIER.B[2]),
+        bFree.length && !full ? el('div', { class: 'lb-quick' }, ...bFree.map(pick)) : el('p', { class: 'lb-help' }, full ? 'Hai già 12 paesi.' : 'Già tutti scelti.')) : null;
+      rc(cQuick,
+        a.length && !full ? el('div', { class: 'lb-quick' }, el('small', null, 'Si scrive'), ...a.map(pick)) : null,
+        det,
+        c.length ? el('p', { class: 'lb-help' }, 'Non si cerca in ' + c.map((r) => r.name).join(', ') + ': serve il consenso. Le regole sono nella scheda Paesi.') : null);
+    }
+    const places = chipInput(V.places, 10, 80, 'Aggiungi una città o una zona', 'Facoltative. Ogni zona è una ricerca in più in ogni paese.', () => quoteSoon());
+
     const maxP = el('input', { class: 'search', type: 'number', inputmode: 'numeric', min: '10', max: '5000', step: '10', value: String(s ? s.max_places : 300) });
     const budget = el('input', { class: 'search', type: 'number', inputmode: 'decimal', min: '1', max: '500', step: '1', value: String(s ? s.budget_usd : 10) });
     const minS = el('select', { class: 'search' }, ...Array.from({ length: 11 }, (_, i) => el('option', { value: String(i) }, i === 0 ? 'Nessuno' : i + ' su 10')));
     minS.value = String(s ? s.min_score : 6);
-    const msg = el('p', { class: 'lb-err', role: 'alert' });
-    const est = el('p', { class: 'lb-est', 'aria-live': 'polite' });
 
-    // chi cerchi: ogni tipo porta le sue frasi (si possono togliere e aggiungere)
-    const tBox = el('div', { class: 'lb-picks', role: 'group', 'aria-label': 'Chi cerchi' });
-    const paintT = () => rc(tBox, ...Object.entries(T).map(([k, t]) => el('button', { type: 'button', class: 'lb-pick', 'aria-pressed': String(V.targets.includes(k)), onclick: () => {
-      if (V.targets.includes(k)) { V.targets = V.targets.filter((x) => x !== k); V.terms = V.terms.filter((x) => !t.terms.includes(x)); }
-      else { V.targets.push(k); for (const x of t.terms) if (!V.terms.includes(x) && V.terms.length < 8) V.terms.push(x); }
-      paintT(); paintTerms(); quoteSoon();
-    } }, t.label)));
-    const terms = chipInput(V.terms, 8, 80, 'Aggiungi una frase', 'Le frasi che si scrivono su Google Maps, in inglese o nella lingua del paese. Al massimo 8.', () => quoteSoon());
-    const paintTerms = terms.paint;
-    const places = chipInput(V.places, 10, 80, 'Aggiungi una città o una zona', 'Facoltative. Ogni zona è una ricerca in più in ogni paese.', () => quoteSoon());
-
-    // paesi per fascia: C non si può scegliere
-    const cBox = el('div', { class: 'lb-cgroups' });
-    const paintC = () => rc(cBox, ...['A', 'B', 'C'].map((t) => {
-      const L = rules().filter((r) => r.tier === t);
-      if (!L.length) return null;
-      return el('div', { class: 'lb-cgroup' },
-        el('div', { class: 'lb-cgroup-h' }, pill(TIER[t][0], TIER[t][1]), el('small', null, TIER[t][2])),
-        el('div', { class: 'lb-picks' }, ...L.map((r) => el('button', { type: 'button', class: 'lb-pick t' + t, disabled: t === 'C' ? true : null, title: r.condition || null,
-          'aria-pressed': String(V.countries.includes(r.country)), onclick: () => {
-            if (V.countries.includes(r.country)) V.countries = V.countries.filter((x) => x !== r.country);
-            else if (V.countries.length < 12) V.countries.push(r.country);
-            else { msg.textContent = 'Al massimo 12 paesi per ricerca.'; return; }
-            msg.textContent = ''; paintC(); quoteSoon();
-          } }, r.name))));
-    }));
-    paintT(); paintC();
-
-    const collect = () => ({ id: !isNew && s ? s.id : null, name: name.value.trim(), targets: V.targets, terms: V.terms, countries: V.countries, places: V.places,
-      max_places: +maxP.value || 300, budget_usd: +budget.value || 10, min_score: +minS.value, note: note.value.trim() || null });
+    const collect = () => ({ id: !isNew && s ? s.id : null, app: V.app, name: name.value.trim() || autoName(), targets: V.targets, terms: V.terms, countries: V.countries,
+      places: V.places, max_places: +maxP.value || 300, budget_usd: +budget.value || 10, min_score: +minS.value, note: note.value.trim() || null });
     let qn = 0, qTo = 0;
     function quoteSoon() { clearTimeout(qTo); qTo = setTimeout(doQuote, 400); }
     async function doQuote() {
       const v = collect(), me = ++qn;
-      if (!v.terms.length || !v.countries.length) { rc(est, el('span', null, !v.terms.length ? 'Scegli chi cerchi o scrivi una frase.' : 'Scegli almeno un paese.')); return; }
+      if (!v.terms.length || !v.countries.length) { rc(est, el('span', { class: 'lb-dim' }, !v.terms.length ? 'Scrivi chi cerchi e almeno una frase per la stima.' : 'Scegli un paese per la stima.')); return; }
       rc(est, el('span', { class: 'lb-dim' }, 'Calcolo la stima…'));
       try {
-        const r = await call('quote', { search: Object.assign({}, v, { name: v.name || 'Stima' }) });
+        const r = await call('quote', { search: v });
         if (me !== qn) return;
         const q = r.quote, over = q.usd > v.budget_usd;
         rc(est, el('b', null, 'Fino a ' + num(q.places) + ' luoghi'), el('span', null, ' · ' + num(q.runs) + (q.runs === 1 ? ' ricerca' : ' ricerche') + ' su Apify · al massimo '),
-          el('b', { class: over ? 'lb-bad' : '' }, usd(q.usd)), over ? el('span', { class: 'lb-bad' }, ' : più del budget') : null);
+          el('b', { class: over ? 'lb-bad' : '' }, usd(q.usd)), over ? el('span', { class: 'lb-bad' }, ', più del budget') : null);
       } catch (e) { if (me === qn) rc(est, el('span', { class: 'lb-bad' }, why(e))); }
     }
     [maxP, budget].forEach((i) => i.addEventListener('input', quoteSoon));
 
     const check = () => {
       const v = collect();
-      if (!v.name) { msg.textContent = 'Dai un nome alla ricerca.'; name.focus(); return null; }
-      if (!v.terms.length) { msg.textContent = ERR.no_terms; return null; }
-      if (!v.countries.length) { msg.textContent = ERR.no_countries; return null; }
-      if (v.max_places < 10 || v.max_places > 5000) { msg.textContent = 'Le aziende vanno da 10 a 5.000.'; maxP.focus(); return null; }
-      if (v.budget_usd < 1 || v.budget_usd > 500) { msg.textContent = 'Il budget va da 1 a 500 $.'; budget.focus(); return null; }
+      if (!v.targets.length && !v.terms.length) { say('Scrivi chi cerchi.'); who.focus(); return null; }
+      if (!v.terms.length) { say(AI ? 'Aggiungi almeno una frase da cercare, oppure «Suggerisci con l’AI».' : ERR.no_terms); return null; }
+      if (!v.countries.length) { say(ERR.no_countries); where.focus(); return null; }
+      if (v.max_places < 10 || v.max_places > 5000) { say('Le aziende vanno da 10 a 5.000.'); maxP.focus(); return null; }
+      if (v.budget_usd < 1 || v.budget_usd > 500) { say('Il budget va da 1 a 500 $.'); budget.focus(); return null; }
       return v;
     };
     const save = async (andStart, btn) => {
       const v = check(); if (!v) return;
-      btn.disabled = true; msg.textContent = '';
+      btn.disabled = true; say('');
       try {
         const r = await call('search_save', { search: v });
         if (andStart) {
@@ -345,25 +441,95 @@
           w.close(); toast('Ricerca partita'); await reload(); return;
         }
         w.close(); toast(isNew ? 'Bozza salvata' : 'Salvata'); await reload();
-      } catch (e) { msg.textContent = why(e); btn.disabled = false; }
+      } catch (e) { say(why(e)); btn.disabled = false; }
     };
     const bSave = el('button', { class: 'btn', type: 'button', onclick: (e) => save(false, e.currentTarget) }, 'Salva la bozza');
     const bGo = el('button', { class: 'btn primary', type: 'button', onclick: (e) => save(true, e.currentTarget) }, 'Salva e avvia');
     const fld = (label, input, hint) => el('label', { class: 'fld lb-fld' }, el('span', null, label), input, hint ? el('small', { class: 'lb-help' }, hint) : null);
-    const blk = (label, node, hint) => el('div', { class: 'lb-fld' }, el('span', null, label), node, hint ? el('small', { class: 'lb-help' }, hint) : null);
-    rc(w.box, w.top(isNew ? 'Cosa cerchi' : s.name),
+    const sec = (title, ...kids) => el('section', { class: 'lb-sec lb-fsec' }, title ? el('h3', null, title) : null, ...kids);
+    const sub = A.length > 1 ? null : el('small', null, 'Per ' + appName(V.app));
+
+    paintApp(); paintQuick(); paintIdeas(); paintCQuick(); paintName();
+    rc(w.box,
+      w.top(isNew ? 'Nuova ricerca' : 'Modifica la ricerca', sub),
       el('div', { class: 'lb-form' },
-        fld('Nome', name),
-        blk('Chi cerchi', tBox),
-        blk('Frasi da cercare', terms.node),
-        fld('In parole tue', note, 'Chi è il cliente giusto. Lo legge anche l’AI che dà il voto.'),
-        blk('Paesi', cBox, 'Al massimo 12. La regola di ogni paese è nella scheda Paesi.'),
-        blk('Città o zone', places.node),
-        el('div', { class: 'lb-3' }, fld('Aziende al massimo', maxP), fld('Budget ($)', budget, 'Apify si ferma lì.'), fld('Voto minimo', minS, 'Per la lista dei lead.')),
-        est, msg),
-      el('div', { class: 'row' }, el('span', { class: 'grow' }), el('button', { class: 'btn', type: 'button', onclick: w.close }, 'Annulla'), bSave, bGo));
+        sec('Chi cerchi', A.length > 1 ? el('div', { class: 'lb-fld' }, el('span', null, 'Per quale app'), appSeg) : null, who.node, quick,
+          fld('Il cliente giusto, in parole tue', note, 'Facoltativo. Lo legge l’AI che suggerisce le frasi e dà il voto alle aziende.')),
+        sec('Frasi da cercare su Google Maps', el('div', { class: 'lb-fh' }, el('span', { class: 'lb-help' }, 'Apify cerca queste frasi in ogni paese.'), aiBtn), terms.node, ideas, aiNote),
+        sec('Dove', where.node, cQuick, el('div', { class: 'lb-fld' }, el('span', null, 'Città o zone'), places.node)),
+        sec('Quanto', el('div', { class: 'lb-3' }, fld('Aziende al massimo', maxP), fld('Budget ($)', budget, 'Apify si ferma lì.'), fld('Voto minimo', minS, 'Per la lista dei lead.'))),
+        sec(null, fld('Nome della ricerca', name, 'Facoltativo: se lo lasci vuoto si usa quello in grigio.')),
+        msg),
+      el('div', { class: 'row lb-foot' }, est, el('button', { class: 'btn', type: 'button', onclick: w.close }, 'Annulla'), bSave, bGo));
     quoteSoon();
-    setTimeout(() => name.focus(), 30);
+    setTimeout(() => (V.targets.length ? where : who).focus(), 30);
+  }
+
+  // barra con le parole scelte e una lista che si apre scrivendo o con la freccia giù (frecce, Invio, Esc chiude solo la lista)
+  let tbN = 0;
+  function tagBar(o) {
+    const id = 'lb-tb' + (++tbN);
+    const box = el('div', { class: 'lb-chipin lb-tbar' });
+    const inp = el('input', { class: 'lb-chipin-i', maxlength: String(o.each), autocomplete: 'off', role: 'combobox', 'aria-label': o.label,
+      'aria-autocomplete': 'list', 'aria-expanded': 'false', 'aria-controls': id });
+    const pop = el('div', { class: 'lb-tpop', id, role: 'listbox', 'aria-label': o.label, hidden: true });
+    let items = [], cur = -1;
+    const clean = () => inp.value.trim().replace(/\s+/g, ' ');
+    function add(v, fromList) {
+      if (!v) return;
+      if (o.values.length >= o.max) { if (o.full) o.full(); return; }
+      if (!o.values.some((x) => fold(x) === fold(v))) { o.values.push(v); o.changed('add', v); }
+      inp.value = ''; items = []; draw(); paint();
+      if (fromList) inp.focus();
+    }
+    function remove(i) { const v = o.values.splice(i, 1)[0]; o.changed('remove', v); paint(); }
+    function list(all) {
+      const q = clean();
+      if (!q && !all) return [];
+      const L = o.options(q).filter((x) => !o.values.some((v) => fold(v) === fold(x.v))).slice(0, o.limit || 8);
+      if (o.free && q && !L.some((x) => fold(x.label) === fold(q))) L.push({ v: q, free: true });   // in fondo: Invio prende il suggerimento che corrisponde
+      return L;
+    }
+    const first = () => items.findIndex((x) => !x.off);
+    function open(all) { items = list(all); cur = first(); draw(); }
+    function draw() {
+      if (!items.length) { pop.hidden = true; inp.setAttribute('aria-expanded', 'false'); inp.removeAttribute('aria-activedescendant'); return; }
+      rc(pop, ...items.map((x, i) => el('div', { id: id + '-' + i, role: 'option', class: 'lb-topt' + (x.off ? ' off' : ''), 'aria-selected': String(i === cur),
+        'aria-disabled': x.off ? 'true' : null, onmousedown: (e) => e.preventDefault(), onclick: () => { if (!x.off) add(x.v, true); } },
+        el('span', { class: 'grow' }, x.free ? el('span', null, 'Aggiungi ', el('b', null, '«' + x.v + '»')) : x.label), x.hint ? el('small', null, x.hint) : null)));
+      pop.hidden = false; inp.setAttribute('aria-expanded', 'true');
+      if (cur >= 0) { inp.setAttribute('aria-activedescendant', id + '-' + cur); const n = pop.children[cur]; if (n && n.scrollIntoView) n.scrollIntoView({ block: 'nearest' }); }
+      else inp.removeAttribute('aria-activedescendant');
+    }
+    function move(d) {
+      if (!items.length) return;
+      let i = cur;
+      for (let k = 0; k < items.length; k++) { i = (i + d + items.length) % items.length; if (!items[i].off) break; }
+      cur = i; draw();
+    }
+    inp.addEventListener('input', () => open(false));
+    inp.addEventListener('keydown', (e) => {
+      const on = !pop.hidden;
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); if (!on) open(true); else move(e.key === 'ArrowDown' ? 1 : -1); }
+      else if (e.key === 'Enter' || (e.key === ',' && o.free)) {
+        e.preventDefault();
+        const x = on && cur >= 0 ? items[cur] : null;
+        if (x && !x.off) add(x.v, true); else if (o.free && clean()) add(clean(), true);
+      } else if (e.key === 'Escape' && on) { e.preventDefault(); e.stopPropagation(); items = []; draw(); }
+      else if (e.key === 'Tab' && on) { items = []; draw(); }
+      else if (e.key === 'Backspace' && !inp.value && o.values.length) remove(o.values.length - 1);
+    });
+    // uscendo dal campo: le parole scritte restano (barra libera), la lista si chiude
+    inp.addEventListener('blur', () => { if (o.free && clean()) add(clean(), false); items = []; draw(); });
+    box.addEventListener('click', (e) => { if (e.target === box) inp.focus(); });
+    function paint() {
+      rc(box, ...o.values.map((v, i) => el('span', { class: 'lb-chipin-c' }, el('span', null, o.labelOf(v)),
+        el('button', { type: 'button', 'aria-label': 'Togli ' + o.labelOf(v), onclick: () => { remove(i); inp.focus(); } }, '×'))),
+        o.values.length < o.max ? inp : null);
+      inp.placeholder = o.values.length ? (o.more || '') : o.placeholder;
+    }
+    paint();
+    return { node: el('div', { class: 'lb-tb' }, box, pop), add: (v) => add(v, false), paint, focus: () => inp.focus() };
   }
   // elenco di parole con la X e un campo per aggiungerne (Invio o virgola)
   function chipInput(arr, max, each, placeholder, hint, changed) {
@@ -381,13 +547,14 @@
       else if (e.key === 'Backspace' && !inp.value && arr.length) { arr.pop(); paint(); changed(); inp.focus(); }
     });
     inp.addEventListener('blur', add);
+    box.addEventListener('click', (e) => { if (e.target === box) inp.focus(); });
     function paint() {
       rc(box, ...arr.map((t, i) => el('span', { class: 'lb-chipin-c' }, el('span', null, t),
         el('button', { type: 'button', 'aria-label': 'Togli ' + t, onclick: () => { arr.splice(i, 1); paint(); changed(); } }, '×'))),
       arr.length < max ? inp : null);
     }
     paint();
-    return { node: el('div', null, box, el('small', { class: 'lb-help' }, hint)), paint };
+    return { node: el('div', { class: 'lb-chipwrap' }, box, hint ? el('small', { class: 'lb-help' }, hint) : null), paint };
   }
 
   // ------------------------------------------------------------------ lead
