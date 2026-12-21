@@ -1,17 +1,21 @@
 // Sezione NoonFrame «Trend di Studio» (view `trend`, solo il proprietario; 21 dic 2026).
 // Emanuele (20–21 dic): Trend di Studio si riempie da solo, senza cercare contenuti nuovi a mano. Si prendono i video fatti con l'AI più
-// visti su TikTok, Instagram e YouTube (mai persone vere), Studio li rifà con la sua copertina e la scheda «Rifai» dà la frase per rifarli.
+// visti su TikTok, Instagram e YouTube (mai persone vere), Studio li rifà con un suo video e la scheda «Rifai» dà la frase per rifarli.
 // Piano in Documents\VODcut\PIANO-TREND-STUDIO.md, contratto in supabase/functions/trend/LEGGIMI.md (repo VODcut).
 // Rifatta il 21 dic sera (Emanuele: «la pagina trend non è ancora molto bella… può essere fatta più facile ed intuibile»):
-//  - in alto lo stato in una riga (interruttore della ricerca da sola, «Cerca adesso», copertine e Apify del mese, «Cosa ha trovato»)
-//  - «Prima di iniziare»: i passi che mancano (avviso di Studio, crediti delle copertine, chiavi), finché non sono fatti
-//  - Da approvare: griglia di schede con una sola azione per stato (Crea copertina, Metti online); la modifica si apre in una finestra
+//  - in alto lo stato in una riga (interruttore della ricerca da sola, «Cerca adesso», video e Apify del mese, «Cosa ha trovato»)
+//  - «Prima di iniziare»: i passi che mancano (avviso di Studio, crediti dei video, chiavi), finché non sono fatti
+//  - Da approvare: griglia di schede con una sola azione per stato (Crea il video, Metti online); la modifica si apre in una finestra
 //  - Online: la classifica di Studio › Trend in griglia (Fissa, Sblocca, Togli), tolte e scartate chiuse sotto
 //  - Impostazioni: frasi semplici, le cose tecniche in «Avanzate», la barra «Salva» solo quando cambi qualcosa
+// Solo video dal 22 dic (Emanuele: «non voglio solo immagini, ma video veri e propri, e che mi consiglia in automatico i modelli migliori da
+// usare a livello anche di prezzo»): il server sceglie il modello (qualità da una classifica pubblica e dai voti di Studio, prezzo per quella
+// scheda) e manda per ogni scheda da fare le tre scelte (Consigliato, Più economico, Qualità più alta) e gli altri modelli con i crediti.
+// Nel codice e nel server il video si chiama ancora «copertina» (cover_url, month_credits per le copertine): i nomi restano.
 // Server: funzione `trend` (VODcut), sempre dopo admin_api.panel_gate. settings_save, search_now, generate, consent e publish vogliono il
 // codice degli ultimi 15 minuti (mfa_recent: la finestra del codice la apre call(), poi la richiesta si ripete una volta).
 // Testi dal server (didascalie dei post di TikTok e Instagram, titoli, frasi, note di Claude): sempre con el() (nodi di testo), mai innerHTML;
-// link esterni solo https, copertine e anteprime solo dallo storage del nostro progetto Supabase (SB_URL, già nella CSP).
+// link esterni solo https, video e anteprime solo dallo storage del nostro progetto Supabase (SB_URL, già nella CSP).
 (function () {
   'use strict';
   SUB['Trend di Studio'] = 'I video AI più visti, rifatti da Studio.';
@@ -20,19 +24,22 @@
   const LANGS = [['it', 'Italiano'], ['en', 'Inglese'], ['fr', 'Francese'], ['de', 'Tedesco'], ['pt', 'Portoghese'], ['es', 'Spagnolo']];
   const SRC = { tiktok: 'TikTok', instagram: 'Instagram', youtube: 'YouTube' };
   const TOOL = { video: 'Video', foto: 'Foto' };
+  // le tre scelte del modello (card_save { pick }, impostazione pick)
+  const PICK = [['consigliato', 'Consigliato'], ['economico', 'Più economico'], ['qualita', 'Qualità più alta']];
+  const PICK_L = Object.fromEntries(PICK);
   const FST = { nuovo: ['Nuovo', 'new'], in_analisi: ['Claude guarda', 'queued'], scartato: ['Scartato', 'no'], proposto: ['Proposto', 'done'], errore: ['Errore', 'bad'] };
   const RST = { in_corso: ['In corso', 'queued'], importa: ['Importo', 'queued'], fatta: ['Fatta', 'done'], errore: ['Errore', 'bad'] };
   const WHY = { a_mano: 'Tolta a mano', calo: 'Nessuno la rifaceva', troppe: 'Troppe schede online' };
   const PARAM = {
     aspect_ratio: 'Formato', duration: 'Durata', resolution: 'Risoluzione', quality: 'Qualità', image_size: 'Misura', size: 'Misura', style: 'Stile',
-    fps: 'Fotogrammi al secondo', num_images: 'Quante', generate_audio: 'Audio', enhance_prompt: 'Migliora la frase', prompt_optimizer: 'Migliora la frase',
+    fps: 'Fotogrammi al secondo', num_images: 'Quante', generate_audio: 'Audio', audio: 'Audio', enhance_prompt: 'Migliora la frase', prompt_optimizer: 'Migliora la frase',
     camera_fixed: 'Camera ferma', loop: 'In loop', output_format: 'Formato del file',
   };
   // limiti di Settings nel contratto (month_credits non ne ha uno: 0–1.000.000)
   const LIM = { every_days: [1, 14], days: [1, 30], per_tag: [5, 100], min_views: [0, 100000000], analyze_per_run: [1, 30], month_credits: [0, 1000000], month_cap_usd: [0, 500], max_online: [1, 30], keep_days: [3, 90] };
   const LAB = {
     every_days: 'Ogni quanti giorni', days: 'Post degli ultimi', per_tag: 'Risultati per hashtag', min_views: 'Visualizzazioni minime', analyze_per_run: 'Video che Claude guarda a ricerca',
-    month_credits: 'Crediti al mese per le copertine', month_cap_usd: 'Spesa massima su Apify al mese', max_online: 'Schede online al massimo', keep_days: 'Dopo quanti giorni',
+    month_credits: 'Crediti al mese per i video', month_cap_usd: 'Spesa massima su Apify al mese', max_online: 'Schede online al massimo', keep_days: 'Dopo quanti giorni',
   };
   const NUMS = Object.keys(LIM);
   const ERR = {
@@ -40,15 +47,15 @@
     not_ready: 'Trend non è ancora online.', fn_missing: 'Trend non è ancora online.', bad_input: 'Controlla i campi.', missing: 'Non c’è più: aggiorna i dati.',
     state: 'Nel frattempo è cambiata: aggiorna i dati.', apify_key: 'Manca APIFY_TOKEN nei Secrets di Supabase.', youtube_key: 'Manca YOUTUBE_API_KEY nei Secrets di Supabase.',
     ai_key: 'Manca ANTHROPIC_API_KEY nei Secrets di Supabase.', consent: 'Prima accetta l’avviso di Studio.', credits: 'Crediti finiti sull’account che genera.',
-    month_credits: 'Crediti del mese finiti: alzali in Impostazioni.', gen_busy: 'Aspetta che finisca una copertina.', gen_refused: 'Studio non ha accettato la copertina.',
-    gen_down: 'Studio non risponde. Riprova tra poco.', expired: 'La copertina non c’è più: rifalla.', month_cap: 'Spesa di Apify del mese finita: alzala in Impostazioni.',
+    month_credits: 'Crediti del mese finiti: alzali in Impostazioni.', gen_busy: 'Aspetta che finisca un video.', gen_refused: 'Studio non ha accettato il video.',
+    gen_down: 'Studio non risponde. Riprova tra poco.', expired: 'Il video non c’è più: rifallo.', month_cap: 'Spesa di Apify del mese finita: alzala in Impostazioni.',
     busy: 'Una ricerca è già in corso.', server: 'Riprova tra poco.', timeout: 'Riprova tra poco.', net: 'Non riesco a raggiungere il server. Riprova.',
     apify_key_bad: 'Apify ha rifiutato la chiave: controlla APIFY_TOKEN.', youtube_key_bad: 'YouTube ha rifiutato la chiave: controlla YOUTUBE_API_KEY.',
     apify_credit: 'Credito di Apify finito.', apify_refused: 'Apify non ha accettato la ricerca. Riprova tra poco.', youtube_down: 'YouTube non risponde. Riprova tra poco.',
-    model_off: 'Il modello ora non è disponibile: scegline un altro.',
+    model_off: 'Il modello ora non è disponibile: scegline un altro.', no_model: 'Nessun modello adatto per questa scelta: prendine uno da «Altro modello».',
   };
   // gen_error delle schede: codice del server, frase breve
-  const GEN_ERR = Object.assign({}, ERR, { failed: 'La copertina non è riuscita: riprova.', mark_failed: 'La copertina non è riuscita: riprova.', result_check_down: 'Il controllo del risultato non risponde: riprova.' });
+  const GEN_ERR = Object.assign({}, ERR, { failed: 'Il video non è riuscito: riprova.', mark_failed: 'Il video non è riuscito: riprova.', result_check_down: 'Il controllo del risultato non risponde: riprova.' });
   const RUN_ERR = { apify_key: ERR.apify_key, youtube_key: ERR.youtube_key, apify_key_bad: 'Chiave di Apify rifiutata.', youtube_key_bad: 'Chiave di YouTube rifiutata.',
     apify_credit: ERR.apify_credit, month_cap: 'Spesa di Apify del mese finita.', busy: 'C’era già una ricerca in corso.', apify_refused: 'Apify non ha accettato la ricerca.',
     youtube_down: 'YouTube non rispondeva.', timeout: 'Ci ha messo troppo.', apify_failed: 'Apify non ha finito il lavoro.', 'apify_timed-out': 'Apify ci ha messo troppo.',
@@ -176,7 +183,16 @@
   function replaceCard(c) { const L = cards(), i = L.findIndex((x) => x.id === c.id); if (i >= 0) L[i] = c; else L.push(c); }
   const coversOn = () => +sets().month_credits > 0;
   const canGen = () => gen().consent !== false && coversOn();
-  const noGenWhy = () => (gen().consent === false ? ERR.consent : 'Prima scegli i crediti del mese per le copertine.');
+  const noGenWhy = () => (gen().consent === false ? ERR.consent : 'Prima scegli i crediti del mese per i video.');
+  // crediti del video con modello e parametri che si vedono (listino del server: crediti al secondo per risoluzione, come gen);
+  // senza modifiche vale la stima del server. Il prezzo vero lo dà quote prima di creare.
+  function estOf(c) {
+    const m = modelOf(val(c, 'model_id')), p = val(c, 'params') || {};
+    const rate = m && m.price ? m.price[String(p.resolution)] : null, d = Number(p.duration);
+    if (typeof rate === 'number' && rate > 0 && d > 0) return Math.ceil(rate * d - 1e-9);
+    return dirty(c) ? null : typeof c.credits === 'number' ? c.credits : null;
+  }
+  const cr = (n) => num(n) + (+n === 1 ? ' credito' : ' crediti');
 
   // bozze delle schede: restano mentre la pagina si ridisegna e quando chiudi la finestra senza salvare
   const dr = (id) => T.drafts[id] || {};
@@ -211,7 +227,7 @@
     } finally { if (btn && btn.isConnected) btn.disabled = false; }
   }
 
-  // mentre una copertina si genera, una ricerca lavora o Claude guarda un video, i dati si aggiornano da soli ogni 15 secondi
+  // mentre un video si genera, una ricerca lavora o Claude guarda un video, i dati si aggiornano da soli ogni 15 secondi
   // (non mentre scrivi, con una finestra aperta, con un video che gira o con impostazioni non salvate)
   const searching = () => (D().runs || []).some((r) => r.status === 'in_corso' || r.status === 'importa');
   const watching = () => (D().found || []).filter((f) => f.status === 'in_analisi').length;
@@ -253,7 +269,7 @@
         l, badge[k] ? el('span', { class: 'tn-tab-n' }, num(badge[k])) : null)));
   }
 
-  // ---- stato in alto: interruttore, ultima e prossima ricerca, «Cerca adesso», copertine e Apify del mese, cosa ha trovato
+  // ---- stato in alto: interruttore, ultima e prossima ricerca, «Cerca adesso», video e Apify del mese, cosa ha trovato
   function hero() {
     const d = D(), s = sets(), G = gen(), ap = d.apify || {}, n = d.counts || {};
     const on = !!s.on, every = +s.every_days || 0;
@@ -289,8 +305,8 @@
       cap > 0 ? el('span', { class: 'tn-bar' + (used >= cap * 0.8 ? ' warn' : ''), role: 'progressbar', 'aria-label': label, 'aria-valuemin': '0', 'aria-valuemax': String(cap), 'aria-valuenow': String(used) },
         el('i', { style: 'width:' + Math.min(100, Math.round(used / cap * 100)) + '%' })) : extra || null);
     const cov = coversOn()
-      ? meter('Copertine del mese', num(G.month_used) + ' di ' + num(s.month_credits) + ' crediti', +G.month_used || 0, +s.month_credits || 0)
-      : meter('Copertine del mese', 'Spente', 0, 0, el('button', { class: 'tn-m-a', type: 'button', onclick: () => go('rules', () => focusRule('month_credits')) }, 'Scegli i crediti'));
+      ? meter('Video del mese', num(G.month_used) + ' di ' + num(s.month_credits) + ' crediti', +G.month_used || 0, +s.month_credits || 0)
+      : meter('Video del mese', 'Spenti', 0, 0, el('button', { class: 'tn-m-a', type: 'button', onclick: () => go('rules', () => focusRule('month_credits')) }, 'Scegli i crediti'));
     const apy = meter('Apify del mese', usd(ap.month_usd) + ' di ' + usd(ap.month_cap_usd), +ap.month_usd || 0, +ap.month_cap_usd || 0);
     const fnd = el('button', { class: 'tn-m tn-m-btn', type: 'button', onclick: () => foundWin() },
       el('span', { class: 'tn-m-l' }, 'Trovati in 7 giorni'), el('b', null, num(n.found_7d)), el('span', { class: 'tn-m-a' }, 'Vedi cosa ha trovato ›'));
@@ -309,7 +325,7 @@
     const s = sets(), G = gen(), K = keysOk();
     const steps = [];
     const cOk = G.consent !== false;
-    steps.push({ ok: cOk, need: true, t: 'Accetta l’avviso di Studio', sub: 'Serve per creare le copertine' + (G.email ? ' con l’account ' + G.email : '') + '.',
+    steps.push({ ok: cOk, need: true, t: 'Accetta l’avviso di Studio', sub: 'Serve per creare i video' + (G.email ? ' con l’account ' + G.email : '') + '.',
       act: cOk ? null : el('button', { class: 'btn sm primary', type: 'button', onclick: () => consentWin() }, 'Leggi e accetta') });
     const mOk = coversOn();
     let act = null;
@@ -326,7 +342,7 @@
       i.addEventListener('keydown', (e) => { if (e.key === 'Enter') b.click(); });
       act = el('span', { class: 'tn-cr' }, i, b, m);
     }
-    steps.push({ ok: mOk, need: true, t: 'Scegli i crediti del mese per le copertine', sub: 'Le copertine si fermano quando finiscono. Si cambiano quando vuoi in Impostazioni.', act });
+    steps.push({ ok: mOk, need: true, t: 'Scegli i crediti del mese per i video', sub: 'I video si fermano quando finiscono. Si cambiano quando vuoi in Impostazioni.', act });
     for (const [k, name, secret, without] of KEYS) {
       if (without) steps.push({ ok: !!K[k], need: true, t: K[k] ? 'Chiave di ' + name : 'Metti ' + secret + ' nei Secrets di Supabase', sub: K[k] ? 'Pronta.' : 'Senza, ' + without.charAt(0).toLowerCase() + without.slice(1) });
       else steps.push({ ok: !!K[k], need: false, t: 'Chiave di ' + name + ' (facoltativa)', sub: K[k] ? 'Pronta.' : 'Metti ' + secret + ' nei Secrets di Supabase: senza, ' + name + ' si salta.' });
@@ -348,7 +364,7 @@
       await call('consent'); w.close(); toast('Avviso accettato'); await reload();
     }) }, 'Accetto');
     rc(w.box, w.top('Avviso di Studio'),
-      el('p', { class: 'tn-txt' }, G.consent_text || 'Per generare le copertine l’account che genera deve accettare l’avviso di Studio.'),
+      el('p', { class: 'tn-txt' }, G.consent_text || 'Per creare i video l’account che genera deve accettare l’avviso di Studio.'),
       G.email ? el('p', { class: 'tn-note' }, 'Account che genera: ' + G.email) : null,
       msg,
       el('div', { class: 'row tn-win-f' }, el('span', { class: 'grow' }), el('button', { class: 'btn', type: 'button', onclick: w.close }, 'Annulla'), b));
@@ -366,12 +382,12 @@
     if (!u) {
       box.classList.add('empty');
       if (o.small) return box;
-      if (c.status === 'in_generazione') box.append(el('span', { class: 'tn-pv-t' }, spin(), el('b', null, 'Sto creando la copertina…')));
-      else box.append(el('span', { class: 'tn-pv-t' }, el('b', null, 'Copertina da creare'), o.fill && c.prompt ? el('span', null, short(c.prompt, 120)) : null));
+      if (c.status === 'in_generazione') box.append(el('span', { class: 'tn-pv-t' }, spin(), el('b', null, 'Sto creando il video…')));
+      else box.append(el('span', { class: 'tn-pv-t' }, el('b', null, 'Video da creare'), o.fill && c.prompt ? el('span', null, short(c.prompt, 120)) : null));
       return box;
     }
     if (kindOf(u, c.preview_type) === 'video') {
-      const v = el('video', { src: u, poster: okMedia(c.poster_url) || null, muted: true, loop: true, playsinline: true, preload: 'metadata', 'aria-label': 'Copertina di ' + titleOf(c) });
+      const v = el('video', { src: u, poster: okMedia(c.poster_url) || null, muted: true, loop: true, playsinline: true, preload: 'metadata', 'aria-label': 'Video di ' + titleOf(c) });
       v.muted = true;
       const play = () => { const p = v.play(); if (p && p.catch) p.catch(() => { /* il browser può rifiutare: resta ferma */ }); };
       const stop = () => { v.pause(); try { v.currentTime = 0; } catch (e) { /* */ } };
@@ -382,17 +398,20 @@
       v.addEventListener('pause', () => box.classList.remove('on'));
       box.append(v, o.small ? null : el('span', { class: 'tn-play', 'aria-hidden': 'true' }));
       box.classList.add('vid');
-    } else box.append(el('img', { src: u, alt: 'Copertina di ' + titleOf(c), loading: 'lazy', referrerpolicy: 'no-referrer' }));
+    } else box.append(el('img', { src: u, alt: 'Anteprima di ' + titleOf(c), loading: 'lazy', referrerpolicy: 'no-referrer' }));
     return box;
   }
   const srcLine = (c) => [c.source ? SRC[c.source] || c.source : null, c.source_views != null ? views(c.source_views) + ' visualizzazioni' : null].filter(Boolean).join(' · ');
-  const modelLine = (c) => [TOOL[c.tool] || c.tool, (modelOf(val(c, 'model_id')) || {}).name || c.model_name].filter(Boolean).join(' · ');
+  // modello e crediti (le schede vecchie con una foto lo dicono)
+  const modelLine = (c) => { const e = EDIT.includes(c.status) ? estOf(c) : null;
+    return [c.tool && c.tool !== 'video' ? TOOL[c.tool] || c.tool : null, (modelOf(val(c, 'model_id')) || {}).name || c.model_name, e != null ? cr(e) : null,
+      EDIT.includes(c.status) && c.pick && !dirty(c) ? PICK_L[c.pick] : null].filter(Boolean).join(' · '); };
   const secH = (t, n, sub) => el('div', { class: 'tn-sec-h' }, el('h2', { class: 'tn-h' }, t, n ? el('span', null, num(n)) : null), sub ? el('p', null, sub) : null);
 
   // ------------------------------------------------------------------ da approvare
-  const GROUPS = [['pronta', 'Pronte da mettere online', 'La copertina c’è: controllala e mettila in Studio.'],
-    ['proposta', 'Da creare la copertina', 'Le ha scelte Claude dai video più visti. Apri una scheda per cambiare titolo, frase o modello.'],
-    ['in_generazione', 'Copertina in arrivo', 'Studio la sta creando: si aggiorna da sola.']];
+  const GROUPS = [['pronta', 'Pronte da mettere online', 'Il video c’è: guardalo e mettilo in Studio.'],
+    ['proposta', 'Da creare il video', 'Le ha scelte Claude dai video più visti, il modello lo sceglie il server per qualità e prezzo. Apri una scheda per cambiarli.'],
+    ['in_generazione', 'Video in arrivo', 'Studio lo sta creando: si aggiorna da solo.']];
   function propPane() {
     const byDate = (a, b) => String(b.created_at || '').localeCompare(String(a.created_at || ''));
     const groups = GROUPS.map(([st, t, sub]) => [t, sub, cards().filter((c) => c.status === st).sort(byDate)]).filter((g) => g[2].length);
@@ -409,7 +428,7 @@
     let main;
     if (c.status === 'proposta') {
       main = el('button', { class: 'btn primary', type: 'button', disabled: canGen() ? null : true, title: canGen() ? null : noGenWhy(),
-        onclick: () => run(main, msg, () => doGen(c, msg)) }, 'Crea copertina');
+        onclick: () => run(main, msg, () => doGen(c, msg)) }, 'Crea il video');
     } else if (c.status === 'pronta') {
       main = el('button', { class: 'btn primary', type: 'button', onclick: () => run(main, msg, async () => {
         if (dirty(c)) { open(); return; }   // le modifiche non salvate si vedono e si salvano nella finestra
@@ -425,7 +444,7 @@
         el('button', { class: 'tn-tt', type: 'button', onclick: open }, titleOf(c)),
         el('p', { class: 'tn-meta' }, srcLine(c) || '—'),
         el('p', { class: 'tn-meta' }, modelLine(c)),
-        c.gen_error ? el('p', { class: 'tn-gerr' }, GEN_ERR[c.gen_error] || 'La copertina non è riuscita: riprova.') : null,
+        c.gen_error ? el('p', { class: 'tn-gerr' }, GEN_ERR[c.gen_error] || 'Il video non è riuscito: riprova.') : null,
         msg,
         el('div', { class: 'tn-tf' }, main, el('button', { class: 'btn ghost', type: 'button', onclick: open }, c.status === 'in_generazione' ? 'Apri' : 'Modifica'))));
   }
@@ -454,21 +473,20 @@
         el('div', { class: 'tn-langs-g' }, ...LANGS.slice(1).map(([k, l]) => el('label', { class: 'fld tn-fld' }, el('span', null, l), tInp(k, l)))));
       const prompt = el('textarea', { class: 'search tn-prompt', rows: '5', maxlength: '2000', 'aria-label': 'Frase per rifarlo', disabled: dis }, val(c, 'prompt') || '');
       prompt.addEventListener('input', () => { setDr(c.id, 'prompt', prompt.value); sync(); });
-      // modello: solo quelli dello stesso strumento (video o foto); se il modello della scheda non è più acceso, resta in cima
-      const ms = models().filter((m) => m.tool === c.tool);
+      // modello. Server nuovo: le scelte (c.options) con le tre etichette e i crediti, ogni scelta si salva subito (pickModel).
+      // Server di prima (senza options): il menu dei modelli dello stesso strumento, salvato con «Salva».
+      const opts = Array.isArray(c.options) ? c.options : null;
       const cur = val(c, 'model_id');
-      const opts = ms.map((m) => el('option', { value: m.id }, m.name + (m.maker ? ' · ' + m.maker : '')));
-      if (cur && !ms.some((m) => m.id === cur)) opts.unshift(el('option', { value: cur }, (cur === c.model_id && c.model_name ? c.model_name : cur) + ' · non disponibile'));
-      const msel = el('select', { class: 'search', 'aria-label': 'Modello', disabled: dis }, ...opts);
-      msel.value = cur || '';
       const pbox = el('div', { class: 'tn-params' });
       const sbox = el('div', { class: 'tn-psw' });
-      const onParam = (k, v) => { setDr(c.id, 'params', Object.assign(paramsFor(modelOf(val(c, 'model_id')), val(c, 'params')), { [k]: v })); sync(); };
+      const estL = el('p', { class: 'tn-est', hidden: true });
+      const paintEst = () => { const e = edit ? estOf(c) : null; estL.textContent = e != null ? 'Circa ' + cr(e) + ' · il prezzo esatto prima di creare' : ''; estL.hidden = e == null; };
+      const onParam = (k, v) => { setDr(c.id, 'params', Object.assign(paramsFor(modelOf(val(c, 'model_id')), val(c, 'params')), { [k]: v })); sync(); paintEst(); };
       const paintParams = () => {
         const m = modelOf(val(c, 'model_id')), p = val(c, 'params') || {};
         if (!m) {
           rc(pbox, ...Object.entries(p).map(([k, v]) => el('label', { class: 'fld tn-fld' }, el('span', null, plabel(k)), el('span', { class: 'tn-ro' }, typeof v === 'boolean' ? (v ? 'Sì' : 'No') : pval(v, k)))));
-          rc(sbox); return;
+          rc(sbox); paintEst(); return;
         }
         const full = paramsFor(m, p);
         rc(pbox, ...Object.entries(m.choices || {}).map(([k, ch]) => {
@@ -479,21 +497,60 @@
           return el('label', { class: 'fld tn-fld' }, el('span', null, plabel(k)), s);
         }));
         rc(sbox, ...Object.keys(m.bools || {}).map((k) => tgl(plabel(k), !!full[k], !edit, (on) => onParam(k, on))));
+        paintEst();
       };
-      msel.addEventListener('change', () => {
-        const m = modelOf(msel.value);
-        setDr(c.id, 'model_id', msel.value);
-        if (m) { setDr(c.id, 'mode', m.mode); setDr(c.id, 'params', paramsFor(m, val(c, 'params'))); }
-        paintParams(); sync();
-      });
+      let modelBox;
+      if (opts) {
+        const tagged = opts.filter((o) => Array.isArray(o.tags) && o.tags.length);
+        const choice = (o) => {
+          const on = o.model_id === cur;
+          const b = el('button', { type: 'button', class: 'tn-mc', role: 'radio', 'aria-checked': String(on), disabled: dis,
+            onclick: () => { if (on) return; run(b, msg, async () => { if (await pickModel(c, { pick: o.tags.includes('consigliato') ? 'consigliato' : o.tags[0] }, o)) draw(); }); } },
+          el('span', { class: 'tn-mc-t' }, o.tags.map((t) => PICK_L[t] || t).join(' · ')),
+          el('b', { class: 'tn-mc-n' }, o.name),
+          el('small', null, [o.maker, cr(o.credits)].filter(Boolean).join(' · ')));
+          return b;
+        };
+        const byCr = opts.slice().sort((a, b) => (+a.credits || 0) - (+b.credits || 0) || String(a.name).localeCompare(String(b.name)));
+        const oOpts = byCr.map((o) => el('option', { value: o.model_id }, o.name + ' · ' + cr(o.credits) + (o.elo == null ? ' · senza voto' : '') + (o.dpa === false ? ' · senza DPA' : '')));
+        if (cur && !opts.some((o) => o.model_id === cur)) oOpts.unshift(el('option', { value: cur }, (cur === c.model_id && c.model_name ? c.model_name : cur) + ' · non disponibile'));
+        const osel = el('select', { class: 'search', 'aria-label': 'Altro modello', disabled: dis }, ...oOpts);
+        osel.value = cur || '';
+        osel.addEventListener('change', () => {
+          const o = opts.find((x) => x.model_id === osel.value);
+          if (!o || o.model_id === cur) { osel.value = cur || ''; return; }
+          run(osel, msg, async () => { if (await pickModel(c, { model_id: o.model_id }, o)) draw(); else if (osel.isConnected) osel.value = cur || ''; });
+        });
+        const Q = D().quality;
+        modelBox = [
+          tagged.length ? el('div', { class: 'tn-mcs', role: 'radiogroup', 'aria-label': 'Modello' }, ...tagged.map(choice))
+            : el('p', { class: 'tn-note' }, 'Nessun modello con un voto per questo video: scegline uno qui sotto.'),
+          el('label', { class: 'fld tn-fld' }, el('span', null, 'Altro modello'), osel),
+          Q && Q.src ? el('small', { class: 'tn-help' }, 'Qualità: ' + String(Q.src).replace(/\s*\(.*\)\s*$/, '') + (Q.date ? ' del ' + dshort(Q.date) : '') + ', più i voti e i «Rifai» di Studio.') : null,
+        ];
+      } else {
+        // solo quelli dello stesso strumento; se il modello della scheda non è più acceso, resta in cima
+        const ms = models().filter((m) => m.tool === c.tool);
+        const mo = ms.map((m) => el('option', { value: m.id }, m.name + (m.maker ? ' · ' + m.maker : '')));
+        if (cur && !ms.some((m) => m.id === cur)) mo.unshift(el('option', { value: cur }, (cur === c.model_id && c.model_name ? c.model_name : cur) + ' · non disponibile'));
+        const msel = el('select', { class: 'search', 'aria-label': 'Modello', disabled: dis }, ...mo);
+        msel.value = cur || '';
+        msel.addEventListener('change', () => {
+          const m = modelOf(msel.value);
+          setDr(c.id, 'model_id', msel.value);
+          if (m) { setDr(c.id, 'mode', m.mode); setDr(c.id, 'params', paramsFor(m, val(c, 'params'))); }
+          paintParams(); sync();
+        });
+        modelBox = [el('label', { class: 'fld tn-fld' }, el('span', null, 'Modello'), msel)];
+      }
       paintParams();
       const face = tgl('Si può mettere il proprio volto', val(c, 'face_swap'), !edit, (on) => { setDr(c.id, 'face_swap', on); sync(); }, 'In Studio, chi rifà il video può usare la sua faccia');
-      // stato della copertina
-      const genInfo = c.status === 'in_generazione' ? 'Studio sta creando la copertina' + (c.gen_credits ? ' · ' + num(c.gen_credits) + ' crediti' : '')
-        : c.status === 'pronta' ? 'Copertina creata ' + (c.generated_at ? when(c.generated_at) : '') + (c.gen_credits ? ' · ' + num(c.gen_credits) + ' crediti' : '') : '';
+      // stato del video
+      const genInfo = c.status === 'in_generazione' ? 'Studio sta creando il video' + (c.gen_credits ? ' · ' + num(c.gen_credits) + ' crediti' : '')
+        : c.status === 'pronta' ? 'Video creato ' + (c.generated_at ? when(c.generated_at) : '') + (c.gen_credits ? ' · ' + num(c.gen_credits) + ' crediti' : '') : '';
       // pulsanti
       const genB = edit ? el('button', { class: 'btn' + (c.status === 'proposta' ? ' primary' : ''), type: 'button', disabled: canGen() ? null : true, title: canGen() ? null : noGenWhy(),
-        onclick: () => run(genB, msg, async () => { if (await doGen(c, msg, draw)) w.close(); }) }, c.status === 'pronta' ? 'Rifai la copertina' : 'Crea copertina') : null;
+        onclick: () => run(genB, msg, async () => { if (await doGen(c, msg, draw)) w.close(); }) }, c.status === 'pronta' ? 'Rifai il video' : 'Crea il video') : null;
       const pubB = c.status === 'pronta' ? el('button', { class: 'btn primary', type: 'button', onclick: () => run(pubB, msg, async () => {
         if (dirty(c)) { msg.textContent = 'Prima salva le modifiche.'; return; }
         if (await doPublish(c)) w.close();
@@ -503,19 +560,19 @@
       const sec = (t, ...kids) => el('section', { class: 'tn-ws' }, el('h3', null, t), ...kids);
       rc(w.box,
         w.top(titleOf(c), el('span', { class: 'pill ' + ({ proposta: 'new', in_generazione: 'queued', pronta: 'done' }[c.status] || 'no') },
-          { proposta: 'Da creare la copertina', in_generazione: 'Copertina in arrivo', pronta: 'Pronta' }[c.status] || c.status)),
+          { proposta: 'Da creare il video', in_generazione: 'Video in arrivo', pronta: 'Pronta' }[c.status] || c.status)),
         el('div', { class: 'tn-wb' },
           el('div', { class: 'tn-wl' },
             pv(c),
             genInfo ? el('p', { class: 'tn-note' }, genInfo) : null,
-            c.gen_error ? el('p', { class: 'tn-gerr' }, GEN_ERR[c.gen_error] || 'La copertina non è riuscita: riprova.') : null,
+            c.gen_error ? el('p', { class: 'tn-gerr' }, GEN_ERR[c.gen_error] || 'Il video non è riuscito: riprova.') : null,
             el('div', { class: 'tn-src' }, el('span', { class: 'tn-m-l' }, 'Video originale'), el('b', null, srcLine(c) || '—'), extA('Vedi l’originale', c.source_url)),
             c.note ? el('div', { class: 'tn-why' }, el('span', { class: 'tn-m-l' }, 'Perché l’ha scelto Claude'), el('p', null, c.note)) : null),
           el('div', { class: 'tn-wr' },
             sec('Titolo', it, langs),
-            sec('Frase per rifarlo', prompt, el('small', { class: 'tn-help' }, 'Da qui nascono la copertina e il «Rifai» di Studio.')),
-            sec('Come si crea', el('label', { class: 'fld tn-fld' }, el('span', null, 'Modello'), msel), el('div', { class: 'tn-pgrid' }, pbox),
-              el('div', { class: 'tn-sws' }, sbox, face)))),
+            sec('Frase per rifarlo', prompt, el('small', { class: 'tn-help' }, 'Da qui nascono il video e il «Rifai» di Studio.')),
+            sec('Come si crea', ...modelBox, el('div', { class: 'tn-pgrid' }, pbox),
+              el('div', { class: 'tn-sws' }, sbox, face), estL))),
         el('div', { class: 'row tn-win-f' }, msg, discB, el('span', { class: 'grow' }), edit ? save : el('button', { class: 'btn', type: 'button', onclick: w.close }, 'Chiudi'), genB, pubB));
     };
     draw();
@@ -537,13 +594,27 @@
     delete T.drafts[c.id];
     const nc = r && r.card && r.card.id ? r.card : null;
     if (nc) replaceCard(nc);
-    toast(was === 'pronta' && nc && nc.status === 'proposta' ? 'Salvato: la copertina va rifatta' : 'Salvato');
+    toast(was === 'pronta' && nc && nc.status === 'proposta' ? 'Salvato: il video va rifatto' : 'Salvato');
     return nc || c;
   }
-  // true quando la copertina è partita
+  // scelta del modello dalla finestra: si salva subito (il server ricalcola modello e parametri per questa scheda);
+  // titolo e frase non salvati restano nella bozza, i parametri cambiati a mano no (valgono per il modello di prima)
+  async function pickModel(c, body, o) {
+    if (o && o.dpa === false && !(await askOk('Per questo modello fal non ha ancora il DPA.', { title: 'Usare ' + short(o.name, 40) + '?', ok: 'Usalo' }))) return false;
+    if (c.status === 'pronta' && !(await askOk('Il video di adesso non vale più: va rifatto con il modello nuovo.', { title: 'Cambiare modello?', ok: 'Cambia modello' }))) return false;
+    const r = await call('card_save', Object.assign({ id: c.id }, body));
+    const d = T.drafts[c.id];
+    if (d) { delete d.model_id; delete d.params; delete d.mode; if (!Object.keys(d).length) delete T.drafts[c.id]; }
+    const nc = r && r.card && r.card.id ? r.card : null;
+    if (nc) replaceCard(nc);
+    toast(c.status === 'pronta' && nc && nc.status === 'proposta' ? 'Modello cambiato: il video va rifatto' : 'Modello: ' + ((nc && nc.model_name) || (o && o.name) || ''));
+    paint();
+    return true;
+  }
+  // true quando il video è partito
   async function doGen(c, msg, redraw) {
     const say = (t) => { if (msg && msg.isConnected) msg.textContent = t; else toast(t); };
-    if (dirty(c)) {   // prima si salva quello che si vede: la copertina nasce dalla frase salvata
+    if (dirty(c)) {   // prima si salva quello che si vede: il video nasce dalla frase salvata
       const nc = await doSave(c, msg);
       if (!nc) return false;
       c = nc; paint(); if (redraw) redraw();
@@ -553,10 +624,10 @@
     if (q && q.consent === false) { T.d.gen = Object.assign({}, gen(), { consent: false }); paint(); toast(ERR.consent); return false; }
     const cr = +(q && q.credits) || 0, left = q && q.month_left != null ? +q.month_left : null;
     if (left != null && left < cr) { say(ERR.month_credits); return false; }
-    if (!(await askOk(num(cr) + ' crediti dall’account che genera.' + (left != null ? ' Questo mese ne restano ' + num(left) + ' per le copertine.' : ''),
-      { title: c.status === 'pronta' ? 'Rifare la copertina?' : 'Creare la copertina?', ok: 'Crea · ' + num(cr) + ' crediti' }))) return false;
+    if (!(await askOk(num(cr) + ' crediti dall’account che genera.' + (left != null ? ' Questo mese ne restano ' + num(left) + ' per i video.' : ''),
+      { title: c.status === 'pronta' ? 'Rifare il video?' : 'Creare il video?', ok: 'Crea · ' + num(cr) + ' crediti' }))) return false;
     await call('generate', { id: c.id });
-    toast('Studio sta creando la copertina');
+    toast('Studio sta creando il video');
     await reload();
     return true;
   }
@@ -694,6 +765,9 @@
     const w = { auto_gen: !!s.auto_gen, auto_out: !!s.auto_out, sources: Object.assign({ tiktok: false, instagram: false, youtube: false }, s.sources || {}),
       hashtags: (s.hashtags || []).slice(), youtube_q: s.youtube_q || '' };
     for (const k of NUMS) w[k] = s[k] == null ? '' : String(s[k]);
+    // solo col server che sceglie il modello (dal 22 dic)
+    if ('pick' in s) w.pick = PICK_L[s.pick] ? s.pick : 'consigliato';
+    if ('res' in s) w.res = +s.res === 1080 ? 1080 : 720;
     return w;
   };
   // differenze rispetto al server: { out, err: [campo, frase] | null }
@@ -710,6 +784,8 @@
     if (q !== (s.youtube_q || '')) { if (q.length < 2 || q.length > 80) return { out, err: ['youtube_q', 'Cosa cerca su YouTube: da 2 a 80 caratteri.'] }; out.youtube_q = q; }
     if (!same(W.hashtags, s.hashtags || [])) { if (!W.hashtags.length) return { out, err: ['hashtags', 'Serve almeno un hashtag.'] }; out.hashtags = W.hashtags.slice(); }
     for (const k of ['auto_gen', 'auto_out']) if (W[k] !== !!s[k]) out[k] = W[k];
+    if ('pick' in W && W.pick !== s.pick) out.pick = W.pick;
+    if ('res' in W && W.res !== +s.res) out.res = W.res;
     const src = { tiktok: !!W.sources.tiktok, instagram: !!W.sources.instagram, youtube: !!W.sources.youtube };
     if (!same(src, Object.assign({ tiktok: false, instagram: false, youtube: false }, s.sources || {}))) out.sources = src;
     return { out, err: null };
@@ -741,11 +817,15 @@
       b.classList.add('tn-sw-only');
       return row(label, help, b);
     };
+    // una scelta fra pochi valori (pillole, una sola accesa)
+    const segIn = (k, list) => el('div', { class: 'tn-picks', role: 'radiogroup', 'aria-label': k === 'pick' ? 'Modello scelto da solo' : 'Risoluzione dei video', 'data-k': k },
+      ...list.map(([v, l]) => { const b = el('button', { type: 'button', class: 'tn-pick', role: 'radio', 'aria-checked': String(W[k] === v), 'aria-pressed': String(W[k] === v),
+        onclick: () => { W[k] = v; for (const x of b.parentNode.children) { const on = x === b; x.setAttribute('aria-checked', String(on)); x.setAttribute('aria-pressed', String(on)); } sync(); } }, l); return b; }));
     const pick = (k) => { const b = el('button', { type: 'button', class: 'tn-pick', 'aria-pressed': String(!!W.sources[k]), onclick: () => { W.sources[k] = !W.sources[k]; b.setAttribute('aria-pressed', String(W.sources[k])); sync(); } }, SRC[k]); return b; };
     const yq = el('input', { class: 'search', maxlength: '80', value: W.youtube_q, 'aria-label': 'Cosa cerca su YouTube', autocomplete: 'off', 'data-k': 'youtube_q' });
     yq.addEventListener('input', () => { W.youtube_q = yq.value; sync(); });
-    // le copertine automatiche partono con l'account di chi guarda il pannello solo dopo l'avviso accettato o una copertina generata
-    const autoL = el('p', { class: 'tn-warn soft', hidden: W.auto_gen && G.auto_user === false ? null : true }, 'Le copertine da sole partono dopo che accetti l’avviso o crei una copertina.');
+    // i video automatici partono con l'account di chi guarda il pannello solo dopo l'avviso accettato o un video creato
+    const autoL = el('p', { class: 'tn-warn soft', hidden: W.auto_gen && G.auto_user === false ? null : true }, 'I video da soli partono dopo che accetti l’avviso o crei un video.');
     const save = el('button', { class: 'btn primary', type: 'button', onclick: () => run(save, msg, async () => {
       const { out, err } = diffRules(W);
       if (err) { msg.textContent = err[1]; focusRule(err[0]); return; }
@@ -767,9 +847,10 @@
         row('Dove cerca', null, el('div', { class: 'tn-picks' }, pick('tiktok'), pick('instagram'), pick('youtube'))),
         row('Hashtag', 'Su TikTok e Instagram, senza #. Al massimo 20.', tagsEditor(W.hashtags, msg, sync), true),
         row('Cosa cerca su YouTube', 'Poche parole, in inglese trova di più.', yq)),
-      card('Copertine',
-        row(LAB.month_credits, '0 = niente copertine, nemmeno a mano. Usati questo mese: ' + num(G.month_used) + '.', numIn('month_credits', 'crediti')),
-        swRow('Copertine da sole', 'Appena arriva una proposta, dentro i crediti del mese.', 'auto_gen', (v) => { autoL.hidden = !(v && G.auto_user === false); }),
+      card('Video',
+        row(LAB.month_credits, '0 = niente video, nemmeno a mano. Usati questo mese: ' + num(G.month_used) + '.', numIn('month_credits', 'crediti')),
+        W.pick != null ? row('Modello scelto da solo', 'Per ogni scheda nuova. Lo cambi anche scheda per scheda.', segIn('pick', PICK)) : null,
+        swRow('Video da soli', 'Appena arriva una proposta, dentro i crediti del mese.', 'auto_gen', (v) => { autoL.hidden = !(v && G.auto_user === false); }),
         autoL),
       card('Online',
         row(LAB.max_online, 'Quante schede vede chi apre Studio › Trend.', numIn('max_online')),
@@ -783,7 +864,8 @@
           row(LAB.days, 'Video pubblicati in questi giorni.', numIn('days', 'giorni')),
           row(LAB.per_tag, 'Quanti post legge per ogni hashtag.', numIn('per_tag')),
           row(LAB.min_views, 'Sotto questo numero il video non si guarda.', numIn('min_views')),
-          row(LAB.analyze_per_run, 'Claude guarda copertina e fotogrammi, mai il video intero.', numIn('analyze_per_run')),
+          row(LAB.analyze_per_run, 'Claude guarda l’anteprima e i fotogrammi dell’originale, mai il video intero.', numIn('analyze_per_run')),
+          W.res != null ? row('Risoluzione dei video', 'La più bassa da qui in su che il modello sa fare.', segIn('res', [[720, '720p'], [1080, '1080p']])) : null,
           row('Chi guarda i video', null, el('span', { class: 'tn-ro' }, modelName))))),
       el('section', { class: 'card tn-card tn-rcard' }, el('h2', null, 'Chiavi'), el('ul', { class: 'tn-keys' }, ...KEYS.map(keyRow))),
       bar);
