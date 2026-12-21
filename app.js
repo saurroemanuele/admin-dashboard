@@ -55,7 +55,7 @@ const NFC = (() => {
 // letture da tenere in cache; le letture di dettaglio passano sempre dal server; tutto il resto e' una modifica (svuota la cache)
 const CACHE_READ = new Set(['me', 'overview', 'today', 'users', 'reports', 'money', 'releases', 'team', 'audit', 'creators', 'studio', 'apps', 'app', 'yunoly_leads', 'growth', 'funnel', 'drip', 'webtest', 'god', 'god_panels', 'webclip', 'feedback', 'onboarding_stats']);
 // cal, cal_due, cal_save (Calendario): dati personali che cambiano anche dagli agenti, mai dalla cache; salvarli non tocca le altre sezioni
-const CACHE_PASS = new Set(['user_detail', 'report_detail', 'report_replies', 'users_audience', 'mail_preview', 'feedback_tests', 'onboarding', 'onboarding_rows', 'cal', 'cal_due', 'cal_save']);
+const CACHE_PASS = new Set(['user_detail', 'report_detail', 'report_replies', 'users_audience', 'mail_preview', 'feedback_tests', 'onboarding', 'onboarding_rows', 'cal', 'cal_due', 'cal_save', 'cal_people']);
 function cacheKind(fn, arg) {
   if (fn === 'catalog') return arg && arg.op === 'list' ? 'read' : 'write';
   if (fn === 'credits') return arg && arg.op === 'get' ? 'pass' : 'write';

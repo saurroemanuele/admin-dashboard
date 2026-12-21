@@ -159,6 +159,7 @@ html[data-theme="dark"] .cl-mo-ev.k-evento { background: color-mix(in srgb, var(
 .cl-dl dt { color: var(--text3); }
 .cl-dl dd { margin: 0; color: var(--text); }
 .cl-dl dd::first-letter { text-transform: uppercase; }
+.cl-dl dd.cl-nocap::first-letter { text-transform: none; }   /* email e nomi: come sono scritti */
 .cl-txt { white-space: pre-wrap; overflow-wrap: anywhere; }
 .cl-notes { margin: 0; padding: 12px 14px; border-radius: 12px; background: var(--bg2); font-size: 14px; line-height: 1.55; color: var(--text); }
 .cl-link { justify-self: start; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-decoration: none; color: var(--accent-ink); }
@@ -206,6 +207,65 @@ html[data-theme="dark"] .cl-mo-ev.k-evento { background: color-mix(in srgb, var(
 .cl-mini-g button[aria-pressed="true"] { background: var(--accent); color: #fff; }
 .cl-mini-g button:disabled { color: var(--line3); cursor: default; }
 
+/* seconda parte: Google Calendar, Call adesso, compiti al team, inviti, Meet (migrazione 20261221234500) */
+.head .cl-gbtn, .head .cl-call-b { position: relative; }
+.cl-gdot { display: inline-block; width: 8px; height: 8px; flex: none; border-radius: 50%; background: var(--ok); box-shadow: 0 0 0 3px var(--ok-soft); }
+.cl-gbtn.is-warn .cl-gdot { background: var(--wait); box-shadow: 0 0 0 3px var(--wait-soft); }
+.cl-gbtn.is-bad .cl-gdot { background: var(--bug); box-shadow: 0 0 0 3px var(--bug-soft); }
+.cl-gbtn .cl-gdot { margin-left: 2px; }
+.cl-flash { display: flex; align-items: center; gap: 12px; padding: 10px 8px 10px 16px; border-radius: 14px; font-size: 14px; font-weight: 500; }
+.cl-flash span { flex: 1; min-width: 0; }
+.cl-flash.is-ok { background: var(--ok-soft); color: var(--ok); }
+.cl-flash.is-bad { background: var(--bug-soft); color: var(--bug); }
+.cl-flash .btn { border: 0; background: none; color: inherit; }
+/* voci di altri: data a un collega (contorno tratteggiato), invito (righe sottili), ricevuta (come le tue) */
+.cl-ev.rel-dato, html[data-theme="dark"] .cl-ev.rel-dato { background: var(--bg); outline: 1px dashed color-mix(in srgb, var(--t) 70%, transparent); outline-offset: -1px; }
+.cl-mo-ev.rel-dato, html[data-theme="dark"] .cl-mo-ev.rel-dato { background: none; outline: 1px dashed color-mix(in srgb, var(--accent) 55%, transparent); outline-offset: -1px; }
+.cl-ev.rel-invito { background: repeating-linear-gradient(-45deg, color-mix(in srgb, var(--t) 13%, var(--bg)) 0 6px, color-mix(in srgb, var(--t) 7%, var(--bg)) 6px 12px); }
+html[data-theme="dark"] .cl-ev.rel-invito { background: repeating-linear-gradient(-45deg, color-mix(in srgb, var(--t) 24%, var(--bg)) 0 6px, color-mix(in srgb, var(--t) 14%, var(--bg)) 6px 12px); }
+.cl-row.rel-dato .cl-row-tx small, .cl-row.rel-invito .cl-row-tx small { color: var(--text3); }
+/* finestra di una voce: Meet e stato su Google */
+.cl-meet { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; padding: 12px 14px; border-radius: 14px; background: var(--accent-soft); }
+.cl-meet .btn { text-decoration: none; }
+.cl-meet-u { flex-basis: 100%; color: var(--text2); font-size: 12.5px; overflow-wrap: anywhere; }
+.cl-meet.is-big { padding: 16px; }
+.cl-gline { display: flex; align-items: center; gap: 10px; min-height: 40px; padding: 6px 6px 6px 12px; border: 1px solid var(--line); border-radius: 12px; font-size: 13.5px; color: var(--text2); }
+.cl-gline span { flex: 1; min-width: 0; }
+.cl-gline.is-da_fare .cl-gdot, .cl-gline.is-da_togliere .cl-gdot { background: var(--wait); box-shadow: 0 0 0 3px var(--wait-soft); }
+.cl-gline.is-errore { border-color: color-mix(in srgb, var(--bug) 30%, var(--line)); color: var(--bug); }
+.cl-gline.is-errore .cl-gdot { background: var(--bug); box-shadow: 0 0 0 3px var(--bug-soft); }
+.cl-gwarn { color: var(--wait); }
+.cl-glink { justify-self: start; }
+.cl-lead { margin: 0; font-size: 14.5px; line-height: 1.5; color: var(--text); }
+/* finestra di Google Calendar: cosa succede collegandolo */
+.cl-gl { display: grid; gap: 12px; margin: 0; padding: 0; list-style: none; }
+.cl-gl li { display: grid; gap: 2px; padding-left: 22px; position: relative; }
+.cl-gl li::before { content: ''; position: absolute; left: 4px; top: 7px; width: 7px; height: 7px; border-radius: 50%; background: var(--accent); }
+.cl-gl b { font-size: 14px; font-weight: 600; color: var(--text); }
+.cl-gl span { font-size: 13.5px; color: var(--text2); line-height: 1.45; }
+/* «Invita»: chip dentro un campo, lista del team sotto */
+.cl-gst { position: relative; display: grid; gap: 6px; min-width: 0; }
+.cl-gst-f { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-height: 38px; padding: 4px 8px; border: 1px solid var(--line2); border-radius: 12px; background: var(--bg); cursor: text; transition: border-color .15s, box-shadow .15s; }
+.cl-gst-f:focus-within { border-color: var(--accent); box-shadow: 0 0 0 3px var(--ring); }
+.cl-gst-c { display: contents; }
+.cl-gst-in { flex: 1 1 160px; min-width: 120px; height: 28px; padding: 0 4px; border: 0; background: none; color: var(--text); font: 400 14px/1 var(--font); outline: none; }
+.cl-gst-in::placeholder { color: var(--search-text, var(--text3)); opacity: .85; }
+.cl-chip { display: inline-flex; align-items: center; gap: 2px; max-width: 100%; height: 26px; padding: 0 2px 0 10px; border-radius: 999px; background: var(--accent-soft); color: var(--accent-ink); font: 500 13px/1 var(--font); }
+.cl-chip.is-ext { background: var(--bg2); color: var(--text); box-shadow: inset 0 0 0 1px var(--line2); }
+.cl-chip-n { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cl-chip-x { display: grid; place-items: center; width: 22px; height: 22px; padding: 0; border: 0; border-radius: 50%; background: none; color: inherit; opacity: .7; cursor: pointer; }
+.cl-chip-x:hover { opacity: 1; background: color-mix(in srgb, currentColor 12%, transparent); }
+.cl-chip-x .cl-i { width: 12px; height: 12px; stroke-width: 2.4; }
+.cl-gst-m { position: absolute; top: calc(100% - 2px); left: 0; right: 0; z-index: 5; display: grid; padding: 4px; border: 1px solid var(--line); border-radius: 12px; background: var(--bg); box-shadow: 0 10px 30px rgba(0,0,0,.12); }
+.cl-gst-m[hidden] { display: none; }
+.cl-gst-o { display: grid; gap: 1px; padding: 7px 10px; border-radius: 8px; cursor: pointer; }
+.cl-gst-o b { font-size: 13.5px; font-weight: 500; color: var(--text); }
+.cl-gst-o small { font-size: 12px; color: var(--text3); }
+.cl-gst-o:hover, .cl-gst-o[aria-selected="true"] { background: var(--hover); }
+.cl-gst-e { color: var(--bug); font-size: 12.5px; font-weight: 500; }
+.cl-gst-e:empty { display: none; }
+.tgl.cl-tgl:disabled { cursor: default; opacity: .55; }
+
 /* messaggio con Annulla */
 .cl-undo { display: flex; align-items: center; gap: 14px; }
 .cl-undo button { border: 0; background: none; color: #8db4ff; font: 600 13.5px/1 var(--font); cursor: pointer; padding: 4px 2px; }
@@ -229,6 +289,9 @@ html[data-theme="dark"] .cl-mo-ev.k-evento { background: color-mix(in srgb, var(
   .cl-late .cl-row-t { width: 84px; font-size: 12.5px; white-space: normal; }
   .cl-row-t { width: 44px; font-size: 13.5px; }
   .cl-row-tx b { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+  .head .cl-gbtn .cl-bl, .head .cl-call-b .cl-bl { display: none; }
+  .head .cl-gbtn, .head .cl-call-b { width: 40px; padding: 0; justify-content: center; }
+  .head .cl-gbtn .cl-gdot { position: absolute; top: 6px; right: 6px; width: 7px; height: 7px; margin: 0; }
   .cl-win-f .btn { flex: 1 1 auto; }
   .cl-win-f .grow { display: none; }
 }
