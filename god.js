@@ -250,9 +250,12 @@
   // ------------------------------------------------------------------ Video, Foto, Audio: stessi controlli per ogni tipo
   const routesOf = (id) => ((G.d && G.d.routes) || []).filter((r) => r.model_id === id);
   const statsOf = (id) => ((G.d && G.d.stats) || []).find((s) => s.model_id === id) || null;
-  // come goodRoutes di gen: attiva, ok GDPR, «ready» dal fornitore, tetto del mese non finito, prezzo sopra il margine minimo
+  // come goodRoutes di gen: attiva, ok GDPR, «ready» dal fornitore, tetto del mese non finito, prezzo sopra il margine minimo.
+  // Unica eccezione (21 dic 2026, Muse Video 2): gen usa la rotta anche «pending» (pending_ok sulla rotta); qui si riconosce
+  // dal campo params.info.eccezione del modello, perché la rotta del pannello non porta pending_ok.
   function okRoute(m, r) {
-    if (!r.active || !r.gdpr_ok || r.enterprise_status !== 'ready') return false;
+    const ready = r.enterprise_status === 'ready' || (r.enterprise_status === 'pending' && !!ecc(m));
+    if (!r.active || !r.gdpr_ok || !ready) return false;
     if (+r.month_cap_usd > 0 && +r.month_usd >= +r.month_cap_usd) return false;
     const rows = ratioRows(m.price, r.cost);
     return rows.length > 0 && rows.every(([, cr, c]) => passes(cr, c));
@@ -261,13 +264,14 @@
   // info del catalogo (params.info): produttore, chi lo fa girare, paese, nota; wired = false → gen non lo sa ancora usare
   const infoOf = (m) => (m.params && typeof m.params.info === 'object' && m.params.info) || {};
   const wired = (m) => infoOf(m).wired !== false;
+  const ecc = (m) => (typeof infoOf(m).eccezione === 'string' && infoOf(m).eccezione) || '';
   const noDpa = (rs) => rs.length > 0 && rs.every((r) => r.enterprise_status && r.enterprise_status !== 'ready');
   function modelState(m, rs) {
-    if (noDpa(rs)) return ['Senza DPA', 'bad', 'fal lo segna «' + rs[0].enterprise_status + '»: i suoi termini tolgono il DPA a questi modelli, quindi non si può usare con i file degli utenti.'];
+    if (noDpa(rs) && !(ecc(m) && rs.some((r) => r.enterprise_status === 'pending'))) return ['Senza DPA', 'bad', 'fal lo segna «' + rs[0].enterprise_status + '»: i suoi termini tolgono il DPA a questi modelli, quindi non si può usare con i file degli utenti.'];
     if (!wired(m)) return ['Da collegare', 'queued', 'È nel catalogo con prezzo e costo, ma Studio non sa ancora usarlo: va collegato nella funzione gen. Fino ad allora resta spento e nessun utente lo vede.'];
     if (!m.active) return ['Spento', 'no', 'Spento nel catalogo'];
     if (!m.visible) return ['Nascosto', 'no', 'Nascosto in Studio'];
-    if (isReady(m)) return ['Pronto', 'done', ''];
+    if (isReady(m)) return ['Pronto', 'done', rs.some((r) => r.enterprise_status !== 'ready') ? ecc(m) : ''];
     let why = 'Prezzo sotto il margine minimo o tetto del mese finito';
     if (!rs.length) why = 'Nessuna rotta verso un fornitore';
     else if (!rs.some((r) => r.active)) why = 'Rotte spente';
