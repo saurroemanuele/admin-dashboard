@@ -474,9 +474,13 @@
     if (CAN('reports') && +ov.reports_new) out.push({ tone: 'warn', text: +ov.reports_new === 1 ? '1 segnalazione da decidere' : num(ov.reports_new) + ' segnalazioni da decidere', sub: +ov.reports_queued ? num(ov.reports_queued) + ' già in coda per Claude' : null, view: 'reports' });
     const leads = CAN('yunoly_leads') && S.yl ? (S.yl.leads || []).filter((l) => l.stato === 'nuovo').length : 0;
     if (leads) out.push({ tone: 'info', text: leads === 1 ? '1 lead da gestire' : num(leads) + ' lead da gestire', sub: 'Dai form di yunoly.com', view: 'leads' });
+    const cd = S.calDue, cl = cd ? +cd.late || 0 : 0, ct = cd ? +cd.today || 0 : 0;   // Calendario (calendario.js)
+    if (cl) out.push({ tone: 'warn', text: cl === 1 ? '1 check rimasto indietro' : num(cl) + ' check rimasti indietro', sub: ct ? (ct === 1 ? 'E 1 da fare oggi' : 'E ' + num(ct) + ' da fare oggi') : 'Nel tuo calendario', view: 'cal' });
+    else if (ct) out.push({ tone: 'info', text: ct === 1 ? '1 check da fare oggi' : num(ct) + ' check da fare oggi', sub: 'Nel tuo calendario', view: 'cal' });
     return out;
   }
   const ntfBtns = () => ['#mbarNtf'].map((q) => $(q)).filter(Boolean);
+  document.addEventListener('nf:ntf', () => paintNtf());   // calendario.js: numeri del calendario arrivati
   function paintNtf() {
     const n = ntfItems().length;
     for (const b of ntfBtns()) {
