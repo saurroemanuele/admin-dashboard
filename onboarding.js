@@ -1043,7 +1043,7 @@
     w.box.append(w.top('Mettere online la versione ' + ((O.d.version || 0) + 1) + '?'),
       el('ul', { class: 'ob-ul' }, ...ch.slice(0, 12).map((c) => el('li', null, c)), ch.length > 12 ? el('li', null, 'e altre ' + (ch.length - 12)) : null),
       note('Si vede subito in Studio. Chi è a metà finisce con le domande di prima.'),
-      stale ? el('div', { class: 'ob-warn' }, stale + (stale === 1 ? ' traduzione è da rifare' : ' traduzioni sono da rifare') + ': in quelle lingue quei testi si vedono in inglese o in italiano.') : null,
+      stale ? el('div', { class: 'ob-warn' }, stale + (stale === 1 ? ' traduzione è da rifare' : ' traduzioni sono da rifare') + ': in quelle lingue quei testi si vedono in inglese o in italiano.') : '',
       field('Nota', noteIn),
       el('div', { class: 'row ob-wf' }, el('button', { class: 'btn', type: 'button', onclick: w.close }, 'Annulla'), ok));
     async function go() {
