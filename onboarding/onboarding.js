@@ -30,7 +30,7 @@ const UI = {
 };
 // risposte d'esempio per «Guarda la fine» e per le domande a metà nell'anteprima (come SAMPLE della 39); per le domande che non
 // sono qui si prende la prima scelta normale (due per le domande a più scelte)
-const SAMPLE = { canale: ['tiktok'], creator: ['giada'], ruolo: ['creator'], follower: ['1k-10k'], ore: ['5-10'], tool: ['higgsfield', 'kling'],
+const SAMPLE = { canale: ['tiktok'], ruolo: ['creator'], follower: ['1k-10k'], ore: ['5-10'], tool: ['higgsfield', 'kling'],
   dolore: ['abbonamenti'], crea: ['video', 'clip'], convinto: ['modelli'], posto: ['higgsfield'], quasi: ['prezzo'], usi: ['video'] };
 const MEDIA = /^[a-z0-9][a-z0-9_-]{0,40}$/;
 const REF = /^[a-z0-9_]{1,24}$/;

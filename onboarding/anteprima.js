@@ -1,7 +1,7 @@
 // Anteprima dell'onboarding di Studio dentro il pannello (sezione «Onboarding», onboarding.js del pannello).
 // Riceve la bozza solo dal pannello che la contiene (stessa origine, finestra madre diretta) e la disegna col modulo vero di Studio,
 // in modalità anteprima: nessuna chiamata, niente salvato. Messaggi: {ob:'config', data, goto} in arrivo, {ob:'pronto'} in uscita.
-import { mountOnboarding } from './onboarding.js?v=1';
+import { mountOnboarding } from './onboarding.js?v=2';
 
 const inFrame = window.parent && window.parent !== window;
 let ob = null;

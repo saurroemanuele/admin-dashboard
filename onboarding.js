@@ -24,7 +24,7 @@
   const MIG = '20261221120000_studio_onboarding.sql';
   const MIN = 5;
   const MEDIA_BASE = 'https://noonframe.com/studio/media/';
-  const PV_SRC = '/onboarding/anteprima.html?v=1';
+  const PV_SRC = '/onboarding/anteprima.html?v=2';
   const QUANDO = [['primo_accesso', 'Al primo accesso'], ['primo_pagamento', 'Dopo il primo pagamento'], ['primo_abbonamento', 'Dopo il primo abbonamento'],
     ['prima_generazione', 'Dopo la prima generazione'], ['disdetta', 'Quando disdice l’abbonamento']];
   const PUBBLICO = [['tutti', 'Tutti'], ['gratis', 'Solo chi non ha un piano'], ['abbonati', 'Solo gli abbonati'], ['paganti', 'Chi ha pagato almeno una volta']];
