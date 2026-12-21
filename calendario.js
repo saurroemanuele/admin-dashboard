@@ -13,7 +13,7 @@
   SUB.Calendario = 'Solo tuo: eventi e check da segnare, anche quelli che ti fissano agenti e Muse.';
 
   const VIEW_KEY = 'nf.admin.cal.view', SHOW_KEY = 'nf.admin.cal.show';
-  const H0 = 7, H1 = 21, ROW = 48;   // ore visibili nella settimana e altezza di un'ora
+  const H0 = 0, H1 = 24, ROW = 48;   // tutta la giornata (si apre sulle 7.30) e altezza di un'ora
   const DOW = ['lun', 'mar', 'mer', 'gio', 'ven', 'sab', 'dom'];
   const DOW1 = ['L', 'M', 'M', 'G', 'V', 'S', 'D'];
   const DOWL = ['lunedì', 'martedì', 'mercoledì', 'giovedì', 'venerdì', 'sabato', 'domenica'];
@@ -186,9 +186,24 @@
     if (sc) {   // la giornata parte dalla prima cosa (o dalle 8), non da mezzanotte
       const timed = list.filter((x) => !x.all_day), h0 = Number(sc.dataset.h0);
       const first = timed.length ? Math.min(...timed.map((x) => x.d.getHours())) : 8;
-      sc.scrollTop = Math.max(0, (Math.min(first, 8) - h0) * ROW - 12);
+      sc.scrollTop = Math.max(0, (Math.min(first, 8) - h0 - 0.5) * ROW);
     }
+    fitWeek();
   }
+
+  // sul computer la settimana riempie lo schermo: scorre solo la griglia, mai la pagina (così niente barre doppie)
+  function fitWeek() {
+    const sc = BODY && BODY.isConnected && BODY.querySelector('.cl-wk-scroll'), b = sc && sc.closest('.body');
+    if (!sc || !b) return;
+    if (phone()) { sc.style.maxHeight = ''; return; }
+    const off = sc.getBoundingClientRect().top - b.getBoundingClientRect().top + b.scrollTop;
+    const h = b.clientHeight - off - 40;
+    sc.style.maxHeight = Math.max(300, h) + 'px';
+    const over = b.scrollHeight - b.clientHeight;
+    if (over > 0) sc.style.maxHeight = Math.max(300, h - over) + 'px';
+  }
+  let fitT = 0;
+  window.addEventListener('resize', () => { clearTimeout(fitT); fitT = setTimeout(fitWeek, 120); });
 
   // fascia «Rimasti indietro»: i check degli ultimi 14 giorni non segnati, in tutte le viste
   function paintLate() {
@@ -200,7 +215,7 @@
       el('div', { class: 'cl-late-h' }, el('b', null, L.length === 1 ? '1 check rimasto indietro' : L.length + ' check rimasti indietro'),
         el('span', null, 'Segnali come fatti o saltati: restano qui finché non lo fai.')),
       el('div', { class: 'cl-rows' }, ...shown.map((x) => row(x, cap(fmt(x.d, { weekday: 'short', day: 'numeric', month: 'short' })) + (x.all_day ? '' : ', ' + hm(x.d))))),
-      L.length > 4 ? el('button', { class: 'btn sm ghost cl-more', type: 'button', onclick: () => { C.lateAll = !C.lateAll; paintLate(); } }, C.lateAll ? 'Mostra meno' : 'Vedi tutti (' + L.length + ')') : null));
+      L.length > 4 ? el('button', { class: 'btn sm ghost cl-more', type: 'button', onclick: () => { C.lateAll = !C.lateAll; paintLate(); fitWeek(); } }, C.lateAll ? 'Mostra meno' : 'Vedi tutti (' + L.length + ')') : null));
   }
 
   // riga di elenco: a sinistra il cerchio da spuntare (solo i check), poi la voce (apre la finestra)
@@ -218,7 +233,7 @@
     return el('button', { type: 'button', class: 'cl-ev k-' + x.kind + (short ? ' is-short' : '') + (x.state ? ' is-' + x.state : '') + (isLate(x) ? ' is-late' : '') + (x.source !== 'io' ? ' by-ag' : ''),
       style, 'data-k': x.key, 'aria-label': [x.all_day ? 'Tutto il giorno' : hm(x.d), x.title, sub(x)].filter(Boolean).join(', ') },
     x.kind === 'check' ? el('i', { class: 'cl-ev-c', 'aria-hidden': 'true' }, x.state === 'fatto' ? svgI(I.check) : null) : null,
-    x.all_day ? null : el('small', { class: 'num' }, hm(x.d)), el('b', null, x.title));
+    el('b', null, x.title), x.all_day ? null : el('small', { class: 'num' }, hm(x.d)));
   }
   const onPick = (box) => box.addEventListener('click', (e) => {
     const b = e.target.closest('[data-k]'); if (b) { itemWin(b.dataset.k); return; }
@@ -261,13 +276,16 @@
       });
       return c;
     };
-    const grid = el('div', { class: 'cl-wk', style: '--n:' + n + ';--row:' + ROW + 'px' },
-      el('div', { class: 'cl-wk-head' }, el('span'), ...days.map((d) => el('button', { type: 'button', class: 'cl-wk-day' + (same(d, now) ? ' is-today' : ''), 'data-day': String(d.getTime()),
+    // l'intestazione sta dentro l'area che scorre (fissata in alto): così le colonne combaciano anche con la barra di scorrimento di Windows
+    const top = el('div', { class: 'cl-wk-top' },
+      el('div', { class: 'cl-wk-head' }, el('span', { 'aria-hidden': 'true' }), ...days.map((d) => el('button', { type: 'button',
+        class: 'cl-wk-day' + (same(d, now) ? ' is-today' : d < today0() ? ' is-past' : ''), 'data-day': String(d.getTime()),
         'aria-label': longDay(d) }, el('small', null, DOW[(d.getDay() + 6) % 7]), el('b', { class: 'num' }, String(d.getDate()))))),
       allDay.length ? el('div', { class: 'cl-wk-all' }, el('span', { class: 'cl-wk-all-l' }, 'tutto il giorno'),
-        ...days.map((d) => el('div', { class: 'cl-wk-all-c' }, ...allDay.filter((x) => same(x.d, d)).map((x) => evBtn(x, '', true))))) : null,
-      el('div', { class: 'cl-wk-scroll', 'data-h0': String(h0) }, el('div', { class: 'cl-wk-grid' },
-        el('div', { class: 'cl-wk-hours', 'aria-hidden': 'true' }, ...hours.map((h) => el('span', { class: 'num' }, String(h).padStart(2, '0') + '.00'))),
+        ...days.map((d) => el('div', { class: 'cl-wk-all-c' }, ...allDay.filter((x) => same(x.d, d)).map((x) => evBtn(x, '', true))))) : null);
+    const grid = el('div', { class: 'cl-wk', style: '--n:' + n + ';--row:' + ROW + 'px' },
+      el('div', { class: 'cl-wk-scroll', 'data-h0': String(h0) }, top, el('div', { class: 'cl-wk-grid' },
+        el('div', { class: 'cl-wk-hours', 'aria-hidden': 'true' }, ...hours.map((h) => el('span', { class: 'num' }, el('i', null, String(h).padStart(2, '0') + '.00')))),
         ...days.map(col))));
     onPick(grid);
     return el('div', null, grid, list.length ? null : el('p', { class: 'cl-none' }, empty()));
