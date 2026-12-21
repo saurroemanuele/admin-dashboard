@@ -2,7 +2,7 @@
 // al pannello, che poi ogni utente vede il proprio … in modo che gli agenti mi possono fissare le cose … tipo sto aggiungendo delle cose
 // che ogni settimana devo fare dei check e così sono sicuro che non mi scordo». Modello: il Calendario di Astral Page (settimana, mese,
 // elenco; sul telefono giorno ed elenco), con in più i check da segnare, le ripetizioni e la fascia «Rimasti indietro».
-// Server: rotte di admin_call (migrazione 20261221230000_yunoly_calendario di VODcut): `cal` (un periodo, al massimo 100 giorni),
+// Server: rotte di admin_call (migrazione 20261221231500_yunoly_calendario di VODcut): `cal` (un periodo, al massimo 100 giorni),
 // `cal_due` (numeri per la campanella e il menu), `cal_save` (op save, delete, restore, done). Il server usa sempre l'email di chi
 // chiama: ognuno vede e cambia solo il suo calendario. Le tre rotte sono in CACHE_PASS (app.js): mai dalla cache, e salvare non
 // svuota la cache delle altre sezioni. Agenti, Muse e Claude fissano le voci con admin_api.cal_agent_add (source agente/muse/claude):
@@ -126,7 +126,7 @@
     if (C.off) {
       rc(MAIN, head('Calendario'), el('div', { class: 'body' }, el('div', { class: 'ov cl' }, el('div', { class: 'cl-off' },
         el('b', null, 'Il calendario non è ancora acceso'),
-        el('span', null, 'Manca la migrazione 20261221230000_yunoly_calendario di VODcut: si lancia dall’editor SQL di Supabase.')))));
+        el('span', null, 'Manca la migrazione 20261221231500_yunoly_calendario di VODcut: si lancia dall’editor SQL di Supabase.')))));
       return;
     }
     const keys = el('div', { class: 'cl-keys', role: 'group', 'aria-label': 'Cosa vedi' },
