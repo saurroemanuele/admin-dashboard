@@ -303,7 +303,7 @@
     const sync = () => { save.disabled = !dirty(c); };
     // titoli: italiano sempre in vista, le altre 5 lingue in «Altre lingue»
     const tInp = (k, l) => {
-      const i = el('input', { class: 'search', maxlength: '120', value: val(c, 'titles')[k] || '', 'aria-label': 'Titolo in ' + l.toLowerCase(), disabled: dis, spellcheck: 'true' });
+      const i = el('input', { class: 'search', maxlength: '60', value: val(c, 'titles')[k] || '', 'aria-label': 'Titolo in ' + l.toLowerCase(), disabled: dis, spellcheck: 'true' });
       i.addEventListener('input', () => { setDr(c.id, 'titles', Object.assign({}, val(c, 'titles'), { [k]: i.value })); sync(); });
       return i;
     };
@@ -312,7 +312,7 @@
     const langs = el('details', { class: 'tn-langs', open: T.open[c.id] ? true : null, ontoggle: (e) => { T.open[c.id] = e.currentTarget.open; } },
       el('summary', null, 'Altre lingue'),
       el('div', { class: 'tn-langs-g' }, ...LANGS.slice(1).map(([k, l]) => el('label', { class: 'fld tn-fld' }, el('span', null, l), tInp(k, l)))));
-    const prompt = el('textarea', { class: 'search tn-prompt', rows: '4', maxlength: '4000', 'aria-label': 'Frase', disabled: dis }, val(c, 'prompt') || '');
+    const prompt = el('textarea', { class: 'search tn-prompt', rows: '4', maxlength: '2000', 'aria-label': 'Frase', disabled: dis }, val(c, 'prompt') || '');
     prompt.addEventListener('input', () => { setDr(c.id, 'prompt', prompt.value); sync(); });
     // modello: solo quelli dello stesso strumento (video o foto); se il modello della scheda non è più acceso, resta in cima
     const ms = models().filter((m) => m.tool === c.tool);
@@ -383,7 +383,7 @@
       if (!t.it) { msg.textContent = 'Scrivi il titolo in italiano.'; return false; }
       ch.titles = t;
     }
-    if ('prompt' in ch) { ch.prompt = String(ch.prompt || '').trim(); if (!ch.prompt) { msg.textContent = 'Scrivi la frase.'; return false; } }
+    if ('prompt' in ch) { ch.prompt = String(ch.prompt || '').trim(); if (!ch.prompt) { msg.textContent = 'Scrivi la frase.'; return false; } if (ch.prompt.length < 20) { msg.textContent = 'La frase deve avere almeno 20 caratteri.'; return false; } }
     const was = c.status;
     const r = await call('card_save', Object.assign({ id: c.id }, ch));
     delete T.drafts[c.id];
@@ -603,7 +603,7 @@
   // hashtag come chip: senza #, solo lettere minuscole, numeri e _ (da 2 a 40), al massimo 20
   function tagsEditor(arr, msg) {
     const box = el('div', { class: 'tn-chipin' });
-    const inp = el('input', { class: 'tn-chipin-i', maxlength: '60', placeholder: 'Aggiungi un hashtag', 'aria-label': 'Aggiungi un hashtag', autocomplete: 'off', spellcheck: 'false' });
+    const inp = el('input', { class: 'tn-chipin-i', maxlength: '40', placeholder: 'Aggiungi un hashtag', 'aria-label': 'Aggiungi un hashtag', autocomplete: 'off', spellcheck: 'false' });
     const add = (refocus) => {
       const parts = inp.value.split(/[\s,]+/).map((x) => x.replace(/^#+/, '').toLowerCase()).filter(Boolean);
       for (const t of parts) {
