@@ -1,0 +1,6 @@
+/* Pagina dell'anteprima: solo lo sfondo di Studio e i suoi due font (dal pannello, OFL in /fonts). */
+@font-face { font-family: "Geist"; font-weight: 100 900; font-display: swap; src: url(../fonts/geist-latin.woff2) format("woff2"); }
+@font-face { font-family: "Host Grotesk"; font-weight: 300 800; font-display: swap; src: url(../fonts/host-grotesk-latin.woff2) format("woff2"); }
+html, body { margin: 0; height: 100%; background: #07090E; color: #F4F6FA; font: 15px/1.5 "Geist", system-ui, -apple-system, "Segoe UI", sans-serif; overflow: hidden; }
+.pv-out { position: fixed; inset: 0; display: grid; place-items: center; margin: 0; padding: 24px; text-align: center; color: #8B93A3; }
+.pv-out[hidden] { display: none; }

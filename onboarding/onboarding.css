@@ -1,0 +1,146 @@
+/* NoonFrame Studio · onboarding a domande (proposta 39). Tutte le regole stanno sotto .nfob, tranne il blocco dello scorrimento della
+   pagina mentre è aperto (html.nfob-open). Lo stesso file, identico byte per byte, lo usa l'anteprima del pannello admin.
+   Font: quelli che la pagina ha già (Geist; Host Grotesk per i titoli se la pagina lo carica). Nero e blu NoonFrame, niente pill,
+   niente rimbalzi né bagliori, niente scritte in verticale. Con meno animazioni chieste dal sistema: solo testo e dissolvenza. */
+html.nfob-open, html.nfob-open body { overflow: hidden !important; }
+
+.nfob {
+  --ob-bg: #07090E; --ob-card: #0C1019;
+  --ob-line: rgba(255, 255, 255, .08); --ob-line2: rgba(255, 255, 255, .15);
+  --ob-ink: #F3F6FB; --ob-ink2: #CDD6E4; --ob-mut: #8E9AB0; --ob-mut2: #5F6B83;
+  --ob-acc: #3D7FFF; --ob-acc2: #2F6BFF; --ob-accl: #8CC4FF; --ob-accs: rgba(61, 127, 255, .1);
+  --ob-disp: "Host Grotesk", "Geist", system-ui, sans-serif;
+  --ob-ease: cubic-bezier(.22, .8, .24, 1);
+  --ob-inout: cubic-bezier(.65, 0, .35, 1);
+  position: fixed; inset: 0; z-index: 150;
+  display: grid; grid-template-columns: minmax(440px, 1fr) minmax(0, 1.15fr);
+  background: var(--ob-bg); color: var(--ob-ink); color-scheme: dark;
+  font: 400 14px/1.45 "Geist", system-ui, -apple-system, "Segoe UI", sans-serif; text-align: left; letter-spacing: normal;
+  -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale;
+  opacity: 1; transition: opacity .3s linear;
+}
+.nfob.pre { opacity: 0; }
+.nfob.off { opacity: 0; pointer-events: none; transition-duration: .45s; }
+.nfob, .nfob *, .nfob *::before, .nfob *::after { box-sizing: border-box; min-width: 0; }
+.nfob :where(button) { margin: 0; padding: 0; border: 0; background: none; font: inherit; color: inherit; text-align: inherit; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.nfob :where(input) { margin: 0; font: inherit; color: inherit; }
+.nfob :where(h1, h2, p) { margin: 0; }
+.nfob :where(img, video) { display: block; }
+.nfob :focus { outline: none; }
+.nfob :focus-visible { outline: 2px solid var(--ob-accl); outline-offset: 2px; border-radius: 8px; }
+.nfob .nfob-h:focus-visible { outline: none; }
+.nfob [hidden] { display: none !important; }
+
+/* parte sinistra: marchio, barra, domanda, comandi */
+.nfob .nfob-side { position: relative; display: flex; flex-direction: column; padding: 26px 48px 24px; overflow: auto; transition: opacity .3s linear; }
+.nfob .nfob-brand { display: flex; align-items: center; white-space: nowrap; }
+.nfob .nfob-logo { display: block; flex: none; width: 22px; height: 22px; margin-right: 10px; }
+.nfob .nfob-brand b { font-size: 15px; font-weight: 600; letter-spacing: -.02em; color: var(--ob-ink); }
+.nfob .nfob-brand i { width: 1px; height: 15px; margin: 0 11px; background: rgba(255, 255, 255, .18); }
+.nfob .nfob-brand span { font-size: 15px; font-weight: 500; letter-spacing: -.015em; color: #A9B2C3; }
+.nfob .nfob-mid { width: 100%; max-width: 400px; margin: clamp(48px, 17vh, 170px) auto 0; }
+.nfob .nfob-bar { height: 2px; border-radius: 2px; background: rgba(255, 255, 255, .07); overflow: hidden; margin-bottom: 30px; }
+.nfob .nfob-bar u { display: block; height: 100%; width: 0; background: var(--ob-acc); transition: width .35s var(--ob-ease); }
+.nfob .nfob-q, .nfob .nfob-ft { transition: opacity .15s linear; }
+.nfob .nfob-q.out { opacity: 0; }
+.nfob .nfob-hi { margin: 0 0 6px; font-size: 14px; color: var(--ob-mut); overflow-wrap: anywhere; }
+.nfob .nfob-h { margin: 0; font: 600 26px/1.2 var(--ob-disp); letter-spacing: -.025em; color: var(--ob-ink); text-wrap: balance; overflow-wrap: anywhere; }
+.nfob .nfob-sub { margin: 6px 0 0; font-size: 14px; color: var(--ob-mut); overflow-wrap: anywhere; }
+
+/* scelte: solo testo, niente icone né pill */
+.nfob .nfob-list { display: grid; gap: 8px; margin-top: 22px; }
+.nfob .nfob-list.two { grid-template-columns: 1fr 1fr; }
+.nfob .nfob-list .full { grid-column: 1 / -1; }
+.nfob .nfob-opt { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 10px 14px 10px 16px; border-radius: 9px; box-shadow: inset 0 0 0 1px var(--ob-line);
+  font-size: 14.5px; font-weight: 500; line-height: 1.3; color: var(--ob-ink); transition: box-shadow .15s, background .15s, color .15s; }
+.nfob .nfob-opt:hover { box-shadow: inset 0 0 0 1px var(--ob-line2); background: rgba(255, 255, 255, .02); }
+.nfob .nfob-opt[aria-pressed="true"], .nfob .nfob-opt[aria-checked="true"] { box-shadow: inset 0 0 0 1px var(--ob-acc); background: var(--ob-accs); }
+.nfob .nfob-t { flex: 1; overflow-wrap: anywhere; }
+.nfob .nfob-opt svg { display: block; flex: none; width: 14px; height: 14px; color: var(--ob-accl); opacity: 0; transition: opacity .12s; }
+.nfob .nfob-opt[aria-pressed="true"] svg, .nfob .nfob-opt[aria-checked="true"] svg { opacity: 1; }
+.nfob .nfob-opt.soft { color: var(--ob-mut); }
+.nfob .nfob-opt.soft[aria-pressed="true"], .nfob .nfob-opt.soft[aria-checked="true"] { color: var(--ob-ink); }
+
+/* campo di «Altro» */
+.nfob .nfob-oth { display: none; margin-top: 8px; }
+.nfob .nfob-oth.on { display: block; }
+.nfob .nfob-oth input { display: block; width: 100%; height: 44px; padding: 0 16px; border: 0; border-radius: 9px; background: rgba(255, 255, 255, .025);
+  box-shadow: inset 0 0 0 1px var(--ob-line2); font-size: 14.5px; color: var(--ob-ink); transition: box-shadow .15s; }
+.nfob .nfob-oth input:focus { box-shadow: inset 0 0 0 1px var(--ob-acc); }
+.nfob .nfob-oth input:focus-visible { outline: none; }
+.nfob .nfob-oth input::placeholder { color: var(--ob-mut2); opacity: 1; }
+
+/* Indietro, Salta, Continua */
+.nfob .nfob-ft { display: flex; align-items: center; gap: 4px; min-height: 38px; margin-top: 22px; }
+.nfob .nfob-lnk { height: 38px; padding: 0 10px; border-radius: 8px; font-size: 13.5px; color: var(--ob-mut); transition: color .15s, background .15s; }
+.nfob .nfob-lnk:hover { color: var(--ob-ink); background: rgba(255, 255, 255, .04); }
+.nfob .nfob-back { margin-left: -10px; }
+.nfob .nfob-sp { flex: 1; }
+.nfob .nfob-go { height: 38px; margin-left: 4px; padding: 0 18px; border-radius: 9px; background: var(--ob-acc2); color: #fff; font-size: 13.5px; font-weight: 600; white-space: nowrap; transition: background .15s; }
+.nfob .nfob-go:hover { background: #3A75FF; }
+
+/* la chiusura */
+.nfob .nfob-fin { display: none; }
+.nfob .ending .nfob-q, .nfob .ending .nfob-ft { position: absolute; visibility: hidden; opacity: 0; pointer-events: none; }
+.nfob .ending .nfob-fin { display: block; }
+.nfob .nfob-ck { display: block; width: 40px; height: 40px; margin-bottom: 22px; color: var(--ob-accl); }
+.nfob .nfob-ck circle { stroke-dasharray: 120; stroke-dashoffset: 120; }
+.nfob .nfob-ck path { stroke-dasharray: 26; stroke-dashoffset: 26; }
+.nfob .nfob-fin.go2 .nfob-ck circle { transition: stroke-dashoffset .55s var(--ob-inout); stroke-dashoffset: 0; }
+.nfob .nfob-fin.go2 .nfob-ck path { transition: stroke-dashoffset .3s var(--ob-ease) .45s; stroke-dashoffset: 0; }
+.nfob .nfob-fin h2 { margin: 0; font: 600 30px/1.18 var(--ob-disp); letter-spacing: -.025em; color: var(--ob-ink); text-wrap: balance; overflow-wrap: anywhere; }
+.nfob .nfob-fin h2 span { opacity: 0; transition: opacity .45s linear; }
+.nfob .nfob-fin.go2 h2 span { opacity: 1; }
+.nfob .nfob-fin p { margin: 12px 0 0; font-size: 15px; color: var(--ob-mut); opacity: 0; transition: opacity .5s linear; }
+.nfob .nfob-fin.go3 p { opacity: 1; }
+
+/* parte destra: video e foto con il loro prompt */
+.nfob .nfob-vis { position: relative; margin: 12px 12px 12px 0; border-radius: 16px; overflow: hidden; background: var(--ob-card); }
+.nfob .nfob-vis.grow { position: fixed; z-index: 20; margin: 0; transition: top .65s var(--ob-inout), left .65s var(--ob-inout), width .65s var(--ob-inout), height .65s var(--ob-inout), border-radius .65s var(--ob-inout); }
+.nfob .nfob-vis.grow .nfob-cap, .nfob .nfob-vis.grow .nfob-lbl { opacity: 0; transition: opacity .25s linear; }
+.nfob .nfob-lay { position: absolute; inset: 0; opacity: 0; transition: opacity .35s linear; }
+.nfob .nfob-lay.on { opacity: 1; }
+.nfob .nfob-lay > video, .nfob .nfob-lay > img { width: 100%; height: 100%; object-fit: cover; }
+.nfob .nfob-lay::after { content: ""; position: absolute; inset: 0; pointer-events: none; background: linear-gradient(180deg, rgba(5, 7, 11, 0) 55%, rgba(5, 7, 11, .82)); }
+.nfob .nfob-cap { position: absolute; z-index: 1; left: 28px; right: 28px; bottom: 26px; max-width: 460px; }
+.nfob .nfob-cap small { display: block; font-size: 12.5px; color: rgba(255, 255, 255, .62); }
+.nfob .nfob-cap p { margin: 4px 0 0; font-size: 15px; line-height: 1.45; color: rgba(255, 255, 255, .94); }
+.nfob .nfob-mos { position: absolute; inset: 0; display: grid; gap: 6px; }
+.nfob .nfob-mos.m2 { grid-template-columns: 1fr 1fr; }
+.nfob .nfob-mos.m4 { grid-template-columns: 1fr 1fr; grid-template-rows: 1fr 1fr; }
+.nfob .nfob-mos.m3 { grid-template-columns: 1.15fr 1fr; grid-template-rows: 1fr 1fr; }
+.nfob .nfob-mos.m3 > :first-child { grid-row: span 2; }
+.nfob .nfob-mos > div { position: relative; overflow: hidden; background: var(--ob-card); }
+.nfob .nfob-mos video, .nfob .nfob-mos img { width: 100%; height: 100%; object-fit: cover; }
+.nfob .nfob-mos .nfob-lbl { position: absolute; left: 14px; bottom: 12px; z-index: 1; font-size: 13px; font-weight: 600; color: #fff; }
+.nfob .nfob-mos > div::after { content: ""; position: absolute; inset: 0; background: linear-gradient(180deg, rgba(5, 7, 11, 0) 60%, rgba(5, 7, 11, .7)); }
+.nfob .nfob-mos > div > .nfob-wave { position: absolute; }
+.nfob .nfob-wave { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; gap: 4px; padding: 0 12%;
+  background: radial-gradient(70% 60% at 50% 45%, rgba(47, 107, 255, .16), transparent 70%), var(--ob-card); }
+.nfob .nfob-wave i { flex: 1; max-width: 6px; border-radius: 3px; background: var(--ob-accl); opacity: .75; }
+
+/* telefono e finestre strette: video in alto, domande sotto; scorre l'onboarding, non la pagina */
+@media (max-width: 760px) {
+  .nfob { grid-template-columns: minmax(0, 1fr); grid-template-rows: 32vh auto; align-content: start; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
+  .nfob .nfob-vis { grid-row: 1; margin: calc(8px + env(safe-area-inset-top)) 8px 0; border-radius: 14px; }
+  .nfob .nfob-side { grid-row: 2; overflow: visible; padding: 20px 16px calc(20px + env(safe-area-inset-bottom)); }
+  .nfob .nfob-brand { display: none; }
+  .nfob .nfob-mid { margin-top: 0; max-width: none; }
+  .nfob .nfob-bar { margin-bottom: 20px; }
+  .nfob .nfob-h { font-size: 23px; }
+  .nfob .nfob-fin h2 { font-size: 26px; }
+  .nfob .nfob-list { margin-top: 18px; }
+  .nfob .nfob-opt { min-height: 48px; font-size: 15px; }
+  .nfob .nfob-oth input { height: 48px; font-size: 16px; }
+  .nfob .nfob-lnk, .nfob .nfob-go { height: 42px; font-size: 14px; }
+  .nfob .nfob-cap { left: 16px; right: 16px; bottom: 14px; }
+  .nfob .nfob-cap small { font-size: 11.5px; }
+  .nfob .nfob-cap p { font-size: 13.5px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .nfob .nfob-mos .nfob-lbl { left: 10px; bottom: 8px; font-size: 12px; }
+}
+
+/* meno animazioni: niente spunta disegnata, niente parole una per una, niente riquadro che si allarga (lo decide anche lo script);
+   resta la dissolvenza di tutto l'onboarding */
+@media (prefers-reduced-motion: reduce) {
+  .nfob *, .nfob *::before, .nfob *::after { transition-duration: 0s !important; transition-delay: 0s !important; }
+}
