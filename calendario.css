@@ -266,6 +266,34 @@ html[data-theme="dark"] .cl-ev.rel-invito { background: repeating-linear-gradien
 .cl-gst-e:empty { display: none; }
 .tgl.cl-tgl:disabled { cursor: default; opacity: .55; }
 
+/* terza parte: gli eventi di Google nel pannello, col colore del loro calendario (migrazione 20261222030000) */
+.cl-sw.k-google { background: var(--gc, var(--text3)); border-radius: 50%; }
+.cl-row.k-google .cl-sw { margin: 0 6px; }
+.cl-ev.k-google { --t: var(--gc, var(--accent)); }
+.cl-ev.k-google small { color: color-mix(in srgb, var(--t) 60%, var(--text)); }
+.cl-ev.k-google.is-maybe, html[data-theme="dark"] .cl-ev.k-google.is-maybe { background: var(--bg); outline: 1px dashed color-mix(in srgb, var(--t) 70%, transparent); outline-offset: -1px; }
+.cl-ev.k-google.is-declined, html[data-theme="dark"] .cl-ev.k-google.is-declined { background: var(--bg); color: var(--text3); outline: 1px solid var(--line); outline-offset: -1px; }
+.cl-ev.k-google.is-declined b { text-decoration: line-through; }
+.cl-mo-ev.k-google { background: color-mix(in srgb, var(--gc, var(--accent)) 13%, var(--bg)); color: var(--text); }
+html[data-theme="dark"] .cl-mo-ev.k-google { background: color-mix(in srgb, var(--gc, var(--accent)) 24%, var(--bg)); }
+.cl-mo-ev.k-google span { color: color-mix(in srgb, var(--gc, var(--accent)) 65%, var(--text)); }
+.cl-mo-ev.k-google:hover { background: color-mix(in srgb, var(--gc, var(--accent)) 20%, var(--bg)); }
+.cl-mo-ev.k-google.is-maybe { background: none; outline: 1px dashed color-mix(in srgb, var(--gc, var(--accent)) 60%, transparent); outline-offset: -1px; }
+.cl-mo-ev.k-google.is-declined { background: none; color: var(--text3); text-decoration: line-through; }
+.cl-row.k-google.is-declined .cl-row-tx b { color: var(--text3); text-decoration: line-through; }
+.cl-gc-dot { display: inline-block; width: 10px; height: 10px; flex: none; border-radius: 50%; background: var(--gc, var(--accent)); }
+.cl-gcp { display: inline-flex; align-items: center; gap: 6px; }
+/* finestra di Google: calendari da vedere qui */
+.cl-gcals h3 { margin: 0 0 8px; font-size: 13px; font-weight: 600; color: var(--text2); }
+.cl-gcal-t { display: flex; align-items: center; gap: 10px; }
+.cl-gcal-t > span:last-child { min-width: 0; overflow-wrap: anywhere; }
+.tgl.cl-gcal { min-height: 50px; padding-top: 6px; padding-bottom: 6px; }
+.tgl.cl-gcal:disabled { opacity: 1; }
+.tgl.cl-gcal:disabled > i { opacity: .5; }
+.tgl.cl-gcal.is-err small { color: var(--bug); }
+.cl-gmore { display: flex; align-items: center; gap: 12px; padding: 10px 10px 10px 14px; border-radius: 12px; background: var(--bg2); font-size: 13.5px; color: var(--text2); line-height: 1.45; }
+.cl-gmore span { flex: 1; min-width: 0; }
+
 /* messaggio con Annulla */
 .cl-undo { display: flex; align-items: center; gap: 14px; }
 .cl-undo button { border: 0; background: none; color: #8db4ff; font: 600 13.5px/1 var(--font); cursor: pointer; padding: 4px 2px; }

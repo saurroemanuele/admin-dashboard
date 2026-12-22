@@ -16,6 +16,14 @@
 // google_start, google_off, sync, meet_now): ognuno collega il suo account, il codice di Google resta cifrato sul server. Dopo il login
 // la funzione rimanda a /?calendario=google o ?calendario=errore&motivo=<codice> (solo i codici di GERR). Con il server di prima
 // (cal senza «google») niente di tutto questo si vede.
+// Terza parte (22 dic 2026, migrazione 20261222030000_yunoly_calendario_google_lettura; Emanuele: «vorrei che leggesse anche il calendar,
+// se io faccio una modifica nel calendar su google nel mio non cambia in tempo reale e devo toglierlo io… e poi deve poter leggere tutto
+// quanto quello che già c'è»): `cal` restituisce anche gli eventi di Google del periodo (gitems, già divisi per giorno, col colore e il
+// nome del calendario; chiave 'g|…', kind 'google'). Si vedono in tutte le viste col filtro «Google» e si aprono in sola lettura
+// (gWin, «Apri in Google Calendar» solo verso google.com/calendar). Le voci del pannello cambiate o tolte su Google tornano dal server.
+// Nella finestra di Google: i calendari da mostrare (op cal_show; il principale sempre) e «Aggiorna adesso» (op pull). Con Google
+// collegato la sezione si rilegge da sola ogni 20 secondi mentre è aperta (tick: ridisegna solo se qualcosa è cambiato, la settimana
+// resta dov'era) e all'apertura chiede una lettura veloce (pull soft).
 (function () {
   'use strict';
   SUB.Calendario = 'Solo tuo: eventi e check da segnare, anche quelli che ti fissano agenti e Muse.';
@@ -45,6 +53,8 @@
   };
   const EMAIL = /^[^\s@<>,;"]+@[^\s@<>,;"]+\.[^\s@<>,;"]+$/;
   const MEET = /^https:\/\/meet\.google\.com\/[a-z0-9-]{3,40}$/;
+  const HEX = /^#[0-9a-fA-F]{6}$/;
+  const GLINK = /^https:\/\/(www\.google\.com\/calendar\/|calendar\.google\.com\/)/;   // come htmlLinkOk della funzione
 
   // ------------------------------------------------------------------ date (ora del dispositivo: il team lavora in Italia, il server usa Roma)
   const today0 = () => { const d = new Date(); d.setHours(0, 0, 0, 0); return d; };
@@ -66,9 +76,10 @@
   const C = S.cal = {
     view: saved(VIEW_KEY, (v) => VIEWS.some(([k]) => k === v), ''),
     day: today0(),
-    show: (() => { try { const v = JSON.parse(localStorage.getItem(SHOW_KEY) || 'null'); return v && typeof v === 'object' ? { evento: v.evento !== false, check: v.check !== false } : { evento: true, check: true }; } catch (e) { return { evento: true, check: true }; } })(),
+    show: (() => { const d = { evento: true, check: true, google: true }; try { const v = JSON.parse(localStorage.getItem(SHOW_KEY) || 'null'); return v && typeof v === 'object' ? { evento: v.evento !== false, check: v.check !== false, google: v.google !== false } : d; } catch (e) { return d; } })(),
     items: null, late: [], err: '', off: false, due: null, lateAll: false,
     v2: false, google: null, people: null, flash: null,   // v2 = server con compiti, inviti e Google; google = stato del proprio Google (mai il codice)
+    gitems: [], soft: 0, sig: '',   // eventi di Google del periodo; ultima lettura veloce chiesta; firma dei dati a schermo
   };
   const myEmail = () => String((ME && ME.email) || '').toLowerCase();
   const googleOk = () => !!(C.google && C.google.status === 'ok');
@@ -81,6 +92,11 @@
   const isOff = (e) => /unknown_fn/.test(String((e && e.message) || ''));
   const errText = (e) => ERR[codeOf(e)] || explain(e);
   const norm = (x) => ({ ...x, d: new Date(x.at), key: x.id + '|' + x.occ });
+  // un pezzo (un giorno) di un evento di Google, con i campi che servono al disegno delle voci del pannello
+  const gnorm = (g) => {
+    const d = new Date(g.at), e = new Date(g.end);
+    return { ...g, kind: 'google', d, key: 'g|' + g.key, duration_min: Math.max(0, Math.round((e - d) / 60e3)), color: HEX.test(String(g.color || '')) ? g.color : '' };
+  };
 
   function range() {
     const v = view();
@@ -94,6 +110,7 @@
       const d = await sql('cal', { from: r.from.toISOString(), to: r.to.toISOString() });
       if (my !== busy) return false;
       C.items = (d.items || []).map(norm); C.late = (d.late || []).map(norm); C.err = ''; C.off = false;
+      C.gitems = Array.isArray(d.gitems) ? d.gitems.filter((g) => g && typeof g.key === 'string' && g.at && g.end).map(gnorm) : [];
       C.v2 = !!d && Object.prototype.hasOwnProperty.call(d, 'google'); C.google = (C.v2 && d.google) || null;
     } catch (e) {
       if (my !== busy) return false;
@@ -168,6 +185,12 @@
   const guestList = (x) => (Array.isArray(x.guests) ? x.guests.map((g) => String((g && g.email) || '')).filter(Boolean) : []);
   const sub = (x) => [x.kind === 'check' ? 'Check' : '', relTxt(x), repTxt(x), x.state === 'fatto' ? 'Fatto' : x.state === 'saltato' ? 'Saltato' : isLate(x) ? 'Rimasto indietro' : '',
     x.meet ? 'Meet' : '', guestList(x).length ? (guestList(x).length === 1 ? '1 invitato' : guestList(x).length + ' invitati') : '', byTxt(x)].filter(Boolean).join(' · ');
+  // eventi di Google: titolo (su Google possono non averlo), la tua risposta, la riga sotto, colore del calendario
+  const gtitle = (x) => x.title || '(senza titolo)';
+  const MY = { declined: 'Hai detto di no', tentative: 'Forse', needsAction: 'Da rispondere' };
+  const gsub = (x) => [x.cal_name, x.multi ? 'Più giorni' : '', x.location, MEET.test(String(x.meet_url || '')) ? 'Meet' : '', MY[x.my_status] || '', x.moved ? 'Spostata su Google' : ''].filter(Boolean).join(' · ');
+  const gcls = (x) => (x.my_status === 'declined' ? ' is-declined' : x.my_status === 'tentative' || x.my_status === 'needsAction' ? ' is-maybe' : '');
+  const gstyle = (x) => (x.color ? '--gc:' + x.color : '');
 
   // ------------------------------------------------------------------ disegno
   const svgI = (d) => { const s = svgEl('svg', { viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': '2', 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'aria-hidden': 'true', class: 'cl-i' }); for (const p of [].concat(d)) s.append(svgEl('path', { d: p })); return s; };
@@ -187,7 +210,7 @@
       return;
     }
     const keys = el('div', { class: 'cl-keys', role: 'group', 'aria-label': 'Cosa vedi' },
-      ...[['evento', 'Eventi'], ['check', 'Check']].map(([k, l]) => el('button', { type: 'button', class: 'cl-key', 'aria-pressed': String(C.show[k]),
+      ...[['evento', 'Eventi'], ['check', 'Check']].concat(C.v2 && (C.google || C.gitems.length) ? [['google', 'Google']] : []).map(([k, l]) => el('button', { type: 'button', class: 'cl-key', 'aria-pressed': String(C.show[k]),
         onclick: (e) => { C.show[k] = !C.show[k]; e.currentTarget.setAttribute('aria-pressed', String(C.show[k])); try { localStorage.setItem(SHOW_KEY, JSON.stringify(C.show)); } catch (x) { /* */ } paintBody(); } },
         el('i', { class: 'cl-sw k-' + k, 'aria-hidden': 'true' }), l)));
     const seg = el('div', { class: 'seg cl-views', role: 'radiogroup', 'aria-label': 'Vista' }, ...VIEWS.map(([k, l, lp]) => el('button', {
@@ -243,24 +266,33 @@
     const t = document.getElementById('clRange'); if (t) t.textContent = rangeText();
     if (MAIN) MAIN.querySelectorAll('.cl-views [data-v]').forEach((b) => { const on = b.dataset.v === view(); b.setAttribute('aria-checked', String(on)); b.setAttribute('aria-pressed', String(on)); b.tabIndex = on ? 0 : -1; });
   }
-  const find = (k) => (C.items || []).concat(C.late).find((x) => x.key === k);
+  const find = (k) => (C.items || []).concat(C.late, C.gitems).find((x) => x.key === k);
 
-  function paintBody() {
+  // keep = ridisegno dopo un aggiornamento da solo: la settimana e la pagina restano dove erano
+  function paintBody(keep) {
     if (!BODY || !BODY.isConnected) return;
+    const sc0 = keep ? BODY.querySelector('.cl-wk-scroll') : null, top0 = sc0 ? sc0.scrollTop : null;
+    const pg = keep ? BODY.closest('.body') : null, pgTop = pg ? pg.scrollTop : null;
     paintRange();
     paintLate();
     if (C.items === null) { rc(BODY, el('div', { class: 'loading' }, 'Caricamento…')); return; }
-    const list = C.items.filter((x) => C.show[x.kind]);
+    C.sig = sigOf();
+    const list = C.items.concat(C.gitems).filter((x) => C.show[x.kind]).sort((a, b) => a.d - b.d || (b.all_day ? 1 : 0) - (a.all_day ? 1 : 0));
     const v = view();
     rc(BODY, C.err ? el('div', { class: 'err' }, C.err) : null, v === 'settimana' ? week(list) : v === 'mese' ? month(list) : agenda(list));
     const sc = BODY.querySelector('.cl-wk-scroll');
-    if (sc) {   // la giornata parte dalla prima cosa (o dalle 8), non da mezzanotte
-      const timed = list.filter((x) => !x.all_day), h0 = Number(sc.dataset.h0);
+    if (sc && top0 != null) sc.scrollTop = top0;
+    else if (sc) {   // la giornata parte dalla prima cosa (o dalle 8), non da mezzanotte
+      // la seconda metà di un evento di Google su più giorni (da mezzanotte) non conta: non è la prima cosa della giornata
+      const timed = list.filter((x) => !x.all_day && !(x.kind === 'google' && x.multi && x.d.getHours() === 0 && x.d.getMinutes() === 0)), h0 = Number(sc.dataset.h0);
       const first = timed.length ? Math.min(...timed.map((x) => x.d.getHours())) : 8;
       sc.scrollTop = Math.max(0, (Math.min(first, 8) - h0 - 0.5) * ROW);
     }
     fitWeek();
+    if (pg && pgTop != null) pg.scrollTop = pgTop;
   }
+  // firma di quello che si vede: l'aggiornamento da solo ridisegna solo se cambia
+  const sigOf = () => { try { return JSON.stringify([C.items, C.late, C.gitems, C.google, C.err]); } catch (e) { return String(Math.random()); } };
 
   // sul computer la settimana riempie lo schermo: scorre solo la griglia, mai la pagina (così niente barre doppie)
   function fitWeek() {
@@ -291,6 +323,10 @@
 
   // riga di elenco: a sinistra il cerchio da spuntare (solo i check), poi la voce (apre la finestra)
   function row(x, when) {
+    if (x.kind === 'google') return el('div', { class: 'cl-row k-google' + gcls(x) },
+      el('span', { class: 'cl-row-t num' }, when), el('i', { class: 'cl-sw k-google', style: gstyle(x) || null, 'aria-hidden': 'true' }),
+      el('button', { class: 'cl-row-b', type: 'button', onclick: () => itemWin(x.key) },
+        el('span', { class: 'cl-row-tx' }, el('b', null, gtitle(x)), gsub(x) ? el('small', null, gsub(x)) : null), svgI(I.right)));
     const tick = x.kind === 'check' && x.rel !== 'invito' ? el('button', { class: 'cl-tick' + (x.state ? ' is-' + x.state : ''), type: 'button', role: 'checkbox', 'aria-checked': String(x.state === 'fatto'),
       'aria-label': (x.state === 'fatto' ? 'Fatto: ' : 'Segna come fatto: ') + x.title, onclick: () => setDone(x, x.state ? null : 'fatto') }, svgI(I.check))
       : el('i', { class: 'cl-sw k-' + x.kind, 'aria-hidden': 'true' });
@@ -301,6 +337,9 @@
   }
 
   function evBtn(x, style, short) {
+    if (x.kind === 'google') return el('button', { type: 'button', class: 'cl-ev k-google' + (short ? ' is-short' : '') + gcls(x),
+      style: [style, gstyle(x)].filter(Boolean).join(';') || null, 'data-k': x.key, 'aria-label': [x.all_day ? 'Tutto il giorno' : hm(x.d), gtitle(x), gsub(x)].filter(Boolean).join(', ') },
+    el('b', null, gtitle(x)), x.all_day ? null : el('small', { class: 'num' }, hm(x.d)));
     return el('button', { type: 'button', class: 'cl-ev k-' + x.kind + (short ? ' is-short' : '') + (x.state ? ' is-' + x.state : '') + (isLate(x) ? ' is-late' : '') + (x.source !== 'io' ? ' by-ag' : '') + (x.rel && x.rel !== 'mio' ? ' rel-' + x.rel : ''),
       style, 'data-k': x.key, 'aria-label': [x.all_day ? 'Tutto il giorno' : hm(x.d), x.title, sub(x)].filter(Boolean).join(', ') },
     x.kind === 'check' ? el('i', { class: 'cl-ev-c', 'aria-hidden': 'true' }, x.state === 'fatto' ? svgI(I.check) : null) : null,
@@ -371,8 +410,9 @@
         const mine = list.filter((x) => same(x.d, d)), out = d.getMonth() !== r.first.getMonth();
         return el('div', { class: 'cl-mo-cell' + (out ? ' is-out' : '') + (same(d, now) ? ' is-today' : '') + (mine.length ? ' has-ev' : '') + (mine.some(isLate) ? ' has-late' : '') },
           el('button', { type: 'button', class: 'cl-mo-n num', 'data-day': String(d.getTime()), 'aria-label': longDay(d) + (mine.length ? ', ' + mine.length + (mine.length === 1 ? ' voce' : ' voci') : '') }, String(d.getDate())),
-          ...mine.slice(0, 3).map((x) => el('button', { type: 'button', class: 'cl-mo-ev k-' + x.kind + (x.state ? ' is-' + x.state : '') + (isLate(x) ? ' is-late' : '') + (x.rel && x.rel !== 'mio' ? ' rel-' + x.rel : ''), 'data-k': x.key },
-            x.all_day ? null : el('span', { class: 'num' }, hm(x.d) + ' '), x.title)),
+          ...mine.slice(0, 3).map((x) => el('button', { type: 'button', class: 'cl-mo-ev k-' + x.kind + (x.state ? ' is-' + x.state : '') + (isLate(x) ? ' is-late' : '') + (x.rel && x.rel !== 'mio' ? ' rel-' + x.rel : '') + (x.kind === 'google' ? gcls(x) : ''),
+            style: x.kind === 'google' ? gstyle(x) || null : null, 'data-k': x.key },
+            x.all_day ? null : el('span', { class: 'num' }, hm(x.d) + ' '), x.kind === 'google' ? gtitle(x) : x.title)),
           mine.length > 3 ? el('button', { type: 'button', class: 'cl-mo-more', 'data-day': String(d.getTime()) }, (mine.length - 3) + ' in più') : null);
       })));
     onPick(box);
@@ -388,7 +428,7 @@
       el('h3', null, longDay(g.d)),
       el('div', { class: 'cl-rows' }, ...g.xs.map((x) => row(x, x.all_day ? 'Giorno' : hm(x.d)))))));
   }
-  const empty = () => (!C.show.evento && !C.show.check ? 'Hai nascosto eventi e check: riattivali qui sopra.'
+  const empty = () => (!C.show.evento && !C.show.check && (!C.show.google || !C.v2) ? 'Hai nascosto tutto: riattiva qui sopra quello che vuoi vedere.'
     : 'Qui trovi i tuoi eventi e i check da fare. Premi «Nuovo», oppure chiedi a Muse di fissarti qualcosa.');
 
   // ------------------------------------------------------------------ fatto / saltato (subito a schermo, poi al server)
@@ -444,6 +484,7 @@
 
   function itemWin(key) {
     const x = find(key); if (!x) return;
+    if (x.kind === 'google') { gWin(x); return; }
     const w = win(x.title, 'cl-item');
     const draw = () => {
       const y = find(key) || x;
@@ -507,6 +548,40 @@
     if (C.v2 && !C.people) loadPeople().then(() => { if (w.box.isConnected) draw(); });
     draw();
     setTimeout(() => { const b = w.box.querySelector('.cl-win-f .btn.primary') || w.box.querySelector('.cl-win-f .btn') || w.box.querySelector('.cl-hb'); if (b) b.focus(); }, 30);
+  }
+
+  // ------------------------------------------------------------------ un evento di Google: sola lettura (si cambia su Google)
+  function gWin(x) {
+    const w = win(gtitle(x), 'cl-item');
+    const start = new Date(x.start), finish = new Date(x.finish);
+    const mid = (d) => d.getHours() === 0 && d.getMinutes() === 0;
+    const dd = (d, o) => fmt(d, Object.assign({ day: 'numeric', month: 'short', year: d.getFullYear() === today0().getFullYear() ? undefined : 'numeric' }, o || {}));
+    let when;
+    if (x.multi && mid(start) && mid(finish)) when = 'Dal ' + dd(start) + ' al ' + dd(addDays(finish, -1)) + ', tutto il giorno';
+    else if (x.multi) when = 'Dal ' + dd(start, { weekday: 'short' }) + ', ' + hm(start) + ' al ' + dd(finish, { weekday: 'short' }) + ', ' + hm(finish);
+    else when = longDay(new Date(x.d.getFullYear(), x.d.getMonth(), x.d.getDate())) + ', ' + (x.all_day ? 'tutto il giorno' : hm(start) + '–' + hm(finish));
+    const meetUrl = MEET.test(String(x.meet_url || '')) ? x.meet_url : '';
+    const link = typeof x.html_link === 'string' && x.html_link.length <= 600 && GLINK.test(x.html_link) ? x.html_link : '';
+    const copy = (u) => { (navigator.clipboard ? navigator.clipboard.writeText(u) : Promise.reject()).then(() => toast('Link del Meet copiato'), () => toast(u)); };
+    rc(w.box,
+      w.top(gtitle(x)),
+      el('div', { class: 'cl-chips' },
+        el('span', { class: 'pill no cl-gcp' }, el('i', { class: 'cl-gc-dot', style: gstyle(x) || null, 'aria-hidden': 'true' }), 'Google Calendar'),
+        MY[x.my_status] ? el('span', { class: 'pill ' + (x.my_status === 'declined' ? 'no' : 'try') }, MY[x.my_status]) : null,
+        x.moved ? el('span', { class: 'pill queued' }, 'Spostata su Google') : null),
+      el('dl', { class: 'cl-dl' },
+        el('dt', null, 'Quando'), el('dd', null, when),
+        x.cal_name ? el('dt', null, 'Calendario') : null, x.cal_name ? el('dd', { class: 'cl-txt cl-nocap' }, x.cal_name) : null,
+        x.location ? el('dt', null, 'Dove') : null, x.location ? el('dd', { class: 'cl-txt cl-nocap' }, x.location) : null),
+      meetUrl ? el('div', { class: 'cl-meet' },
+        el('a', { class: 'btn primary', href: meetUrl, target: '_blank', rel: 'noopener noreferrer' }, svgI(I.video), 'Entra nel Meet'),
+        el('button', { class: 'btn', type: 'button', onclick: () => copy(meetUrl) }, svgI(I.copy), 'Copia il link'),
+        el('small', { class: 'num cl-meet-u' }, meetUrl.replace('https://', ''))) : null,
+      el('p', { class: 'cl-hint' }, x.moved ? 'È una volta di una voce del pannello che hai spostato su Google: questa volta si cambia lì.' : 'Arriva dal tuo Google Calendar: si cambia su Google, qui si aggiorna da solo.'),
+      el('div', { class: 'row cl-win-f' }, el('span', { class: 'grow' }),
+        el('button', { class: 'btn', type: 'button', onclick: w.close }, 'Chiudi'),
+        link ? el('a', { class: 'btn primary', href: link, target: '_blank', rel: 'noopener noreferrer' }, svgI(I.cal), 'Apri in Google Calendar') : null));
+    setTimeout(() => { const b = w.box.querySelector('.cl-win-f .btn.primary') || w.box.querySelector('.cl-win-f .btn'); if (b) b.focus(); }, 30);
   }
 
   // ------------------------------------------------------------------ «Invita»: chip delle persone (team per nome, esterni per email)
@@ -579,7 +654,7 @@
   // ------------------------------------------------------------------ Google Calendar: collega, stato, scollega (ognuno il suo)
   async function googleWin() {
     const w = win('Google Calendar', 'cl-gwin');
-    const st = { ready: null, busy: false, err: '' };
+    const st = { ready: null, busy: false, err: '', cals: null, pulling: false, sw: {} };
     const fmtAt = (s) => (s ? fmt(new Date(s), { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '');
     const repaintBtn = () => { const b = MAIN && MAIN.querySelector('.cl-gbtn'); if (b) b.replaceWith(googleBtn()); };
     async function connect(btn) {
@@ -609,33 +684,75 @@
         rc(w.box, w.top('Collega il tuo Google Calendar'),
           el('ul', { class: 'cl-gl' },
             el('li', null, el('b', null, 'Le tue voci finiscono nel tuo Google Calendar'), el('span', null, 'Anche quelle che si ripetono, con l’ora giusta.')),
+            el('li', null, el('b', null, 'E Google torna qui'), el('span', null, 'Vedi qui anche gli eventi che hai già su Google. Se sposti o cancelli una voce su Google, qui cambia da sola.')),
             el('li', null, el('b', null, 'Meet e inviti'), el('span', null, 'Puoi mettere il Meet e invitare chi è fuori dal team: l’invito lo manda Google.')),
-            el('li', null, el('b', null, 'Solo dal pannello verso Google'), el('span', null, 'Quello che cambi su Google non torna qui.')),
             el('li', null, el('b', null, 'Solo tuo'), el('span', null, 'Nessun altro del team vede il tuo Google. Lo scolleghi quando vuoi.'))),
           notReady ? el('p', { class: 'cl-hint cl-gwarn' }, 'Il collegamento con Google Calendar non è ancora pronto: manca il client di Google Cloud.') : null,
           errBox,
           el('div', { class: 'row cl-win-f' }, el('span', { class: 'grow' }), el('button', { class: 'btn', type: 'button', onclick: w.close }, 'Annulla'), go));
         return;
       }
-      const bad = g.status !== 'ok';
+      const bad = g.status !== 'ok', reads = Object.prototype.hasOwnProperty.call(g, 'list_ok');   // reads = server che legge anche da Google
+      // calendari da vedere qui: il principale sempre, gli altri con l'interruttore
+      const cals = reads && !bad && Array.isArray(st.cals) && st.cals.length ? el('section', { class: 'cl-gcals', 'aria-label': 'Calendari da vedere qui' },
+        el('h3', null, 'Calendari da vedere qui'),
+        el('div', { class: 'cl-tgls' }, ...st.cals.map((c) => {
+          const on = c.cal_id in st.sw ? st.sw[c.cal_id] : !!c.shown;
+          const col = HEX.test(String(c.color || '')) ? '--gc:' + c.color : null;
+          const name = String(c.name || (c.is_primary ? 'Il tuo calendario' : 'Calendario'));
+          const note = c.is_primary ? 'Principale: si vede sempre' : on && c.pull_error ? c.pull_error : on && !c.pulled_at ? 'Lo sto leggendo…' : '';
+          return el('button', { type: 'button', class: 'tgl cl-tgl cl-gcal' + (on && c.pull_error ? ' is-err' : ''), role: 'switch', 'aria-checked': String(on),
+            disabled: c.is_primary || c.cal_id in st.sw ? true : null, onclick: () => showCal(c, !on) },
+          // dentro .tgl ogni <i> è l'interruttore: il pallino del colore è uno <span>
+          el('span', { class: 'cl-gcal-t' }, el('span', { class: 'cl-gc-dot', style: col, 'aria-hidden': 'true' }),
+            el('span', { class: 'cl-nocap' }, name, note ? el('small', null, note) : null)), el('i', { 'aria-hidden': 'true' }));
+        }))) : null;
+      const pullBtn = reads && !bad ? el('button', { class: 'btn', type: 'button', disabled: st.pulling || st.busy ? true : null, onclick: pullNow }, st.pulling ? 'Aggiorno…' : 'Aggiorna adesso') : null;
       rc(w.box, w.top('Google Calendar'),
         el('div', { class: 'cl-gline is-' + (bad ? 'errore' : g.failed ? 'errore' : 'ok') }, el('i', { class: 'cl-gdot', 'aria-hidden': 'true' }),
-          el('span', null, bad ? (g.error || 'Google ha chiuso l’accesso: ricollega il tuo account.') : g.failed ? (g.failed === 1 ? '1 voce non è arrivata: aprila e premi «Riprova».' : g.failed + ' voci non sono arrivate: aprile e premi «Riprova».') : 'Collegato: le tue voci arrivano sul tuo Google Calendar.')),
+          el('span', null, bad ? (g.error || 'Google ha chiuso l’accesso: ricollega il tuo account.') : g.failed ? (g.failed === 1 ? '1 voce non è arrivata: aprila e premi «Riprova».' : g.failed + ' voci non sono arrivate: aprile e premi «Riprova».')
+            : reads ? 'Collegato: le tue voci vanno su Google e quello che cambi su Google torna qui.' : 'Collegato: le tue voci arrivano sul tuo Google Calendar.')),
         el('dl', { class: 'cl-dl' },
           el('dt', null, 'Account'), el('dd', { class: 'cl-txt cl-nocap' }, g.email || '—'),
           el('dt', null, 'Collegato'), el('dd', null, fmtAt(g.since) || '—'),
           el('dt', null, 'Ultimo invio'), el('dd', null, fmtAt(g.synced) || 'Non ancora'),
+          reads ? el('dt', null, 'Ultima lettura') : null, reads ? el('dd', null, fmtAt(g.pulled) || 'Non ancora') : null,
           g.waiting ? el('dt', null, 'In invio') : null, g.waiting ? el('dd', null, g.waiting === 1 ? '1 voce' : g.waiting + ' voci') : null),
-        el('p', { class: 'cl-hint' }, 'Va solo dal pannello verso Google: quello che cambi su Google non torna qui.'),
+        reads && !bad && g.read_error ? el('p', { class: 'cl-hint cl-gwarn' }, String(g.read_error).slice(0, 300)) : null,
+        cals,
+        reads && !bad && g.list_ok === false ? el('div', { class: 'cl-gmore' },
+          el('span', null, 'Per vedere anche gli altri tuoi calendari (lavoro, compleanni…) ricollega Google e lascia tutte le spunte.'),
+          el('button', { class: 'btn sm', type: 'button', disabled: st.busy ? true : null, onclick: (e) => connect(e.currentTarget) }, 'Ricollega')) : null,
+        reads ? null : el('p', { class: 'cl-hint' }, 'Va solo dal pannello verso Google: quello che cambi su Google non torna qui.'),
         errBox,
         el('div', { class: 'row cl-win-f' },
           el('button', { class: 'btn bad', type: 'button', disabled: st.busy ? true : null, onclick: disconnect }, 'Scollega'),
-          el('span', { class: 'grow' }),
+          el('span', { class: 'grow' }), pullBtn,
           bad ? el('button', { class: 'btn primary', type: 'button', disabled: st.busy ? true : null, onclick: (e) => connect(e.currentTarget) }, 'Ricollega') : el('button', { class: 'btn', type: 'button', onclick: w.close }, 'Chiudi')));
     }
+    // un calendario in più o in meno nel pannello (il principale no): l'interruttore resta fermo finché il server non risponde
+    async function showCal(c, on) {
+      if (c.is_primary || c.cal_id in st.sw) return;
+      st.sw[c.cal_id] = on; st.err = ''; draw();
+      try { const r = await gcall('cal_show', { cal_id: c.cal_id, shown: on }); took(r); toast(on ? 'Lo vedi nel calendario' : 'Non lo vedi più qui'); }
+      catch (e) { st.err = gMsg(e); }
+      delete st.sw[c.cal_id];
+      if (w.box.isConnected) draw();
+      await afterChange();
+      if (on) setTimeout(() => { if (S.view === 'cal') tick(true); }, 4000);   // la prima lettura gira in sottofondo
+    }
+    async function pullNow() {
+      if (st.pulling) return;
+      st.pulling = true; st.err = ''; draw();
+      try { took(await gcall('pull')); toast('Calendario aggiornato'); } catch (e) { st.err = gMsg(e); }
+      st.pulling = false;
+      if (w.box.isConnected) draw();
+      await afterChange();
+    }
+    function took(r) { if (!r || typeof r !== 'object') return; if ('google' in r) C.google = r.google || null; if (Array.isArray(r.cals)) st.cals = r.cals.filter((c) => c && typeof c.cal_id === 'string'); repaintBtn(); }
     draw();
     // stato fresco dal server (e se il client di Google c'è): solo il pulsante si ridisegna, la pagina resta ferma
-    try { const r = await gcall('google'); st.ready = !!(r && r.ready); C.google = (r && r.google) || null; repaintBtn(); }
+    try { const r = await gcall('google'); st.ready = !!(r && r.ready); took(r); C.google = (r && r.google) || null; repaintBtn(); }
     catch (e) { if (!st.err) st.err = e && e.status === 404 ? 'Il collegamento con Google non è ancora online.' : gMsg(e); }
     if (w.box.isConnected && !st.busy) draw();
     setTimeout(() => { const b = w.box.querySelector('.cl-win-f .btn.primary') || w.box.querySelector('.cl-win-f .btn:last-child'); if (b && w.box.isConnected) b.focus(); }, 30);
@@ -850,13 +967,36 @@
     setTimeout(() => title.focus(), 30);
   }
 
+  // ------------------------------------------------------------------ Google torna qui: lettura veloce all'apertura e aggiornamento da solo
+  const reads = () => googleOk() && Object.prototype.hasOwnProperty.call(C.google, 'list_ok');   // server che legge anche da Google
+  // all'apertura (al massimo una volta al minuto): il server rilegge in sottofondo i calendari letti più di un minuto fa
+  function softPull() {
+    if (!reads() || Date.now() - C.soft < 60e3) return;
+    C.soft = Date.now();
+    gcall('pull', { soft: true }).then(() => { setTimeout(() => tick(), 5000); setTimeout(() => tick(), 15000); }).catch(() => { /* ci pensa il giro del server */ });
+  }
+  // ogni 20 secondi, con la sezione aperta e visibile: rilegge il periodo e ridisegna solo se qualcosa è cambiato
+  let ticking = false;
+  async function tick(force) {
+    if (ticking || S.view !== 'cal' || !MAIN || !MAIN.isConnected || document.visibilityState !== 'visible' || !READY || C.off) return;
+    if (!force && (!reads() || document.querySelector('.modal-bg'))) return;
+    ticking = true;
+    try {
+      const g0 = JSON.stringify(C.google);
+      if (!(await fetchRange())) return;
+      if (JSON.stringify(C.google) !== g0) { const b = MAIN.querySelector('.cl-gbtn'); if (b) b.replaceWith(googleBtn()); }
+      if (sigOf() !== C.sig) paintBody(true);
+    } finally { ticking = false; }
+  }
+  setInterval(() => tick(), 20e3);
+
   // ------------------------------------------------------------------ registrazione
   let dueT = 0;
   EXT.push({
     match: (v) => v === 'cal',
     allowed: () => !!ME,
     load: async () => { await fetchRange(); },
-    render: (main) => paint(main),
+    render: (main) => { paint(main); softPull(); },
     onEnter: () => {
       // ritorno dal login con Google: ?calendario=google oppure ?calendario=errore&motivo=<codice> (solo i codici di GERR)
       const q = new URLSearchParams(location.search), g = q.get('calendario');
@@ -865,13 +1005,17 @@
         q.delete('calendario'); q.delete('motivo');
         history.replaceState(null, '', location.pathname + (q.toString() ? '?' + q : '') + location.hash);
         S.view = 'cal';
-        C.flash = g === 'google' ? { ok: true, text: 'Google Calendar collegato: le tue voci arrivano sul tuo calendario in un minuto.' } : { ok: false, text: why || GERR.errore };
+        C.flash = g === 'google' ? { ok: true, text: 'Google Calendar collegato: le tue voci vanno su Google e tra poco qui vedi anche i tuoi eventi di Google.' } : { ok: false, text: why || GERR.errore };
       }
       fetchDue(); clearInterval(dueT); dueT = setInterval(() => { if (document.visibilityState === 'visible') fetchDue(); }, 10 * 60e3);
     },
     onGo: (v) => { if (v === 'cal') fetchDue(); },
   });
-  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && READY && C.due) fetchDue(); });
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState !== 'visible' || !READY) return;
+    if (C.due) fetchDue();
+    if (S.view === 'cal') { softPull(); tick(); }
+  });
   // telefono ↔ computer: la settimana diventa un giorno e viceversa
   matchMedia('(max-width: 640px)').addEventListener('change', () => { if (S.view === 'cal') { paint(); refresh(); } });
 })();
