@@ -796,7 +796,7 @@
     const list = el('div', { class: 'tn-vfr', role: 'radiogroup', 'aria-label': 'Frase' }, ...((V() && V().frasi) || []).map((f) => {
       const b = el('button', { type: 'button', class: 'tn-vfr-i', role: 'radio', 'aria-checked': String(f.key === pick), onclick: () => {
         pick = f.key; for (const x of list.children) x.setAttribute('aria-checked', String(x === b));
-      } }, el('span', null, f.it));
+      } }, f.title ? el('b', { class: 'tn-vfr-t' }, f.title) : null, el('span', { class: f.title ? 'tn-vfr-d' : null }, f.it));
       return b;
     }));
     const b = el('button', { class: 'btn primary', type: 'button', onclick: () => run(b, msg, async () => {
