@@ -306,3 +306,14 @@ button.tn-tt:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px
   .tn-savebar .btn { flex: 1 1 auto; justify-content: center; }
   .tn-savebar-t, .tn-savebar .tn-err { flex-basis: 100%; }
 }
+
+/* vetrina degli Strumenti (23 dic 2026) */
+.tn-vhero .tn-meters { grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, 1fr); }
+.tn-vsw { display: flex; flex-wrap: wrap; gap: 8px 26px; }
+.tn-vsel { min-width: 0; max-width: 100%; height: 34px; padding: 0 10px; }
+.tn-vhero .tn-cr { justify-content: flex-start; margin-top: 4px; }
+.tn-rows .tn-vsel { width: 280px; }
+.tn-vfr { display: grid; gap: 6px; max-height: 52vh; overflow: auto; }
+.tn-vfr-i { display: block; width: 100%; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--bg); color: var(--text); font: inherit; font-size: 13.5px; line-height: 1.45; text-align: left; cursor: pointer; }
+.tn-vfr-i[aria-checked="true"] { border-color: var(--accent, #3b82f6); box-shadow: inset 0 0 0 1px var(--accent, #3b82f6); }
+@media (max-width: 760px) { .tn-vhero .tn-meters { grid-template-columns: minmax(0, 1fr); } .tn-vhero .tn-m { border-left: 0; border-top: 1px solid var(--line); } }

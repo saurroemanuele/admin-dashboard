@@ -8,6 +8,7 @@
 //  - Da approvare: griglia di schede con una sola azione per stato (Crea il video, Metti online); la modifica si apre in una finestra
 //  - Online: la classifica di Studio › Trend in griglia (Fissa, Sblocca, Togli), tolte e scartate chiuse sotto
 //  - Impostazioni: frasi semplici, le cose tecniche in «Avanzate», la barra «Salva» solo quando cambi qualcosa
+//  - Vetrina (23 dic): i modelli video più nuovi negli Strumenti della Home di Studio, ognuno col suo video, fatti dal giro da soli
 // Solo video dal 22 dic (Emanuele: «non voglio solo immagini, ma video veri e propri, e che mi consiglia in automatico i modelli migliori da
 // usare a livello anche di prezzo»): il server sceglie il modello (qualità da una classifica pubblica e dai voti di Studio, prezzo per quella
 // scheda) e manda per ogni scheda da fare le tre scelte (Consigliato, Più economico, Qualità più alta) e gli altri modelli con i crediti.
@@ -68,7 +69,7 @@
   // chiavi: id dello stato, nome, segreto, cosa succede senza (null = facoltativa)
   const KEYS = [['apify', 'Apify', 'APIFY_TOKEN', 'TikTok e Instagram non si cercano.'], ['ai', 'Claude', 'ANTHROPIC_API_KEY', 'Claude non guarda i video.'],
     ['youtube', 'YouTube', 'YOUTUBE_API_KEY', null]];
-  const TABS = [['prop', 'Da approvare'], ['online', 'Online'], ['rules', 'Impostazioni']];
+  const TABS = [['prop', 'Da approvare'], ['online', 'Online'], ['vetrina', 'Vetrina'], ['rules', 'Impostazioni']];
   const EDIT = ['proposta', 'pronta'];
 
   const pref = (k, d) => { try { return localStorage.getItem('nf.admin.trend.' + k) ?? d; } catch (e) { return d; } };
@@ -231,7 +232,7 @@
   // (non mentre scrivi, con una finestra aperta, con un video che gira o con impostazioni non salvate)
   const searching = () => (D().runs || []).some((r) => r.status === 'in_corso' || r.status === 'importa');
   const watching = () => (D().found || []).filter((f) => f.status === 'in_analisi').length;
-  const live = () => !!T.d && (cards().some((c) => c.status === 'in_generazione') || searching() || watching() > 0);
+  const live = () => !!T.d && (cards().some((c) => c.status === 'in_generazione') || vcards().some((c) => c.status === 'in_generazione') || searching() || watching() > 0);
   function tick() {
     clearTimeout(poll);
     if (!live()) return;
@@ -252,8 +253,9 @@
     if (T.err && !T.d) { rc(body, el('div', { class: 'err' }, T.err)); return; }
     if (!T.d) { rc(body, el('div', { class: 'loading' }, 'Caricamento…')); return; }
     if (!TABS.some(([k]) => k === T.tab)) T.tab = 'prop';
-    const P = { prop: propPane, online: onlinePane, rules: rulesPane }[T.tab];
-    rc(body, hero(), setupBox(), tabRow(), P());
+    const P = { prop: propPane, online: onlinePane, vetrina: vetrinaPane, rules: rulesPane }[T.tab];
+    // la vetrina ha il suo stato in alto: lo stato della ricerca del Trend lì confonderebbe
+    if (T.tab === 'vetrina') rc(body, tabRow(), P()); else rc(body, hero(), setupBox(), tabRow(), P());
     tick();
   }
   function go(tab, then) {
@@ -263,7 +265,7 @@
   }
   function tabRow() {
     const n = D().counts || {};
-    const badge = { prop: (+n.proposta || 0) + (+n.pronta || 0), online: +n.online || 0 };
+    const badge = { prop: (+n.proposta || 0) + (+n.pronta || 0), online: +n.online || 0, vetrina: vcards().filter((c) => c.status === 'pronta' || c.status === 'proposta').length };
     return el('div', { class: 'tn-tabs', role: 'group', 'aria-label': 'Scheda' },
       ...TABS.map(([k, l]) => el('button', { type: 'button', class: 'tn-tab', 'aria-pressed': String(T.tab === k), onclick: () => { if (T.tab !== k) go(k); } },
         l, badge[k] ? el('span', { class: 'tn-tab-n' }, num(badge[k])) : null)));
@@ -705,6 +707,215 @@
     return el('div', { class: 'tn-row tn-row-g' }, pv(c, { small: true, cover: true }),
       el('div', { class: 'tn-main' }, el('b', null, titleOf(c)), el('small', null, [WHY[c.removed_why] || 'Tolta', c.removed_at ? when(c.removed_at) : null].filter(Boolean).join(' · '))),
       el('div', { class: 'tn-racts' }, b));
+  }
+
+  // ------------------------------------------------------------------ vetrina degli Strumenti (23 dic 2026)
+  // Emanuele: «lì in strumenti, ci devono sempre essere i modelli più aggiornati, con un video fatto da quel modello… dovranno farlo in
+  // automatico». Il giro della funzione trend propone i modelli video più nuovi, crea i video e li mette nella Home di Studio, se gli
+  // interruttori sono accesi. Server: op show_* (show_settings_save, show_generate e show_publish col codice degli ultimi 15 minuti).
+  const V = () => D().vetrina;
+  const vcards = () => (V() && V().cards) || [];
+  const vsets = () => (V() && V().settings) || {};
+  const vById = (id) => vcards().find((x) => x.id === id) || null;
+  const VWHY = { a_mano: 'Tolta a mano', sostituita: 'Sostituita da un modello più nuovo', modello_spento: 'Modello spento' };
+  // per pv(): il nome del modello fa da titolo, la frase mostrata è quella in italiano (al modello va quella in inglese)
+  const vt = (c) => Object.assign({}, c, { titles: { it: c.model_name || c.model_id }, prompt: (c.prompts && c.prompts.it) || c.prompt });
+  const vName = (c) => c.model_name || c.model_id;
+  const VCRED = 'Crediti del mese della vetrina finiti: alzali qui sopra.';
+  const VGEN_ERR = Object.assign({}, GEN_ERR, { month_credits: VCRED });
+  async function vSave(patch, okMsg) {
+    const r = await call('show_settings_save', { settings: patch });
+    if (T.d && T.d.vetrina) T.d.vetrina.settings = (r && r.settings) || Object.assign({}, vsets(), patch);
+    if (okMsg) toast(okMsg);
+    paint();
+  }
+  function vHero() {
+    const v = V(), s = vsets(), G = gen();
+    const msg = el('p', { class: 'tn-err', role: 'alert' });
+    const sw = (label, sub, k, ask) => {
+      const b = tgl(label, !!s[k], false, (on) => run(null, msg, async () => {
+        if (on && ask && !(await askOk(ask, { title: label + '?', ok: 'Accendi' }))) { b.setAttribute('aria-checked', 'false'); return; }
+        try { await vSave({ [k]: on }, on ? 'Acceso' : 'Spento'); } catch (e) { b.setAttribute('aria-checked', String(!on)); throw e; }
+      }), sub);
+      return b;
+    };
+    const ref = el('button', { class: 'btn', type: 'button', onclick: () => run(ref, msg, async () => {
+      const r = await call('show_refresh');
+      const n = (r && r.proposed && r.proposed.length) || 0, back = (r && r.revived) || 0;
+      toast(n ? 'Proposti: ' + r.proposed.join(', ') : back ? 'Rimessi online: ' + num(back) : 'Niente di nuovo');
+      await reload();
+    }) }, 'Controlla adesso');
+    // crediti del mese della vetrina (separati da quelli del Trend)
+    const cIn = el('input', { class: 'search tn-cr-i', type: 'number', inputmode: 'numeric', min: '0', max: String(LIM.month_credits[1]), step: '1', value: String(+s.month_credits || 0), 'aria-label': 'Crediti al mese per la vetrina' });
+    const cB = el('button', { class: 'btn sm', type: 'button', onclick: () => run(cB, msg, async () => {
+      const n = Number(String(cIn.value).trim());
+      if (!Number.isInteger(n) || n < 0 || n > LIM.month_credits[1]) { msg.textContent = 'Scrivi un numero da 0 a ' + num(LIM.month_credits[1]) + '.'; cIn.focus(); return; }
+      await vSave({ month_credits: n }, 'Crediti salvati');
+    }) }, 'Salva');
+    cIn.addEventListener('keydown', (e) => { if (e.key === 'Enter') cB.click(); });
+    const used = +v.month_used || 0, cap = +s.month_credits || 0;
+    const sel = (label, k, list) => {
+      const x = el('select', { class: 'search tn-vsel', 'aria-label': label }, ...list.map(([val, l]) => el('option', { value: String(val), selected: String(s[k]) === String(val) ? true : null }, l)));
+      x.addEventListener('change', () => run(x, msg, () => vSave({ [k]: Number(x.value) }, 'Salvato')));
+      return el('label', { class: 'tn-m' }, el('span', { class: 'tn-m-l' }, label), x);
+    };
+    return el('section', { class: 'tn-hero tn-vhero' },
+      el('div', { class: 'tn-hero-t' },
+        el('div', { class: 'tn-hero-i' }, el('b', null, 'Vetrina degli Strumenti'),
+          el('p', { class: 'tn-hero-l' }, el('span', { class: 'tn-hl-p' }, 'I modelli video più nuovi nella Home di Studio, ognuno col suo video'),
+            el('span', { class: 'tn-dotsep', 'aria-hidden': 'true' }, '·'), el('span', { class: 'tn-hl-p' }, v.checked_at ? 'ultimo controllo ' + when(v.checked_at) : 'mai controllata'))),
+        ref),
+      el('div', { class: 'tn-vsw' },
+        sw('Proponi da solo i modelli nuovi', 'Non spende niente', 'on'),
+        sw('Crea i video da solo', 'Dentro i crediti del mese', 'auto_gen', 'Crea da solo il video di ogni modello nuovo, finché ci sono crediti del mese.'),
+        sw('Mettili online da solo', 'Senza che tu li guardi', 'auto_online', 'I video pronti vanno subito nella Home di Studio, senza che tu li guardi prima.')),
+      G.consent === false ? el('p', { class: 'tn-warn soft' }, 'Per creare i video serve l’avviso di Studio. ', el('button', { class: 'tn-m-a', type: 'button', onclick: () => consentWin() }, 'Leggi e accetta')) : null,
+      s.auto_gen && !cap ? el('p', { class: 'tn-warn soft' }, 'I video da soli partono quando scegli i crediti del mese.') : null,
+      msg,
+      el('div', { class: 'tn-meters' },
+        el('div', { class: 'tn-m' }, el('span', { class: 'tn-m-l' }, 'Crediti del mese'), el('b', null, cap ? num(used) + ' di ' + num(cap) : 'Spenti'),
+          el('span', { class: 'tn-cr' }, cIn, cB)),
+        sel('Schede nella Home', 'max_online', Array.from({ length: 12 }, (_, i) => [i + 1, String(i + 1)])),
+        sel('Risoluzione dei video', 'res', [[720, '720p'], [1080, '1080p']])));
+  }
+  async function vGen(c, msg) {
+    const q = await call('show_quote', { id: c.id });
+    if (q && q.ready === false) { msg.textContent = ERR.model_off; return; }
+    if (q && q.consent === false) { T.d.gen = Object.assign({}, gen(), { consent: false }); paint(); toast(ERR.consent); return; }
+    const n = +(q && q.credits) || 0, left = q && q.month_left != null ? +q.month_left : null;
+    if (left != null && left < n) { msg.textContent = VCRED; return; }
+    if (!(await askOk(num(n) + ' crediti dall’account che genera.' + (left != null ? ' Questo mese ne restano ' + num(left) + ' per la vetrina.' : ''),
+      { title: (c.status === 'pronta' ? 'Rifare il video di ' : 'Creare il video di ') + vName(c) + '?', ok: 'Crea · ' + num(n) + ' crediti' }))) return;
+    try { await call('show_generate', { id: c.id }); } catch (e) { if (e && e.code === 'month_credits') { msg.textContent = VCRED; return; } throw e; }
+    toast('Studio sta creando il video'); await reload();
+  }
+  function fraseWin(c) {
+    const w = win('Frase del video', 'tn-win-s');
+    const msg = el('p', { class: 'tn-err', role: 'alert' });
+    let pick = c.prompt_key || '';
+    const list = el('div', { class: 'tn-vfr', role: 'radiogroup', 'aria-label': 'Frase' }, ...((V() && V().frasi) || []).map((f) => {
+      const b = el('button', { type: 'button', class: 'tn-vfr-i', role: 'radio', 'aria-checked': String(f.key === pick), onclick: () => {
+        pick = f.key; for (const x of list.children) x.setAttribute('aria-checked', String(x === b));
+      } }, el('span', null, f.it));
+      return b;
+    }));
+    const b = el('button', { class: 'btn primary', type: 'button', onclick: () => run(b, msg, async () => {
+      if (!pick || pick === c.prompt_key) { w.close(); return; }
+      await call('show_save', { id: c.id, frase: pick }); w.close(); toast('Frase cambiata'); await reload();
+    }) }, 'Usa questa');
+    rc(w.box, w.top('Frase per ' + vName(c)),
+      el('p', { class: 'tn-txt' }, 'Il modello riceve la frase in inglese, la Home la mostra nella lingua di chi guarda.'),
+      list, msg,
+      el('div', { class: 'row tn-win-f' }, el('span', { class: 'grow' }), el('button', { class: 'btn', type: 'button', onclick: w.close }, 'Annulla'), b));
+  }
+  function vTile(c) {
+    const msg = el('p', { class: 'tn-err', role: 'alert' });
+    const btn = (label, cls, fn) => { const b = el('button', { class: 'btn' + (cls ? ' ' + cls : ''), type: 'button', onclick: () => run(b, msg, fn) }, label); return b; };
+    const canV = gen().consent !== false && +vsets().month_credits > 0;
+    let acts;
+    if (c.status === 'proposta') {
+      const g = btn('Crea il video', 'primary', () => vGen(c, msg));
+      if (!canV) { g.disabled = true; g.title = gen().consent === false ? ERR.consent : 'Prima scegli i crediti del mese.'; }
+      acts = [g, btn('Frase', 'ghost', async () => fraseWin(c))];
+    } else if (c.status === 'pronta') {
+      acts = [btn('Metti online', 'primary', async () => {
+        if (!(await askOk('Compare subito negli Strumenti della Home di Studio, per tutti.', { title: 'Mettere online ' + vName(c) + '?', ok: 'Metti online' }))) return;
+        await call('show_publish', { id: c.id }); toast('Online nella Home di Studio'); await reload();
+      }), btn('Rifai', 'ghost', () => vGen(c, msg))];
+    } else acts = [el('button', { class: 'btn', type: 'button', disabled: true }, spin(), 'Sto creando…')];
+    if (c.status !== 'in_generazione') acts.push(btn('Scarta', 'ghost tn-dtxt', async () => {
+      if (!(await askOk('Il modello non viene più proposto da solo. Puoi sempre aggiungerlo a mano.', { title: 'Scartare ' + vName(c) + '?', ok: 'Scarta', danger: true }))) return;
+      await call('show_discard', { id: c.id }); toast('Scartata'); await reload();
+    }));
+    return el('article', { class: 'tn-t', 'data-id': c.id },
+      el('div', { class: 'tn-cv' }, pv(vt(c), { fill: true }), c.origin === 'pannello' ? el('span', { class: 'tn-badge' }, 'A mano') : null),
+      el('div', { class: 'tn-tb' },
+        el('b', { class: 'tn-tt' }, vName(c)),
+        el('p', { class: 'tn-meta' }, short(c.prompts && c.prompts.it || c.prompt, 90)),
+        el('p', { class: 'tn-meta' }, [c.params && c.params.resolution, c.params && c.params.duration ? pval(c.params.duration, 'duration') : null, typeof c.credits === 'number' ? cr(c.credits) : null].filter(Boolean).join(' · ') || '—'),
+        c.gen_error ? el('p', { class: 'tn-gerr' }, VGEN_ERR[c.gen_error] || 'Il video non è riuscito: riprova.') : null,
+        msg,
+        el('div', { class: 'tn-tf' }, ...acts)));
+  }
+  function vPinWin(c, rank) {
+    const w = win('Fissa a un posto', 'tn-win-s');
+    const msg = el('p', { class: 'tn-err', role: 'alert' });
+    const pos = el('input', { class: 'search tn-pos', type: 'number', min: '1', max: '12', step: '1', inputmode: 'numeric', value: String(Math.min(12, rank)), 'aria-label': 'Posto' });
+    const b = el('button', { class: 'btn primary', type: 'button', onclick: () => run(b, msg, async () => {
+      const n = Number(pos.value);
+      if (!Number.isInteger(n) || n < 1 || n > 12) { msg.textContent = 'Scrivi un posto da 1 a 12.'; pos.focus(); return; }
+      await call('show_pin', { id: c.id, position: n }); w.close(); toast('Fissata al ' + n + '° posto'); await reload();
+    }) }, 'Fissa');
+    pos.addEventListener('keydown', (e) => { if (e.key === 'Enter') b.click(); });
+    rc(w.box, w.top('Fissa ' + vName(c)),
+      el('p', { class: 'tn-txt' }, 'Resta in quel posto anche quando arrivano modelli più nuovi, finché non la sblocchi.'),
+      el('label', { class: 'fld tn-fld tn-pos-f' }, el('span', null, 'Posto negli Strumenti'), el('span', { class: 'tn-num' }, pos, el('small', null, 'da 1 a 12'))),
+      msg,
+      el('div', { class: 'row tn-win-f' }, el('span', { class: 'grow' }), el('button', { class: 'btn', type: 'button', onclick: w.close }, 'Annulla'), b));
+    pos.focus(); pos.select();
+  }
+  function vOnTile(c, i) {
+    const btn = (label, cls, fn) => { const b = el('button', { class: 'btn' + (cls ? ' ' + cls : ''), type: 'button', onclick: () => run(b, null, fn) }, label); return b; };
+    const pinB = c.position
+      ? btn('Sblocca', '', async () => { await call('show_pin', { id: c.id, position: null }); toast('Torna in ordine di novità'); await reload(); })
+      : btn('Fissa', '', async () => vPinWin(c, i + 1));
+    const out = btn('Togli', 'ghost tn-dtxt', async () => {
+      if (!(await askOk('Esce subito dalla Home di Studio e non torna da sola.', { title: 'Togliere ' + vName(c) + '?', ok: 'Togli', danger: true }))) return;
+      await call('show_remove', { id: c.id }); toast('Tolta'); await reload();
+    });
+    return el('article', { class: 'tn-t tn-t-on', 'data-id': c.id },
+      el('div', { class: 'tn-cv' }, pv(vt(c), { fill: true, cover: true }), el('span', { class: 'tn-rank' }, String(i + 1)),
+        c.position ? el('span', { class: 'tn-badge tn-badge-r' }, 'Fissata') : null),
+      el('div', { class: 'tn-tb' },
+        el('b', { class: 'tn-tt' }, vName(c)),
+        el('p', { class: 'tn-meta' }, short(c.prompts && c.prompts.it || c.prompt, 90)),
+        el('p', { class: 'tn-meta' }, c.online_at ? 'Online da ' + since(c.online_at) : '—'),
+        el('div', { class: 'tn-tf' }, pinB, out)));
+  }
+  function vetrinaPane() {
+    const v = V();
+    if (!v) return el('div', { class: 'tn-pane' }, el('section', { class: 'tn-empty' }, el('b', null, 'La vetrina non è ancora online'),
+      el('p', null, 'Arriva con la migrazione della vetrina e la funzione trend nuova.')));
+    const L = vcards();
+    const on = L.filter((c) => c.status === 'online');
+    const todo = ['pronta', 'proposta', 'in_generazione'].flatMap((st) => L.filter((c) => c.status === st));
+    const gone = L.filter((c) => c.status === 'tolta' || c.status === 'scartata').sort(byRemoved);
+    const busyM = new Set(L.filter((c) => ['proposta', 'in_generazione', 'pronta', 'online'].includes(c.status)).map((c) => c.model_id));
+    const msg = el('p', { class: 'tn-err', role: 'alert' });
+    const add = (id, b) => run(b, msg, async () => { await call('show_add', { model_id: id }); toast('Aggiunto'); await reload(); });
+    const candRow = (m) => {
+      const st = L.find((c) => c.model_id === m.model_id && ['online', 'proposta', 'in_generazione', 'pronta'].includes(c.status));
+      const b = st ? null : el('button', { class: 'btn sm', type: 'button', onclick: () => add(m.model_id, b) }, 'Aggiungi');
+      return el('div', { class: 'tn-row tn-row-d' },
+        el('div', { class: 'tn-main' }, el('b', null, m.name), el('small', null, [m.maker, m.created_at ? 'nel catalogo dal ' + dshort(m.created_at) : null, typeof m.credits === 'number' ? cr(m.credits) : null].filter(Boolean).join(' · '))),
+        el('div', { class: 'tn-racts' }, st ? pill(st.status === 'online' ? 'In Studio' : st.status === 'pronta' ? 'Pronto' : 'In lavorazione', st.status === 'online' ? 'done' : 'queued') : b));
+    };
+    // un altro modello a mano (anche quelli che la vetrina non sceglie da sola, come Muse Video 2)
+    const others = (v.models || []).filter((m) => !busyM.has(m.id));
+    const oSel = el('select', { class: 'search tn-vsel', 'aria-label': 'Un altro modello' }, el('option', { value: '' }, 'Un altro modello…'),
+      ...others.map((m) => el('option', { value: m.id }, m.name + (m.dpa === false ? ' (senza DPA)' : ''))));
+    const oB = el('button', { class: 'btn sm', type: 'button', onclick: () => { if (oSel.value) add(oSel.value, oB); } }, 'Aggiungi');
+    const fold = (key, t, n, ...kids) => el('details', { class: 'tn-fold', open: T.open['_' + key] ? true : null, ontoggle: (e) => { T.open['_' + key] = e.currentTarget.open; } },
+      el('summary', null, el('span', null, t), el('span', { class: 'tn-fold-n' }, num(n))), ...kids);
+    return el('div', { class: 'tn-pane' },
+      vHero(),
+      on.length ? el('section', { class: 'tn-sec' }, secH('Nella Home di Studio', on.length, 'Prima le fissate, poi il modello più nuovo.'), el('div', { class: 'tn-grid' }, ...on.map(vOnTile)))
+        : el('section', { class: 'tn-empty' }, el('b', null, 'Niente online'), el('p', null, 'Finché è vuota, la Home mostra le schede di sempre.')),
+      todo.length ? el('section', { class: 'tn-sec' }, secH('Da fare', todo.length), el('div', { class: 'tn-grid' }, ...todo.map(vTile))) : null,
+      el('section', { class: 'tn-sec' }, secH('Modelli più nuovi', 0, 'In ordine di arrivo nel catalogo. La vetrina prende i primi.'),
+        el('div', { class: 'tn-rows' }, ...(v.candidates || []).map(candRow),
+          el('div', { class: 'tn-row tn-row-d' }, el('div', { class: 'tn-main' }, oSel), el('div', { class: 'tn-racts' }, oB))), msg),
+      gone.length ? fold('vgone', 'Tolte e scartate', gone.length, el('div', { class: 'tn-rows' }, ...gone.map(vGoneRow))) : null);
+  }
+  function vGoneRow(c) {
+    const b = c.status === 'tolta' && c.preview_url ? el('button', { class: 'btn sm', type: 'button', onclick: () => run(b, null, async () => {
+      if (!(await askOk('Compare subito negli Strumenti della Home di Studio, per tutti.', { title: 'Rimettere online ' + vName(c) + '?', ok: 'Rimetti online' }))) return;
+      await call('show_publish', { id: c.id }); toast('Di nuovo online'); await reload();
+    }) }, 'Rimetti online') : null;
+    return el('div', { class: 'tn-row tn-row-g' }, pv(vt(c), { small: true, cover: true }),
+      el('div', { class: 'tn-main' }, el('b', null, vName(c)),
+        el('small', null, [c.status === 'scartata' ? 'Scartata' : VWHY[c.removed_why] || 'Tolta', c.removed_at ? when(c.removed_at) : null].filter(Boolean).join(' · '))),
+      b ? el('div', { class: 'tn-racts' }, b) : null);
   }
 
   // ------------------------------------------------------------------ cosa ha trovato (finestra)
