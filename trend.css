@@ -134,6 +134,20 @@ button.tn-tt:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px
 .tn-t-on .tn-tf > .btn { flex: 1; }
 .tn-tb > .tn-err { margin-top: 4px; font-size: 12.5px; }
 
+/* ---- Strumenti nella Home di Studio: schede fisse e titoli bianco e blu (come pages.js e studio.css di Studio) */
+.tn-fx-cv img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.tn-fx-cv.mcp { background: radial-gradient(120% 90% at 85% 8%, #1d3f86 0%, #0b1322 52%, #06080e 100%); }
+.tn-fx-sh { position: absolute; inset: 0; z-index: 1; background: linear-gradient(to top, rgba(4, 6, 12, .88) 0%, rgba(4, 6, 12, .34) 36%, transparent 60%); pointer-events: none; }
+.tn-tt2 { position: absolute; left: 14px; right: 14px; bottom: 13px; z-index: 2; font-family: 'Host Grotesk', 'Geist', sans-serif; font-size: 26px; font-weight: 700; line-height: 1.02; letter-spacing: -.03em; color: #fff; overflow-wrap: anywhere; text-shadow: 0 2px 18px rgba(0, 0, 0, .35); pointer-events: none; }
+.tn-tt2 i, .tn-bt .tn-bp[aria-pressed="true"] { font-style: normal; color: #4A8DFF; }
+.tn-t-off .tn-cv > img, .tn-t-off .tn-cv > .tn-pv { opacity: .32; filter: grayscale(.7); }
+.tn-t-off .tn-tt2 { opacity: .55; }
+.tn-t-on .tn-tf > .btn.ghost:last-child:not(:first-child) { flex: 0 0 auto; }
+.tn-bt { padding: 26px 22px; border-radius: 14px; background: radial-gradient(120% 120% at 90% 0%, #14244a 0%, #0a0d14 60%); font-family: 'Host Grotesk', 'Geist', sans-serif; font-size: 34px; font-weight: 700; line-height: 1.1; letter-spacing: -.03em; color: #fff; overflow-wrap: anywhere; }
+.tn-bp { margin: 0 -2px; padding: 0 2px; border: 0; border-radius: 6px; background: none; color: inherit; font: inherit; letter-spacing: inherit; cursor: pointer; transition: background-color .12s, color .12s; }
+.tn-bp:hover { background: rgba(255, 255, 255, .08); }
+.tn-bp:focus-visible { outline: 2px solid #4A8DFF; outline-offset: 2px; }
+
 /* ---- finestre */
 .modal.tn-win { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; align-content: start; }
 .modal.tn-win-c { width: min(940px, 100%); }

@@ -849,7 +849,7 @@
     pos.addEventListener('keydown', (e) => { if (e.key === 'Enter') b.click(); });
     rc(w.box, w.top('Fissa ' + vName(c)),
       el('p', { class: 'tn-txt' }, 'Resta in quel posto anche quando arrivano modelli più nuovi, finché non la sblocchi.'),
-      el('label', { class: 'fld tn-fld tn-pos-f' }, el('span', null, 'Posto negli Strumenti'), el('span', { class: 'tn-num' }, pos, el('small', null, 'da 1 a 12'))),
+      el('label', { class: 'fld tn-fld tn-pos-f' }, el('span', null, fxOn() ? 'Posto nella vetrina' : 'Posto negli Strumenti'), el('span', { class: 'tn-num' }, pos, el('small', null, 'da 1 a 12'))),
       msg,
       el('div', { class: 'row tn-win-f' }, el('span', { class: 'grow' }), el('button', { class: 'btn', type: 'button', onclick: w.close }, 'Annulla'), b));
     pos.focus(); pos.select();
@@ -863,14 +863,85 @@
       if (!(await askOk('Esce subito dalla Home di Studio e non torna da sola.', { title: 'Togliere ' + vName(c) + '?', ok: 'Togli', danger: true }))) return;
       await call('show_remove', { id: c.id }); toast('Tolta'); await reload();
     });
-    return el('article', { class: 'tn-t tn-t-on', 'data-id': c.id },
-      el('div', { class: 'tn-cv' }, pv(vt(c), { fill: true, cover: true }), el('span', { class: 'tn-rank' }, String(i + 1)),
+    const fx = fxOn();
+    return el('article', { class: 'tn-t tn-t-on', 'data-id': c.id, 'data-k': 'm:' + c.model_id },
+      el('div', { class: 'tn-cv' }, pv(vt(c), { fill: true, cover: true }), fx ? el('span', { class: 'tn-fx-sh', 'aria-hidden': 'true' }) : null,
+        fx ? twoTone(vName(c), 'm:' + c.model_id) : el('span', { class: 'tn-rank' }, String(i + 1)),
         c.position ? el('span', { class: 'tn-badge tn-badge-r' }, 'Fissata') : null),
       el('div', { class: 'tn-tb' },
-        el('b', { class: 'tn-tt' }, vName(c)),
+        el('b', { class: 'tn-tt' }, fx ? 'Vetrina · ' + vName(c) : vName(c)),
         el('p', { class: 'tn-meta' }, short(c.prompts && c.prompts.it || c.prompt, 90)),
         el('p', { class: 'tn-meta' }, c.online_at ? 'Online da ' + since(c.online_at) : '—'),
-        el('div', { class: 'tn-tf' }, pinB, out)));
+        el('div', { class: 'tn-tf' }, pinB, out, fx ? titleBtn('m:' + c.model_id, vName(c)) : null)));
+  }
+
+  // ------------------------------------------------------------------ tutte le schede degli Strumenti (23 dic 2026)
+  // Emanuele: «devo poter vedere anche quelli che ci sono già attualmente in caso li voglio disattivare, voglio poter vedere tutti gli strumenti»;
+  // poi «per i titoli principali farei un gioco di colori come fa pollo.ai, con il titolo di doppio colore, nel nostro caso blu e bianco… i vari
+  // stili devono essere gestiti all'interno del pannello admin». Col server nuovo (`fixed` in show_state) la sezione mostra tutte le schede
+  // nell'ordine di Studio: le fisse (FIXED di vetrina.ts) con Nascondi/Mostra (impostazione `hide`), e per ogni scheda le parti blu del titolo
+  // (impostazione `blue`: chiave fissa o 'm:<modello>' → posizioni delle parti). titleParts e la regola di base sono le stesse di pages.js di
+  // Studio e di vetrina.ts: se cambiano lì, cambiano qui.
+  const fxOn = () => !!(V() && Array.isArray(V().fixed));
+  const FX_IMG = { happywan: 'hw-tram2.jpg', clipping: 'creator.jpg', muovi: 'mv-cavaliere.jpg', sostituisci: 'hw-samurai.jpg', 'modifica-kling': 'hw-auto.jpg', 'modifica-grok': 'hw-eroe.jpg' };
+  const FX_TOOL = { Crea: 'Video', MCP: 'Agenti AI' };
+  const hidden = () => (vsets().hide || []);
+  const titleParts = (s) => String(s).trim().split(/\s+/).filter(Boolean)
+    .flatMap((w, i) => w.replace(/([a-z])([A-Z])/g, '$1\n$2').split('\n').map((x, j) => ({ x, sp: i > 0 && j === 0 })));
+  const blueOf = (n, pick) => new Set(Array.isArray(pick) ? pick.filter((i) => i < n) : n > 1 ? [n - 1] : []);
+  // titolo come nella Home di Studio: bianco, le parti scelte in blu (solo nodi di testo)
+  function twoTone(text, key) {
+    const ps = titleParts(text), on = blueOf(ps.length, (vsets().blue || {})[key]);
+    return el('span', { class: 'tn-tt2', 'aria-hidden': 'true' }, ...ps.flatMap((p, i) => [p.sp ? ' ' : null, on.has(i) ? el('i', null, p.x) : p.x]));
+  }
+  function titleBtn(key, text) {
+    const b = el('button', { class: 'btn ghost', type: 'button', onclick: () => titleWin(key, text) }, 'Titolo');
+    return b;
+  }
+  function titleWin(key, text) {
+    const w = win('Titolo', 'tn-win-s');
+    const msg = el('p', { class: 'tn-err', role: 'alert' });
+    const ps = titleParts(text);
+    const cur = (vsets().blue || {})[key];
+    let on = blueOf(ps.length, cur), base = !Array.isArray(cur);
+    const box = el('div', { class: 'tn-bt', role: 'group', 'aria-label': 'Parti del titolo' });
+    const draw = () => rc(box, ...ps.flatMap((p, i) => [p.sp ? ' ' : null,
+      el('button', { type: 'button', class: 'tn-bp', 'aria-pressed': String(on.has(i)), onclick: () => { if (on.has(i)) on.delete(i); else on.add(i); base = false; draw(); } }, p.x)]));
+    draw();
+    const def = el('button', { class: 'btn ghost', type: 'button', onclick: () => { on = blueOf(ps.length); base = true; draw(); } }, 'Come di base');
+    const b = el('button', { class: 'btn primary', type: 'button', onclick: () => run(b, msg, async () => {
+      const map = Object.assign({}, vsets().blue || {});
+      if (base) delete map[key]; else map[key] = [...on].sort((x, y) => x - y);
+      await vSave({ blue: map }, 'Titolo salvato'); w.close();
+    }) }, 'Salva');
+    rc(w.box, w.top('Titolo'),
+      el('p', { class: 'tn-txt' }, 'Tocca le parti da fare blu.'),
+      box, msg,
+      el('div', { class: 'row tn-win-f' }, def, el('span', { class: 'grow' }), el('button', { class: 'btn', type: 'button', onclick: w.close }, 'Annulla'), b));
+    const first = box.querySelector('button'); if (first) first.focus();
+  }
+  function fxTile(f) {
+    const off = hidden().includes(f.key), img = FX_IMG[f.key], text = f.title || f.name;
+    const msg = el('p', { class: 'tn-err', role: 'alert' });
+    const tog = el('button', { class: 'btn' + (off ? ' primary' : ''), type: 'button', onclick: () => run(tog, msg, async () => {
+      const h = new Set(hidden());
+      if (off) h.delete(f.key);
+      else {
+        if (!(await askOk('Sparisce dalla Home di Studio per tutti. Il modello resta acceso nel resto di Studio.', { title: 'Nascondere ' + text + '?', ok: 'Nascondi' }))) return;
+        h.add(f.key);
+      }
+      await vSave({ hide: [...h] }, off ? 'Di nuovo nella Home' : 'Nascosta');
+    }) }, off ? 'Mostra' : 'Nascondi');
+    return el('article', { class: 'tn-t tn-t-on tn-fx' + (off ? ' tn-t-off' : ''), 'data-k': f.key },
+      el('div', { class: 'tn-cv tn-fx-cv' + (img ? '' : ' mcp') },
+        img ? el('img', { src: 'https://noonframe.com/studio/media/' + img, alt: '', loading: 'lazy', referrerpolicy: 'no-referrer' }) : null,
+        el('span', { class: 'tn-fx-sh', 'aria-hidden': 'true' }), twoTone(text, f.key),
+        off ? el('span', { class: 'tn-badge' }, 'Nascosta') : null),
+      el('div', { class: 'tn-tb' },
+        el('b', { class: 'tn-tt' }, (FX_TOOL[f.tool] || f.tool) + (f.model_id && f.name !== f.tool ? ' · ' + f.name : '')),
+        f.model_on === false ? el('p', { class: 'tn-gerr' }, 'Modello spento: Studio non la mostra') : el('p', { class: 'tn-meta' }, off ? 'Nascosta dalla Home' : 'Nella Home'),
+        msg,
+        el('div', { class: 'tn-tf' }, tog, titleBtn(f.key, text))));
   }
   function vetrinaPane() {
     const v = V();
@@ -899,7 +970,9 @@
       el('summary', null, el('span', null, t), el('span', { class: 'tn-fold-n' }, num(n))), ...kids);
     return el('div', { class: 'tn-pane' },
       vHero(),
-      on.length ? el('section', { class: 'tn-sec' }, secH('Nella Home di Studio', on.length, 'Prima le fissate, poi il modello più nuovo.'), el('div', { class: 'tn-grid' }, ...on.map(vOnTile)))
+      fxOn() ? el('section', { class: 'tn-sec' }, secH('Strumenti nella Home di Studio', v.fixed.filter((f) => !hidden().includes(f.key) && f.model_on !== false).length + on.length, 'Nell’ordine di Studio.'),
+          el('div', { class: 'tn-grid' }, ...v.fixed.filter((f) => f.top).map(fxTile), ...on.map(vOnTile), ...v.fixed.filter((f) => !f.top).map(fxTile)))
+        : on.length ? el('section', { class: 'tn-sec' }, secH('Nella Home di Studio', on.length, 'Prima le fissate, poi il modello più nuovo.'), el('div', { class: 'tn-grid' }, ...on.map(vOnTile)))
         : el('section', { class: 'tn-empty' }, el('b', null, 'Niente online'), el('p', null, 'Finché è vuota, la Home mostra le schede di sempre.')),
       todo.length ? el('section', { class: 'tn-sec' }, secH('Da fare', todo.length), el('div', { class: 'tn-grid' }, ...todo.map(vTile))) : null,
       el('section', { class: 'tn-sec' }, secH('Modelli più nuovi', 0, 'In ordine di arrivo nel catalogo. La vetrina prende i primi.'),
