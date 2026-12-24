@@ -173,6 +173,41 @@ button.tn-tt:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px
 .tn-ws > .search, .tn-ws > textarea { width: 100%; max-width: none; }
 .tn-title { font-size: 15px; font-weight: 600; }
 .tn-prompt { min-height: 116px; padding: 10px 12px; resize: vertical; font: inherit; font-size: 13.5px; line-height: 1.5; height: auto; }
+
+/* ---- grafiche delle schede (finestra «Grafica», 24 dic 2026) */
+.modal.tn-win-g { width: min(860px, 100%); }
+.tn-win-g .tn-win-f[hidden] { display: none; }
+.tn-fx-cv video, .tn-or-i video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.tn-gl { color: var(--t); }
+.tn-gon { display: grid; gap: 10px; padding: 12px 14px; border-radius: 12px; background: var(--bg2); }
+.tn-gon-t { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.tn-gon-t b { flex: 1; min-width: 0; font-size: 13.5px; font-weight: 600; }
+.tn-gon-m { display: flex; gap: 8px; overflow-x: auto; }
+.tn-gon-m .tn-gm { flex: none; width: 150px; aspect-ratio: 16 / 9; height: auto; }
+.tn-gsl { display: grid; gap: 12px; }
+.tn-gs { display: grid; gap: 10px; padding: 14px; border: 1px solid var(--line); border-radius: 14px; background: var(--bg); }
+.tn-gs-h { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.tn-gs-n { flex: none; width: 26px; height: 26px; border-radius: 999px; background: var(--raised); color: var(--text); font-size: 13px; font-weight: 600; display: grid; place-items: center; }
+.tn-gs-t { flex: 1; min-width: 0; display: grid; gap: 1px; }
+.tn-gs-t b { font-size: 14px; font-weight: 600; overflow-wrap: anywhere; }
+.tn-gs-t small { font-size: 12.5px; color: var(--text3); overflow-wrap: anywhere; }
+.tn-gs-h .pill { flex: none; }
+.tn-gs-b { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 14px; align-items: start; }
+.tn-gs-b.nomedia { grid-template-columns: minmax(0, 1fr); }
+.tn-gs-m { min-width: 0; }
+.tn-gm { display: block; width: 100%; max-height: 260px; border-radius: 10px; background: #000; object-fit: contain; }
+.tn-gs-f { display: grid; gap: 8px; min-width: 0; }
+.tn-gp { min-height: 96px; width: 100%; max-width: none; }
+.tn-gs-l { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; min-height: 30px; }
+.tn-gb { font-size: 12.5px; color: var(--text3); }
+.tn-gs .tn-gerr { margin: 0; }
+.tn-gr { display: grid; gap: 6px; padding: 12px 14px; border-radius: 12px; background: var(--bg2); }
+.tn-gr b { font-size: 13.5px; font-weight: 600; }
+.tn-gr ul { margin: 0; padding-left: 18px; display: grid; gap: 6px; font-size: 13px; line-height: 1.5; color: var(--text2); }
+@media (max-width: 700px) {
+  .tn-gs-b { grid-template-columns: minmax(0, 1fr); }
+  .tn-gon-m .tn-gm { width: 128px; }
+}
 .modal textarea.search { height: auto; }
 .tn-ro { display: flex; align-items: center; min-height: 38px; padding: 0 12px; border-radius: 12px; background: var(--bg2); color: var(--text2); font-size: 13.5px; }
 .tn-langs > summary, .tn-fold > summary { display: flex; align-items: center; width: max-content; max-width: 100%; cursor: pointer; list-style: none; }

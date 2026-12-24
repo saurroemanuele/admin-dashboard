@@ -142,15 +142,15 @@
     let res;
     try { res = await sb.functions.invoke(FN, { body: Object.assign({ op }, body || {}) }); } catch (e) { throw { code: 'net' }; }
     if (res.error) {
-      const ctx = res.error.context; let code = '', message = '';
+      const ctx = res.error.context; let code = '', message = '', data = null;
       if (ctx && typeof ctx.json === 'function') {
-        try { const j = await ctx.json(); code = (j && typeof j.error === 'string' && j.error) || ''; message = (j && typeof j.message === 'string' && j.message) || ''; } catch (e) { /* */ }
+        try { const j = await ctx.json(); data = j && typeof j === 'object' ? j : null; code = (j && typeof j.error === 'string' && j.error) || ''; message = (j && typeof j.message === 'string' && j.message) || ''; } catch (e) { /* */ }
       }
       // il server chiede di nuovo il codice a 6 cifre (admin_api.panel_gate): finestra del codice, poi si riprova una volta
       if (gateOf(code) && !again && await reauth(gateOf(code))) return call(op, body, true);
       if (gateOf(code)) code = code === 'mfa_recent' ? 'mfa_recent' : 'auth';
       const st = ctx && ctx.status;
-      throw { code: code || (st === 404 ? 'fn_missing' : st === 401 ? 'auth' : st >= 500 ? 'server' : 'net'), message };
+      throw { code: code || (st === 404 ? 'fn_missing' : st === 401 ? 'auth' : st >= 500 ? 'server' : 'net'), message, data };
     }
     return res.data;
   }
@@ -232,7 +232,7 @@
   // (non mentre scrivi, con una finestra aperta, con un video che gira o con impostazioni non salvate)
   const searching = () => (D().runs || []).some((r) => r.status === 'in_corso' || r.status === 'importa');
   const watching = () => (D().found || []).filter((f) => f.status === 'in_analisi').length;
-  const live = () => !!T.d && (cards().some((c) => c.status === 'in_generazione') || vcards().some((c) => c.status === 'in_generazione') || searching() || watching() > 0);
+  const live = () => !!T.d && (cards().some((c) => c.status === 'in_generazione') || vcards().some((c) => c.status === 'in_generazione') || gBusy() || searching() || watching() > 0);
   function tick() {
     clearTimeout(poll);
     if (!live()) return;
@@ -924,7 +924,7 @@
     const first = box.querySelector('button'); if (first) first.focus();
   }
   function fxTile(f, big) {
-    const off = hidden().includes(f.key), img = FX_IMG[f.key], text = f.title || f.name;
+    const off = hidden().includes(f.key), cov = fxCover(f.key), text = f.title || f.name, gl = gOn() && f.key !== 'clipping' ? gLine(f.key) : '';
     const msg = el('p', { class: 'tn-err', role: 'alert' });
     const tog = el('button', { class: 'btn' + (off ? ' primary' : ''), type: 'button', onclick: () => run(tog, msg, async () => {
       const h = new Set(hidden());
@@ -936,15 +936,18 @@
       await vSave({ hide: [...h] }, off ? 'Di nuovo nella Home' : 'Nascosta');
     }) }, off ? 'Mostra' : 'Nascondi');
     return el('article', { class: 'tn-t tn-t-on tn-fx' + (off ? ' tn-t-off' : ''), 'data-k': f.key },
-      el('div', { class: 'tn-cv tn-fx-cv' + (img ? '' : ' mcp') },
-        img ? fxImg(img) : null,
+      el('div', { class: 'tn-cv tn-fx-cv' + (cov ? '' : ' mcp') },
+        cov,
         el('span', { class: 'tn-fx-sh', 'aria-hidden': 'true' }), twoTone(text, f.key),
         off ? el('span', { class: 'tn-badge' }, 'Nascosta') : big ? el('span', { class: 'tn-badge' }, 'Grande') : null),
       el('div', { class: 'tn-tb' },
         el('b', { class: 'tn-tt' }, (FX_TOOL[f.tool] || f.tool) + (f.model_id && f.name !== f.tool ? ' · ' + f.name : '')),
         f.model_on === false ? el('p', { class: 'tn-gerr' }, 'Modello spento: Studio non la mostra') : el('p', { class: 'tn-meta' }, off ? 'Nascosta dalla Home' : 'Nella Home'),
+        gl ? el('p', { class: 'tn-meta tn-gl' }, gl) : null,
         msg,
-        el('div', { class: 'tn-tf' }, tog, titleBtn(f.key, text))));
+        el('div', { class: 'tn-tf' }, tog, titleBtn(f.key, text),
+          // la grafica di Clipping la cura Emanuele (24 dic): niente «Grafica» lì
+          gOn() && f.key !== 'clipping' ? el('button', { class: 'btn ghost', type: 'button', onclick: () => gWin(f.key, text) }, 'Grafica') : null)));
   }
   // ------------------------------------------------------------------ ordine delle schede (24 dic 2026)
   // Emanuele: «vorrei poter decidere la posizione precisa di tutti i pannelli per decidere l'ordine di come lo voglio far vedere alle persone,
@@ -1006,8 +1009,8 @@
     const thumb = (x) => {
       if (x.slot) return el('span', { class: 'tn-or-i slot', 'aria-hidden': 'true' }, '+');
       if (x.c) return el('span', { class: 'tn-or-i', 'aria-hidden': 'true' }, pv(vt(x.c), { small: true, cover: true, noClick: true }));
-      const img = FX_IMG[x.f.key];
-      return el('span', { class: 'tn-or-i' + (img ? '' : ' mcp'), 'aria-hidden': 'true' }, img ? fxImg(img) : null);
+      const cov = fxCover(x.f.key);
+      return el('span', { class: 'tn-or-i' + (cov ? '' : ' mcp'), 'aria-hidden': 'true' }, cov);
     };
     // trascinare dalla maniglia (mouse, dito, penna): la riga si sposta mentre la porti, l'ordine si legge quando la lasci
     function drag(e) {
@@ -1061,6 +1064,209 @@
   // copertine delle schede fisse; il video di Clipping (24 dic) ha la sua copertina: finché Studio non la pubblica resta quella di prima
   const fxImg = (img) => el('img', { src: 'https://noonframe.com/studio/media/' + img, alt: '', loading: 'lazy', referrerpolicy: 'no-referrer',
     onerror: (e) => { const t = e.currentTarget; if (FX_OLD[img] && !t.dataset.old) { t.dataset.old = '1'; t.src = 'https://noonframe.com/studio/media/' + FX_OLD[img]; } } });
+
+  // ------------------------------------------------------------------ grafiche delle schede (24 dic 2026)
+  // Emanuele: «fai si che dal pannello admin posso rigenerare direttamente da la le grafiche, con dei prompt di base che mi crea l'agente… però
+  // di tutte le schede (TRANNE CLIPPING)». Ogni scheda fissa ha la sua ricetta di passi (grafiche.ts della funzione trend: foto, video,
+  // trasformazioni) con le frasi di base. Qui si cambiano le frasi, si genera (crediti del mese della vetrina, account di chi preme), si guardano
+  // i risultati e si mette online: Studio li legge da public.studio_tools_get (`media`). Server: op tool_* (tool_start, tool_consent,
+  // tool_publish e tool_remove col codice degli ultimi 15 minuti). `grafiche` null = manca la migrazione 20261224040000_studio_strumenti_grafiche;
+  // senza `grafiche` (server di prima) il pulsante «Grafica» non c'è.
+  const GMAIN = { happywan: 'hw-ronin', muovi: 'mv-robot-balla', sostituisci: 'sw-androide', 'modifica-kling': 'ed-hover', 'modifica-grok': 'gk-notte', mcp: 'mcp-ronin' };
+  const gOn = () => !!V() && 'grafiche' in V();
+  const GG = () => (V() && V().grafiche) || null;
+  const gRows = () => (GG() && Array.isArray(GG().cards) ? GG().cards : []);
+  const gOf = (k) => gRows().find((x) => x.card === k) || null;
+  const gBusy = () => gRows().some((g) => g.open && g.open.status === 'in_corso');
+  // copertina di una scheda fissa: quella della grafica online, se c'è (copertina del video, o il video fermo a 1 s), altrimenti il file di Studio
+  function fxCover(key) {
+    const g = gOf(key), m = g && g.online && g.online.media ? g.online.media[GMAIN[key]] : null;
+    if (m && okMedia(m.poster)) return el('img', { src: m.poster, alt: '', loading: 'lazy', referrerpolicy: 'no-referrer' });
+    if (m && okMedia(m.src)) return el('video', { src: m.src + '#t=1', muted: true, playsinline: true, preload: 'metadata', 'aria-hidden': 'true' });
+    return FX_IMG[key] ? fxImg(FX_IMG[key]) : null;
+  }
+  function gLine(key) {
+    const g = gOf(key), o = g && g.open;
+    if (o) return o.status === 'in_corso' ? 'Grafica nuova in lavorazione' : o.status === 'pronta' ? 'Grafica nuova pronta da guardare' : o.error ? 'Grafica nuova: un passo non è riuscito' : 'Grafica nuova in bozza';
+    return g && g.online ? 'Grafica nuova online dal ' + dshort(g.online.online_at) : '';
+  }
+  const GST = { attesa: ['Da fare', 'no'], file: ['Preparo i file', 'queued'], in_corso: ['Sto creando', 'queued'], fatto: ['Fatto', 'done'], errore: ['Non riuscito', 'bad'] };
+  const G_ERR = Object.assign({}, GEN_ERR, {
+    month_credits: VCRED, price_changed: 'Il prezzo è cambiato: riprova.', state: 'Nel frattempo è cambiata: chiudi e riapri.',
+    bad_inputs: 'I file di partenza non vanno bene: rifai il passo prima.', blocked: 'Il controllo di Studio ha fermato questo passo: cambia la frase.',
+    refused: 'Studio non ha accettato questo passo: cambia la frase.', cancelled: 'Lavoro annullato: riprova.', missing: 'Il lavoro non c’è più: riprova.',
+    copy: 'Non riesco a preparare il file: riprova.', file_check_down: 'Il controllo dei file non risponde: riprova.', file_bad_file: 'Il file del passo prima non si legge: rifai quel passo.',
+    file_blocked: 'Il controllo di Studio ha fermato il file del passo prima: cambia quella frase.', file_minor: 'Il controllo di Studio ha fermato il file del passo prima: cambia quella frase.',
+    file_expired: 'Il file di partenza è scaduto: riprova.', file_used: 'Il file di partenza è già stato usato: riprova.', file_missing: 'Il file di partenza non c’è più: riprova.',
+  });
+  const gErr = (c) => G_ERR[String(c || '')] || (String(c || '').startsWith('file_') ? 'Il file del passo prima non va bene: rifai quel passo.' : 'Questo passo non è riuscito: riprova.');
+  // regole che il proprietario accetta per l'account che genera (le stesse di Studio: avviso di Studio e regole di Trasforma)
+  const G_RULES = [
+    ['studio-gen-2', 'Studio', ['Niente persone reali riconoscibili, nemmeno dalla voce, senza il loro permesso; niente minori, niente personaggi famosi o politici.',
+      'Il risultato è creato dall’AI e porta dentro un’etichetta digitale che lo dice: non usarlo per ingannare o fare del male a qualcuno.',
+      'Un controllo automatico con Claude, l’AI di Anthropic, legge il tuo testo per bloccare i contenuti vietati. Il risultato lo crea fal.ai, negli Stati Uniti, o il produttore del modello che scegli, anche fuori dall’UE. Ricevono solo il testo, senza il tuo nome né la tua email.']],
+    ['studio-video-1', 'Trasforma', ['Usa solo video e foto tuoi, o che hai il diritto di usare. Qui i file di partenza sono i video e le foto appena fatti da Studio.',
+      'Niente persone senza il loro permesso, niente minori, niente personaggi famosi o politici.',
+      'Il risultato è creato dall’AI: non usarlo per ingannare o fare del male a qualcuno. Sostituisci persone mette sempre la scritta «Generato con AI».',
+      'Un controllo automatico con Claude, l’AI di Anthropic, guarda alcuni fotogrammi per bloccare i contenuti vietati. Il video lo crea fal.ai, negli Stati Uniti, o il produttore del modello che scegli, anche fuori dall’UE (per esempio in Cina). Ricevono i file senza il tuo nome né la tua email e non li usano per addestrare i modelli.']],
+  ];
+  function gConsentWin(missing) {
+    return new Promise((done) => {
+      const w = win('Prima di generare', 'tn-win-s');
+      const msg = el('p', { class: 'tn-err', role: 'alert' });
+      const need = new Set(Array.isArray(missing) && missing.length ? missing : G_RULES.map((r) => r[0]));
+      if (need.has('studio-persone-1')) need.add('studio-video-1');
+      let ok = false;
+      const b = el('button', { class: 'btn primary', type: 'button', onclick: () => run(b, msg, async () => { await call('tool_consent'); ok = true; w.close(); }) }, 'Accetto e continuo');
+      const mo = new MutationObserver(() => { if (!w.box.isConnected) { mo.disconnect(); done(ok); } });
+      mo.observe(document.body, { childList: true });
+      rc(w.box, w.top('Prima di generare'),
+        el('p', { class: 'tn-txt' }, 'Le grafiche si fanno col tuo account, come in Studio. Valgono queste regole.'),
+        ...G_RULES.filter((r) => need.has(r[0])).map(([, t, L]) => el('div', { class: 'tn-gr' }, el('b', null, t), el('ul', null, ...L.map((x) => el('li', null, x))))),
+        msg,
+        el('div', { class: 'row tn-win-f' }, el('span', { class: 'grow' }), el('button', { class: 'btn', type: 'button', onclick: w.close }, 'Annulla'), b));
+      b.focus();
+    });
+  }
+  // anteprima di un risultato (link firmati di un'ora dalla libreria di gen, o file pubblici della grafica online)
+  function gMedia(url, poster, kind) {
+    const u = okMedia(url); if (!u) return null;
+    if (kind === 'image' || /\.(jpe?g|png|webp)(\?|$)/i.test(u.split('?')[0])) return el('img', { class: 'tn-gm', src: u, alt: '', loading: 'lazy', referrerpolicy: 'no-referrer' });
+    return el('video', { class: 'tn-gm', src: u, poster: okMedia(poster) || null, controls: true, muted: true, loop: true, playsinline: true, preload: okMedia(poster) ? 'none' : 'metadata' });
+  }
+  function gWin(key, name) {
+    const w = win('Grafica · ' + name, 'tn-win-g');
+    const msg = el('p', { class: 'tn-err', role: 'alert' });
+    const drafts = {};   // frasi scritte e non ancora salvate, per passo: restano mentre la finestra si ridisegna
+    let timer = 0, gone = false;
+    const mo = new MutationObserver(() => { if (!w.box.isConnected) { mo.disconnect(); gone = true; clearTimeout(timer); paint(); } });
+    mo.observe(document.body, { childList: true });
+    const setG = (g) => { if (g !== undefined && T.d && T.d.vetrina) T.d.vetrina.grafiche = g; };
+    const act = async (op, body, again) => {
+      try {
+        const r = await call(op, Object.assign({ card: key }, body || {}));
+        setG(r && r.grafiche);
+      } catch (e) {
+        if (e && e.code === 'consent') {
+          if (!again && await gConsentWin(e.data && e.data.missing)) return act(op, body, true);
+          if (again) throw { code: 'g_consent', message: 'Serve ancora l’ok alle regole: riprova.' };
+          throw { code: 'g_consent', message: 'Senza l’ok alle regole non si genera.' };
+        }
+        if (e && e.code === 'month_credits') throw { code: 'g_credits', message: VCRED };
+        throw e;
+      }
+    };
+    const steps = () => { const g = gOf(key); return g ? g.steps : []; };
+    const changed = () => Object.fromEntries(steps().filter((s) => s.slot in drafts && drafts[s.slot].trim() !== s.prompt).map((s) => [s.slot, drafts[s.slot].trim()]));
+    async function saveDrafts() {
+      const p = changed();
+      if (!Object.keys(p).length) return;
+      if (Object.values(p).some((t) => t.length < 3)) throw { code: 'bad_input', message: 'Ogni frase vuole almeno 3 caratteri.' };
+      await act('tool_save', { prompts: p });
+      for (const k of Object.keys(p)) delete drafts[k];
+    }
+    function draw() {
+      if (gone) return;
+      const all = GG();
+      if (all === null) {
+        rc(w.box, w.top('Grafica · ' + name), el('p', { class: 'tn-txt' }, 'Manca un passo sul database: la migrazione 20261224040000_studio_strumenti_grafiche.'),
+          el('div', { class: 'row tn-win-f' }, el('span', { class: 'grow' }), el('button', { class: 'btn', type: 'button', onclick: w.close }, 'Chiudi')));
+        return;
+      }
+      const g = gOf(key);
+      if (!g) { w.close(); return; }
+      const o = g.open, st = o ? o.status : '', run1 = st === 'in_corso';
+      const L = g.steps, num1 = Object.fromEntries(L.map((s, i) => [s.slot, i + 1]));
+      const left = L.filter((s) => !(s.run && s.run.status === 'fatto')).reduce((n, s) => n + (+s.about || 0), 0);
+      const mLeft = +all.month_left || 0, mCap = +all.month_credits || 0;
+      const head = o
+        ? pill(st === 'in_corso' ? 'Sto creando' : st === 'pronta' ? 'Pronta' : o.error ? 'Da riprovare' : 'Bozza', st === 'in_corso' ? 'queued' : st === 'pronta' ? 'done' : o.error ? 'bad' : 'no')
+        : null;
+      const stepBox = (s) => {
+        const r = s.run, rs = r ? r.status : 'attesa', [lab, cls] = GST[rs] || GST.attesa;
+        const ta = el('textarea', { class: 'search tn-prompt tn-gp', rows: '4', maxlength: '2000', 'aria-label': 'Frase del passo ' + num1[s.slot], disabled: run1 ? true : null }, s.slot in drafts ? drafts[s.slot] : s.prompt);
+        const baseL = el('span', { class: 'tn-gb' }, s.base && !(s.slot in drafts && drafts[s.slot].trim() !== s.prompt) ? 'Frase di base' : 'Frase cambiata');
+        ta.addEventListener('input', () => { drafts[s.slot] = ta.value; baseL.textContent = ta.value.trim() === s.prompt && s.base ? 'Frase di base' : 'Frase cambiata'; paintFoot(); });
+        const toBase = !s.base && !run1 ? el('button', { class: 'tn-m-a', type: 'button', onclick: () => run(null, msg, async () => { delete drafts[s.slot]; await act('tool_save', { prompts: { [s.slot]: null } }); draw(); }) }, 'Torna alla frase di base') : null;
+        const redo = !run1 && r && (rs === 'fatto' || rs === 'errore') ? el('button', { class: 'btn sm', type: 'button', onclick: (e) => run(e.currentTarget, msg, async () => {
+          const deps = L.filter((x) => x.needs.includes(s.slot)).map((x) => num1[x.slot]);
+          const why1 = deps.length === 1 ? 'Si rifà anche il passo ' + deps[0] + ', che lo usa.' : deps.length ? 'Si rifanno anche i passi ' + andList(deps.map(String)) + ', che lo usano.' : 'Il risultato di adesso si perde.';
+          if (rs === 'fatto' && !(await askOk(why1, { title: 'Rifare il passo ' + num1[s.slot] + '?', ok: 'Rifai' }))) return;
+          await saveDrafts(); await act('tool_save', { redo: [s.slot] }); draw();
+        }) }, rs === 'errore' ? 'Rifai da capo' : 'Rifai questo passo') : null;
+        const media = r && rs === 'fatto' ? gMedia(r.url, r.poster, r.kind) : null;
+        return el('section', { class: 'tn-gs' },
+          el('div', { class: 'tn-gs-h' }, el('span', { class: 'tn-gs-n num' }, String(num1[s.slot])),
+            el('div', { class: 'tn-gs-t' }, el('b', null, s.title), el('small', null, [s.model_name, 'circa ' + cr(s.about), s.needs.length ? 'usa ' + andList(s.needs.map((x) => 'il ' + num1[x])) : null].filter(Boolean).join(' · '))),
+            pill(rs === 'in_corso' || rs === 'file' ? lab + '…' : lab, cls)),
+          el('div', { class: 'tn-gs-b' + (media ? '' : ' nomedia') },
+            media ? el('div', { class: 'tn-gs-m' }, media) : null,
+            el('div', { class: 'tn-gs-f' }, ta, el('div', { class: 'tn-gs-l' }, baseL, toBase, el('span', { class: 'grow' }), redo),
+              rs === 'errore' ? el('p', { class: 'tn-gerr' }, gErr(r.error)) : null)));
+      };
+      const foot = el('div', { class: 'row tn-win-f' });
+      function paintFoot() {
+        const dirtyP = Object.keys(changed()).length > 0;
+        const kids = [];
+        if (o && (st === 'bozza' || st === 'pronta')) kids.push(el('button', { class: 'btn ghost tn-dtxt', type: 'button', onclick: (e) => run(e.currentTarget, msg, async () => {
+          if (!(await askOk('I risultati di questa grafica si perdono. Quella online resta.', { title: 'Scartare la grafica nuova?', ok: 'Scarta', danger: true }))) return;
+          for (const k of Object.keys(drafts)) delete drafts[k];
+          await act('tool_discard'); toast('Scartata'); draw();
+        }) }, 'Scarta'));
+        kids.push(el('span', { class: 'grow' }));
+        if (!run1) kids.push(el('span', { class: 'tn-line' }, left ? 'Circa ' + cr(left) + ' · restano ' + num(mLeft) + ' del mese' : 'Restano ' + num(mLeft) + ' crediti del mese'));
+        if (dirtyP && !run1) kids.push(el('button', { class: 'btn', type: 'button', onclick: (e) => run(e.currentTarget, msg, async () => { await saveDrafts(); toast('Frasi salvate'); draw(); }) }, 'Salva le frasi'));
+        if (!run1 && st !== 'pronta' || (st === 'pronta' && dirtyP)) {
+          const anyDone = L.some((s) => s.run && s.run.status === 'fatto'), anyBad = L.some((s) => s.run && s.run.status === 'errore');
+          kids.push(el('button', { class: 'btn primary', type: 'button', disabled: mCap <= 0 ? true : null, onclick: (e) => run(e.currentTarget, msg, async () => {
+            await saveDrafts();
+            const need = (gOf(key).steps || []).filter((s) => !(s.run && s.run.status === 'fatto')).reduce((n, s) => n + (+s.about || 0), 0);
+            if (need > (+GG().month_left || 0)) { msg.textContent = VCRED; return; }
+            if (!(await askOk('Circa ' + cr(need) + ' dai crediti del mese della vetrina. Lavora da solo: puoi chiudere la finestra.', { title: anyBad ? 'Riprovare?' : anyDone ? 'Continuare la grafica?' : 'Generare la grafica?', ok: 'Genera' }))) return;
+            await act('tool_start'); toast('Sto creando la grafica'); draw();
+          }) }, anyBad ? 'Riprova' : anyDone ? 'Continua' : 'Genera'));
+        }
+        if (st === 'pronta' && !dirtyP) kids.push(el('button', { class: 'btn primary', type: 'button', onclick: (e) => run(e.currentTarget, msg, async () => {
+          if (!(await askOk('La scheda della Home di Studio cambia subito, per tutti.', { title: 'Mettere online la grafica nuova?', ok: 'Metti online' }))) return;
+          await act('tool_publish'); toast('Online nella Home di Studio'); draw();
+        }) }, 'Metti online'));
+        rc(foot, ...kids);
+        foot.hidden = kids.length < 2;
+      }
+      paintFoot();
+      const onl = g.online;
+      const onMedia = onl ? Object.entries(onl.media || {}).map(([, m]) => gMedia(m && m.src, m && m.poster)).filter(Boolean) : [];
+      const onBox = el('section', { class: 'tn-gon' },
+        el('div', { class: 'tn-gon-t' }, el('b', null, onl ? 'Online: grafica nuova dal ' + dshort(onl.online_at) : 'Online: grafica di base'),
+          onl ? el('button', { class: 'btn sm', type: 'button', onclick: (e) => run(e.currentTarget, msg, async () => {
+            if (!(await askOk('La scheda torna coi video di sempre, per tutti.', { title: 'Tornare alla grafica di base?', ok: 'Torna a quella di base' }))) return;
+            await act('tool_remove'); toast('Grafica di base'); draw();
+          }) }, 'Torna a quella di base') : null),
+        onMedia.length ? el('div', { class: 'tn-gon-m' }, ...onMedia) : null);
+      const sc = w.box.scrollTop;
+      rc(w.box, w.top('Grafica · ' + name, head),
+        onBox,
+        mCap <= 0 ? el('p', { class: 'tn-warn soft' }, 'Prima scegli i crediti del mese della vetrina, qui sopra.') : null,
+        o && o.error && st === 'bozza' && !L.some((s) => s.run && s.run.status === 'errore') ? el('p', { class: 'tn-warn' }, gErr(o.error)) : null,
+        run1 ? el('p', { class: 'tn-line' }, 'Lavora da solo: puoi chiudere la finestra. Si aggiorna da sola.') : null,
+        el('div', { class: 'tn-gsl' }, ...L.map(stepBox)),
+        msg, foot);
+      w.box.scrollTop = sc;
+      clearTimeout(timer);
+      if (run1) wait();
+    }
+    function wait() {
+      timer = setTimeout(async () => {
+        if (gone) return;
+        if (document.hidden || [...w.box.querySelectorAll('video')].some((v) => !v.paused)) { wait(); return; }
+        try { const r = await call('tool_state'); setG(r && r.grafiche); } catch (e) { /* si riprova al giro dopo */ }
+        draw();
+      }, 8000);
+    }
+    draw();
+    // all'apertura i dati più freschi (anteprime firmate di un'ora)
+    call('tool_state').then((r) => { setG(r && r.grafiche); if (!(w.box.contains(document.activeElement) && document.activeElement.tagName === 'TEXTAREA')) draw(); }).catch(() => {});
+  }
   function vetrinaPane() {
     const v = V();
     if (!v) return el('div', { class: 'tn-pane' }, el('section', { class: 'tn-empty' }, el('b', null, 'La vetrina non è ancora online'),
