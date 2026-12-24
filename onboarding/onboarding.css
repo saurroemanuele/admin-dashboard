@@ -1,7 +1,8 @@
 /* NoonFrame Studio · onboarding a domande (proposta 39). Tutte le regole stanno sotto .nfob, tranne il blocco dello scorrimento della
    pagina mentre è aperto (html.nfob-open). Lo stesso file, identico byte per byte, lo usa l'anteprima del pannello admin.
    Font: quelli che la pagina ha già (Geist; Host Grotesk per i titoli se la pagina lo carica). Nero e blu NoonFrame, niente pill,
-   niente rimbalzi né bagliori, niente scritte in verticale. Con meno animazioni chieste dal sistema: solo testo e dissolvenza. */
+   niente rimbalzi, niente scritte in verticale. Dal 24 dic le luci delle schede della Home: ombre, una linea di luce bianca e tenue,
+   i puntini dietro le domande; il blu resta solo sulla scelta e sul pulsante. Con meno animazioni chieste dal sistema: solo testo e dissolvenza. */
 html.nfob-open, html.nfob-open body { overflow: hidden !important; }
 
 .nfob {
@@ -32,7 +33,11 @@ html.nfob-open, html.nfob-open body { overflow: hidden !important; }
 .nfob [hidden] { display: none !important; }
 
 /* parte sinistra: marchio, barra, domanda, comandi */
-.nfob .nfob-side { position: relative; display: flex; flex-direction: column; padding: 26px 48px 24px; overflow: auto; transition: opacity .3s linear; }
+.nfob .nfob-side { position: relative; isolation: isolate; display: flex; flex-direction: column; padding: 26px 48px 24px; overflow: auto; transition: opacity .3s linear; }
+.nfob .nfob-side::before { content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none;
+  background-image: radial-gradient(circle, rgba(205, 218, 245, .15) 0, rgba(205, 218, 245, .15) 1px, transparent 1.5px); background-size: 15px 15px; background-position: 50% 0;
+  -webkit-mask-image: radial-gradient(ellipse 62% 46% at 50% 44%, #000 0, rgba(0, 0, 0, .55) 50%, transparent 86%);
+  mask-image: radial-gradient(ellipse 62% 46% at 50% 44%, #000 0, rgba(0, 0, 0, .55) 50%, transparent 86%); }
 .nfob .nfob-brand { display: flex; align-items: center; white-space: nowrap; }
 .nfob .nfob-logo { display: block; flex: none; width: 22px; height: 22px; margin-right: 10px; }
 .nfob .nfob-brand b { font-size: 15px; font-weight: 600; letter-spacing: -.02em; color: var(--ob-ink); }
@@ -51,10 +56,14 @@ html.nfob-open, html.nfob-open body { overflow: hidden !important; }
 .nfob .nfob-list { display: grid; gap: 8px; margin-top: 22px; }
 .nfob .nfob-list.two { grid-template-columns: 1fr 1fr; }
 .nfob .nfob-list .full { grid-column: 1 / -1; }
-.nfob .nfob-opt { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 10px 14px 10px 16px; border-radius: 9px; box-shadow: inset 0 0 0 1px var(--ob-line);
+.nfob .nfob-opt { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 10px 14px 10px 16px; border-radius: 11px;
+  background: linear-gradient(180deg, #0E121B, #0B0E15);
+  box-shadow: inset 0 0 0 1px var(--ob-line), inset 0 1px 0 rgba(255, 255, 255, .045), 0 12px 26px -20px rgba(0, 0, 0, .9);
   font-size: 14.5px; font-weight: 500; line-height: 1.3; color: var(--ob-ink); transition: box-shadow .15s, background .15s, color .15s; }
-.nfob .nfob-opt:hover { box-shadow: inset 0 0 0 1px var(--ob-line2); background: rgba(255, 255, 255, .02); }
-.nfob .nfob-opt[aria-pressed="true"], .nfob .nfob-opt[aria-checked="true"] { box-shadow: inset 0 0 0 1px var(--ob-acc); background: var(--ob-accs); }
+.nfob .nfob-opt:hover { background: linear-gradient(180deg, #111621, #0C1018);
+  box-shadow: inset 0 0 0 1px var(--ob-line2), inset 0 1px 0 rgba(255, 255, 255, .06), 0 14px 30px -20px rgba(0, 0, 0, .95); }
+.nfob .nfob-opt[aria-pressed="true"], .nfob .nfob-opt[aria-checked="true"] { background: linear-gradient(180deg, rgba(61, 127, 255, .1), rgba(61, 127, 255, .045)), #0C1019;
+  box-shadow: inset 0 0 0 1px rgba(110, 160, 255, .6), inset 0 1px 0 rgba(255, 255, 255, .06), 0 12px 26px -20px rgba(0, 0, 0, .9); }
 .nfob .nfob-t { flex: 1; overflow-wrap: anywhere; }
 .nfob .nfob-opt svg { display: block; flex: none; width: 14px; height: 14px; color: var(--ob-accl); opacity: 0; transition: opacity .12s; }
 .nfob .nfob-opt[aria-pressed="true"] svg, .nfob .nfob-opt[aria-checked="true"] svg { opacity: 1; }
@@ -64,9 +73,9 @@ html.nfob-open, html.nfob-open body { overflow: hidden !important; }
 /* campo di «Altro» */
 .nfob .nfob-oth { display: none; margin-top: 8px; }
 .nfob .nfob-oth.on { display: block; }
-.nfob .nfob-oth input { display: block; width: 100%; height: 44px; padding: 0 16px; border: 0; border-radius: 9px; background: rgba(255, 255, 255, .025);
-  box-shadow: inset 0 0 0 1px var(--ob-line2); font-size: 14.5px; color: var(--ob-ink); transition: box-shadow .15s; }
-.nfob .nfob-oth input:focus { box-shadow: inset 0 0 0 1px var(--ob-acc); }
+.nfob .nfob-oth input { display: block; width: 100%; height: 44px; padding: 0 16px; border: 0; border-radius: 11px; background: #0B0E15;
+  box-shadow: inset 0 0 0 1px var(--ob-line2), inset 0 1px 0 rgba(255, 255, 255, .045), 0 12px 26px -20px rgba(0, 0, 0, .9); font-size: 14.5px; color: var(--ob-ink); transition: box-shadow .15s; }
+.nfob .nfob-oth input:focus { box-shadow: inset 0 0 0 1px rgba(110, 160, 255, .6), inset 0 1px 0 rgba(255, 255, 255, .06), 0 12px 26px -20px rgba(0, 0, 0, .9); }
 .nfob .nfob-oth input:focus-visible { outline: none; }
 .nfob .nfob-oth input::placeholder { color: var(--ob-mut2); opacity: 1; }
 
@@ -95,7 +104,11 @@ html.nfob-open, html.nfob-open body { overflow: hidden !important; }
 .nfob .nfob-fin.go3 p { opacity: 1; }
 
 /* parte destra: video e foto con il loro prompt */
-.nfob .nfob-vis { position: relative; margin: 12px 12px 12px 0; border-radius: 16px; overflow: hidden; background: var(--ob-card); }
+.nfob .nfob-vis { position: relative; margin: 12px 12px 12px 0; border-radius: 16px; overflow: hidden; background: var(--ob-card);
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, .08), 0 -20px 60px -36px rgba(190, 210, 255, .2), 0 30px 70px -40px rgba(0, 0, 0, .9); }
+.nfob .nfob-vis::before { content: ""; position: absolute; z-index: 2; top: 0; left: 16%; right: 16%; height: 1px; pointer-events: none;
+  background: linear-gradient(90deg, transparent, rgba(225, 234, 255, .6), transparent); box-shadow: 0 0 14px 1px rgba(170, 195, 255, .18); opacity: .75; transition: opacity .25s linear; }
+.nfob .nfob-vis.grow::before { opacity: 0; }
 .nfob .nfob-vis.grow { position: fixed; z-index: 20; margin: 0; transition: top .65s var(--ob-inout), left .65s var(--ob-inout), width .65s var(--ob-inout), height .65s var(--ob-inout), border-radius .65s var(--ob-inout); }
 .nfob .nfob-vis.grow .nfob-cap, .nfob .nfob-vis.grow .nfob-lbl { opacity: 0; transition: opacity .25s linear; }
 .nfob .nfob-lay { position: absolute; inset: 0; opacity: 0; transition: opacity .35s linear; }

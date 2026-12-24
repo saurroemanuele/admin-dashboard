@@ -22,7 +22,7 @@
   const MIG = '20261221120000_studio_onboarding.sql';
   const MIN = 5;
   const MEDIA_BASE = 'https://noonframe.com/studio/media/';
-  const PV_SRC = '/onboarding/anteprima.html?v=2';
+  const PV_SRC = '/onboarding/anteprima.html?v=3';
   const QUANDO = [['primo_accesso', 'Al primo accesso'], ['primo_pagamento', 'Dopo il primo pagamento'], ['primo_abbonamento', 'Dopo il primo abbonamento'],
     ['prima_generazione', 'Dopo la prima generazione'], ['disdetta', 'Quando disdice l’abbonamento']];
   // una riga sotto le fasi: quando parte, detto come lo vede la persona
