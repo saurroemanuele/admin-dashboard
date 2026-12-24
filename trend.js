@@ -884,8 +884,9 @@
   // (impostazione `blue`: chiave fissa o 'm:<modello>' → posizioni delle parti). titleParts e la regola di base sono le stesse di pages.js di
   // Studio e di vetrina.ts: se cambiano lì, cambiano qui.
   const fxOn = () => !!(V() && Array.isArray(V().fixed));
-  const FX_IMG = { happywan: 'hw-tram2.jpg', clipping: 'clipping.jpg', muovi: 'mv-cavaliere.jpg', sostituisci: 'hw-samurai.jpg', 'modifica-kling': 'hw-auto.jpg', 'modifica-grok': 'hw-eroe.jpg' };
-  const FX_OLD = { 'clipping.jpg': 'creator.jpg' };
+  // copertine dei video nuovi delle schede (24 dic); FX_OLD = quella di prima, finché Studio non pubblica la nuova
+  const FX_IMG = { happywan: 'hw-ronin.jpg', clipping: 'clipping.jpg', muovi: 'mv-robot-balla.jpg', sostituisci: 'sw-androide.jpg', 'modifica-kling': 'ed-hover.jpg', 'modifica-grok': 'gk-notte.jpg' };
+  const FX_OLD = { 'hw-ronin.jpg': 'hw-tram2.jpg', 'clipping.jpg': 'creator.jpg', 'mv-robot-balla.jpg': 'mv-cavaliere.jpg', 'sw-androide.jpg': 'hw-samurai.jpg', 'ed-hover.jpg': 'hw-auto.jpg', 'gk-notte.jpg': 'hw-eroe.jpg' };
   const FX_TOOL = { Crea: 'Video', MCP: 'Agenti AI' };
   const hidden = () => (vsets().hide || []);
   const titleParts = (s) => String(s).trim().split(/\s+/).filter(Boolean)
