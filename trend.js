@@ -885,7 +885,11 @@
   // Studio e di vetrina.ts: se cambiano lì, cambiano qui.
   const fxOn = () => !!(V() && Array.isArray(V().fixed));
   // copertine dei video nuovi delle schede (24 dic); FX_OLD = quella di prima, finché Studio non pubblica la nuova
-  const FX_IMG = { happywan: 'hw-ronin.jpg', clipping: 'clipping.jpg', muovi: 'mv-robot-balla.jpg', sostituisci: 'sw-androide.jpg', 'modifica-kling': 'ed-hover.jpg', 'modifica-grok': 'gk-notte.jpg' };
+  const FX_IMG = { happywan: 'hw-ronin.jpg', clipping: 'clipping.jpg', muovi: 'mv-robot-balla.jpg', sostituisci: 'sw-androide.jpg', 'modifica-kling': 'ed-hover.jpg', 'modifica-grok': 'gk-notte.jpg', mcp: 'mcp.jpg' };
+  // schede con la clip di Emanuele, fisse (24 dic: Clipping; MCP «quello rimane fisso»): niente «Grafica» né grafiche nuove
+  const G_FIXED = ['clipping', 'mcp'];
+  // nome della scheda come in Studio: dal 24 dic la scheda MCP si chiama MCP (prima «Nel tuo assistente», `title` del server)
+  const fxName = (f) => (f.key === 'mcp' ? 'MCP' : f.title || f.name);
   const FX_OLD = { 'hw-ronin.jpg': 'hw-tram2.jpg', 'clipping.jpg': 'creator.jpg', 'mv-robot-balla.jpg': 'mv-cavaliere.jpg', 'sw-androide.jpg': 'hw-samurai.jpg', 'ed-hover.jpg': 'hw-auto.jpg', 'gk-notte.jpg': 'hw-eroe.jpg' };
   const FX_TOOL = { Crea: 'Video', MCP: 'Agenti AI' };
   const hidden = () => (vsets().hide || []);
@@ -924,7 +928,7 @@
     const first = box.querySelector('button'); if (first) first.focus();
   }
   function fxTile(f, big) {
-    const off = hidden().includes(f.key), cov = fxCover(f.key), text = f.title || f.name, gl = gOn() && f.key !== 'clipping' ? gLine(f.key) : '';
+    const off = hidden().includes(f.key), cov = fxCover(f.key), text = fxName(f), gl = gOn() && !G_FIXED.includes(f.key) ? gLine(f.key) : '';
     const msg = el('p', { class: 'tn-err', role: 'alert' });
     const tog = el('button', { class: 'btn' + (off ? ' primary' : ''), type: 'button', onclick: () => run(tog, msg, async () => {
       const h = new Set(hidden());
@@ -946,8 +950,8 @@
         gl ? el('p', { class: 'tn-meta tn-gl' }, gl) : null,
         msg,
         el('div', { class: 'tn-tf' }, tog, titleBtn(f.key, text),
-          // la grafica di Clipping la cura Emanuele (24 dic): niente «Grafica» lì
-          gOn() && f.key !== 'clipping' ? el('button', { class: 'btn ghost', type: 'button', onclick: () => gWin(f.key, text) }, 'Grafica') : null)));
+          // Clipping e MCP hanno le clip di Emanuele (24 dic): niente «Grafica» lì
+          gOn() && !G_FIXED.includes(f.key) ? el('button', { class: 'btn ghost', type: 'button', onclick: () => gWin(f.key, text) }, 'Grafica') : null)));
   }
   // ------------------------------------------------------------------ ordine delle schede (24 dic 2026)
   // Emanuele: «vorrei poter decidere la posizione precisa di tutti i pannelli per decidere l'ordine di come lo voglio far vedere alle persone,
@@ -970,7 +974,7 @@
   }
   const shows = (x) => !x.slot && !(x.f && (hidden().includes(x.f.key) || x.f.model_on === false));
   const bigKeys = (list) => new Set(list.filter(shows).slice(0, 2).map((x) => x.k));
-  const ordName = (x) => (x.slot ? 'Modelli nuovi della vetrina' : x.f ? x.f.title || x.f.name : vName(x.c));
+  const ordName = (x) => (x.slot ? 'Modelli nuovi della vetrina' : x.f ? fxName(x.f) : vName(x.c));
   const GRIP = () => { const s = svgEl('svg', { viewBox: '0 0 24 24', width: '16', height: '16', fill: 'currentColor', 'aria-hidden': 'true' });
     for (const [cx, cy] of [[9, 6], [15, 6], [9, 12], [15, 12], [9, 18], [15, 18]]) s.append(svgEl('circle', { cx: String(cx), cy: String(cy), r: '1.6' }));
     return s; };
@@ -1072,7 +1076,7 @@
   // i risultati e si mette online: Studio li legge da public.studio_tools_get (`media`). Server: op tool_* (tool_start, tool_consent,
   // tool_publish e tool_remove col codice degli ultimi 15 minuti). `grafiche` null = manca la migrazione 20261224040000_studio_strumenti_grafiche;
   // senza `grafiche` (server di prima) il pulsante «Grafica» non c'è.
-  const GMAIN = { happywan: 'hw-ronin', muovi: 'mv-robot-balla', sostituisci: 'sw-androide', 'modifica-kling': 'ed-hover', 'modifica-grok': 'gk-notte', mcp: 'mcp-ronin' };
+  const GMAIN = { happywan: 'hw-ronin', muovi: 'mv-robot-balla', sostituisci: 'sw-androide', 'modifica-kling': 'ed-hover', 'modifica-grok': 'gk-notte' };
   const gOn = () => !!V() && 'grafiche' in V();
   const GG = () => (V() && V().grafiche) || null;
   const gRows = () => (GG() && Array.isArray(GG().cards) ? GG().cards : []);
