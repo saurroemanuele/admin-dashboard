@@ -854,7 +854,7 @@
       el('div', { class: 'row tn-win-f' }, el('span', { class: 'grow' }), el('button', { class: 'btn', type: 'button', onclick: w.close }, 'Annulla'), b));
     pos.focus(); pos.select();
   }
-  function vOnTile(c, i) {
+  function vOnTile(c, i, big) {
     const btn = (label, cls, fn) => { const b = el('button', { class: 'btn' + (cls ? ' ' + cls : ''), type: 'button', onclick: () => run(b, null, fn) }, label); return b; };
     const pinB = c.position
       ? btn('Sblocca', '', async () => { await call('show_pin', { id: c.id, position: null }); toast('Torna in ordine di novità'); await reload(); })
@@ -867,6 +867,7 @@
     return el('article', { class: 'tn-t tn-t-on', 'data-id': c.id, 'data-k': 'm:' + c.model_id },
       el('div', { class: 'tn-cv' }, pv(vt(c), { fill: true, cover: true }), fx ? el('span', { class: 'tn-fx-sh', 'aria-hidden': 'true' }) : null,
         fx ? twoTone(vName(c), 'm:' + c.model_id) : el('span', { class: 'tn-rank' }, String(i + 1)),
+        big ? el('span', { class: 'tn-badge' }, 'Grande') : null,
         c.position ? el('span', { class: 'tn-badge tn-badge-r' }, 'Fissata') : null),
       el('div', { class: 'tn-tb' },
         el('b', { class: 'tn-tt' }, fx ? 'Vetrina · ' + vName(c) : vName(c)),
@@ -883,7 +884,8 @@
   // (impostazione `blue`: chiave fissa o 'm:<modello>' → posizioni delle parti). titleParts e la regola di base sono le stesse di pages.js di
   // Studio e di vetrina.ts: se cambiano lì, cambiano qui.
   const fxOn = () => !!(V() && Array.isArray(V().fixed));
-  const FX_IMG = { happywan: 'hw-tram2.jpg', clipping: 'creator.jpg', muovi: 'mv-cavaliere.jpg', sostituisci: 'hw-samurai.jpg', 'modifica-kling': 'hw-auto.jpg', 'modifica-grok': 'hw-eroe.jpg' };
+  const FX_IMG = { happywan: 'hw-tram2.jpg', clipping: 'clipping.jpg', muovi: 'mv-cavaliere.jpg', sostituisci: 'hw-samurai.jpg', 'modifica-kling': 'hw-auto.jpg', 'modifica-grok': 'hw-eroe.jpg' };
+  const FX_OLD = { 'clipping.jpg': 'creator.jpg' };
   const FX_TOOL = { Crea: 'Video', MCP: 'Agenti AI' };
   const hidden = () => (vsets().hide || []);
   const titleParts = (s) => String(s).trim().split(/\s+/).filter(Boolean)
@@ -920,7 +922,7 @@
       el('div', { class: 'row tn-win-f' }, def, el('span', { class: 'grow' }), el('button', { class: 'btn', type: 'button', onclick: w.close }, 'Annulla'), b));
     const first = box.querySelector('button'); if (first) first.focus();
   }
-  function fxTile(f) {
+  function fxTile(f, big) {
     const off = hidden().includes(f.key), img = FX_IMG[f.key], text = f.title || f.name;
     const msg = el('p', { class: 'tn-err', role: 'alert' });
     const tog = el('button', { class: 'btn' + (off ? ' primary' : ''), type: 'button', onclick: () => run(tog, msg, async () => {
@@ -934,15 +936,130 @@
     }) }, off ? 'Mostra' : 'Nascondi');
     return el('article', { class: 'tn-t tn-t-on tn-fx' + (off ? ' tn-t-off' : ''), 'data-k': f.key },
       el('div', { class: 'tn-cv tn-fx-cv' + (img ? '' : ' mcp') },
-        img ? el('img', { src: 'https://noonframe.com/studio/media/' + img, alt: '', loading: 'lazy', referrerpolicy: 'no-referrer' }) : null,
+        img ? fxImg(img) : null,
         el('span', { class: 'tn-fx-sh', 'aria-hidden': 'true' }), twoTone(text, f.key),
-        off ? el('span', { class: 'tn-badge' }, 'Nascosta') : null),
+        off ? el('span', { class: 'tn-badge' }, 'Nascosta') : big ? el('span', { class: 'tn-badge' }, 'Grande') : null),
       el('div', { class: 'tn-tb' },
         el('b', { class: 'tn-tt' }, (FX_TOOL[f.tool] || f.tool) + (f.model_id && f.name !== f.tool ? ' · ' + f.name : '')),
         f.model_on === false ? el('p', { class: 'tn-gerr' }, 'Modello spento: Studio non la mostra') : el('p', { class: 'tn-meta' }, off ? 'Nascosta dalla Home' : 'Nella Home'),
         msg,
         el('div', { class: 'tn-tf' }, tog, titleBtn(f.key, text))));
   }
+  // ------------------------------------------------------------------ ordine delle schede (24 dic 2026)
+  // Emanuele: «vorrei poter decidere la posizione precisa di tutti i pannelli per decidere l'ordine di come lo voglio far vedere alle persone,
+  // magari possiamo anche renderlo dinamico… se un utente ha messo in onboarding che non vuole fare clipping glielo mettiamo in basso».
+  // Impostazione `order` (chiavi fisse, 'm:<modello>' per le schede della vetrina, 'vetrina' = il posto dove arrivano i modelli nuovi; vuoto = ORDER_DEF)
+  // e `adapt` (chi ha risposto all'onboarding vede prima le schede di quello che vuole creare). Stessa regola di arrange() in pages.js di Studio e di
+  // ORDER_DEF in vetrina.ts: se cambia lì, cambia qui. Si vede solo col server che conosce `order` (trend con l'ordine nelle impostazioni).
+  const ORDER_DEF = ['happywan', 'clipping', 'vetrina', 'muovi', 'sostituisci', 'modifica-kling', 'modifica-grok', 'mcp'];
+  const ordOn = () => fxOn() && Array.isArray(vsets().order);
+  // tutte le schede (anche nascoste o col modello spento) nell'ordine di Studio, più il posto della vetrina (slot, prima delle schede della vetrina non elencate)
+  function ordItems(order) {
+    const v = V(), on = vcards().filter((c) => c.status === 'online' && c.model_id !== 'happywan');
+    const base = [...v.fixed.filter((f) => f.top).map((f) => ({ k: f.key, f })), ...on.map((c) => ({ k: 'm:' + c.model_id, c })), ...v.fixed.filter((f) => !f.top).map((f) => ({ k: f.key, f }))];
+    const ord = order && order.length ? order : ORDER_DEF;
+    const at = new Map(ord.map((k, i) => [k, i]));
+    const slot = at.has('vetrina') ? at.get('vetrina') : ord.length;
+    return [{ k: 'vetrina', slot: true, j: -1 }, ...base.map((x, j) => Object.assign(x, { j }))]
+      .map((x) => Object.assign(x, { i: x.slot ? slot : at.has(x.k) ? at.get(x.k) : x.c ? slot : ord.length + 1 }))
+      .sort((a, b) => a.i - b.i || a.j - b.j);
+  }
+  const shows = (x) => !x.slot && !(x.f && (hidden().includes(x.f.key) || x.f.model_on === false));
+  const bigKeys = (list) => new Set(list.filter(shows).slice(0, 2).map((x) => x.k));
+  const ordName = (x) => (x.slot ? 'Modelli nuovi della vetrina' : x.f ? x.f.title || x.f.name : vName(x.c));
+  const GRIP = () => { const s = svgEl('svg', { viewBox: '0 0 24 24', width: '16', height: '16', fill: 'currentColor', 'aria-hidden': 'true' });
+    for (const [cx, cy] of [[9, 6], [15, 6], [9, 12], [15, 12], [9, 18], [15, 18]]) s.append(svgEl('circle', { cx: String(cx), cy: String(cy), r: '1.6' }));
+    return s; };
+  const ARROW = (d) => { const s = svgEl('svg', { viewBox: '0 0 24 24', width: '16', height: '16', fill: 'none', stroke: 'currentColor', 'stroke-width': '2', 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'aria-hidden': 'true' });
+    s.append(svgEl('path', { d: d < 0 ? 'M12 19V5M6 11l6-6 6 6' : 'M12 5v14M6 13l6 6 6-6' })); return s; };
+  function adaptTgl(msg) {
+    const b = tgl('Prima quello che vuole creare', !!vsets().adapt, false, (on) => run(null, msg, async () => {
+      if (on && !(await askOk('Chi ha risposto all’onboarding vede prima le schede di quello che vuole creare. Gli altri le vedono nel tuo ordine.', { title: 'Ordine secondo l’onboarding?', ok: 'Accendi' }))) { b.setAttribute('aria-checked', 'false'); return; }
+      try { await vSave({ adapt: on }, on ? 'Acceso' : 'Spento'); } catch (e) { b.setAttribute('aria-checked', String(!on)); throw e; }
+    }), 'Secondo l’onboarding');
+    return b;
+  }
+  function orderWin() {
+    const w = win('Ordine delle schede', 'tn-win-o');
+    const msg = el('p', { class: 'tn-err', role: 'alert' });
+    const live = el('p', { class: 'tn-sr', 'aria-live': 'polite' });
+    let list = ordItems(vsets().order);
+    const keys = (l) => l.map((x) => x.k).join('|');
+    const start = keys(list), base = keys(ordItems([]));
+    const box = el('ol', { class: 'tn-ord', 'aria-label': 'Schede in ordine' });
+    const save = el('button', { class: 'btn primary', type: 'button', onclick: () => run(save, msg, async () => {
+      await vSave({ order: keys(list) === base ? [] : list.map((x) => x.k) }, 'Ordine salvato'); w.close();
+    }) }, 'Salva');
+    const def = el('button', { class: 'btn ghost', type: 'button', onclick: () => { list = ordItems([]); draw(); live.textContent = 'Ordine di base'; } }, 'Come di base');
+    const move = (k, d, focus) => {
+      const i = list.findIndex((x) => x.k === k), j = i + d;
+      if (i < 0 || j < 0 || j >= list.length) return;
+      const [x] = list.splice(i, 1); list.splice(j, 0, x);
+      draw();
+      live.textContent = ordName(x) + ': posto ' + (j + 1) + ' di ' + list.length;
+      if (focus) { const r = box.querySelector('.tn-or[data-k="' + CSS.escape(k) + '"]'); const bs = r ? [...r.querySelectorAll('.tn-or-a button')] : []; const b = bs[d < 0 ? 0 : 1]; (b && !b.disabled ? b : bs.find((y) => !y.disabled) || null)?.focus(); }
+    };
+    const sub = (x) => (x.slot ? 'Qui arrivano i modelli nuovi'
+      : x.c ? 'Vetrina'
+      : (FX_TOOL[x.f.tool] || x.f.tool) + (hidden().includes(x.f.key) ? ' · nascosta' : x.f.model_on === false ? ' · modello spento' : ''));
+    const thumb = (x) => {
+      if (x.slot) return el('span', { class: 'tn-or-i slot', 'aria-hidden': 'true' }, '+');
+      if (x.c) return el('span', { class: 'tn-or-i', 'aria-hidden': 'true' }, pv(vt(x.c), { small: true, cover: true, noClick: true }));
+      const img = FX_IMG[x.f.key];
+      return el('span', { class: 'tn-or-i' + (img ? '' : ' mcp'), 'aria-hidden': 'true' }, img ? fxImg(img) : null);
+    };
+    // trascinare dalla maniglia (mouse, dito, penna): la riga si sposta mentre la porti, l'ordine si legge quando la lasci
+    function drag(e) {
+      if (e.pointerType === 'mouse' && e.button !== 0) return;
+      const li = e.currentTarget.closest('.tn-or'); if (!li) return;
+      e.preventDefault();
+      // si ascolta tutta la pagina: spostare la riga nel documento fa perdere al browser la presa del puntatore sulla maniglia
+      const pid = e.pointerId;
+      li.classList.add('drag'); box.classList.add('dragging');
+      const mv = (ev) => {
+        if (ev.pointerId !== pid) return;
+        const y = ev.clientY, mb = w.box.getBoundingClientRect();
+        if (y < mb.top + 48) w.box.scrollTop -= 14; else if (y > mb.bottom - 48) w.box.scrollTop += 14;
+        let before = null;
+        for (const r of box.children) { if (r === li) continue; const b = r.getBoundingClientRect(); if (y < b.top + b.height / 2) { before = r; break; } }
+        if (before ? li.nextElementSibling !== before : box.lastElementChild !== li) box.insertBefore(li, before);
+      };
+      const up = (ev) => {
+        if (ev && ev.pointerId != null && ev.pointerId !== pid) return;
+        document.removeEventListener('pointermove', mv); document.removeEventListener('pointerup', up); document.removeEventListener('pointercancel', up); window.removeEventListener('blur', up);
+        li.classList.remove('drag'); box.classList.remove('dragging');
+        const by = new Map(list.map((x) => [x.k, x]));
+        list = [...box.children].map((r) => by.get(r.dataset.k)).filter(Boolean);
+        draw();
+        const x = by.get(li.dataset.k), n = list.indexOf(x);
+        if (x) live.textContent = ordName(x) + ': posto ' + (n + 1) + ' di ' + list.length;
+      };
+      document.addEventListener('pointermove', mv); document.addEventListener('pointerup', up); document.addEventListener('pointercancel', up); window.addEventListener('blur', up);
+    }
+    function draw() {
+      const big = bigKeys(list);
+      rc(box, ...list.map((x, i) => el('li', { class: 'tn-or' + (x.slot ? ' slot' : '') + (x.slot || shows(x) ? '' : ' off'), 'data-k': x.k },
+        el('span', { class: 'tn-or-g', title: 'Trascina', onpointerdown: drag }, GRIP()),
+        el('span', { class: 'tn-or-n num' }, String(i + 1)),
+        thumb(x),
+        el('span', { class: 'tn-or-t' }, el('b', null, ordName(x)), el('small', null, sub(x))),
+        big.has(x.k) ? el('span', { class: 'tn-or-big' }, 'Grande') : null,
+        el('span', { class: 'tn-or-a' },
+          el('button', { class: 'btn sm ghost', type: 'button', 'aria-label': 'Sposta su: ' + ordName(x), disabled: i === 0 ? true : null, onclick: () => move(x.k, -1, true) }, ARROW(-1)),
+          el('button', { class: 'btn sm ghost', type: 'button', 'aria-label': 'Sposta giù: ' + ordName(x), disabled: i === list.length - 1 ? true : null, onclick: () => move(x.k, 1, true) }, ARROW(1))))));
+      save.disabled = keys(list) === start;
+      def.disabled = keys(list) === base;
+    }
+    draw();
+    rc(w.box, w.top('Ordine delle schede'),
+      el('p', { class: 'tn-txt' }, 'Le prime due sono grandi, in alto.'),
+      box, live, msg,
+      el('div', { class: 'row tn-win-f' }, def, el('span', { class: 'grow' }), el('button', { class: 'btn', type: 'button', onclick: w.close }, 'Annulla'), save));
+    const first = box.querySelector('.tn-or-a button:not([disabled])'); if (first) first.focus();
+  }
+  // copertine delle schede fisse; il video di Clipping (24 dic) ha la sua copertina: finché Studio non la pubblica resta quella di prima
+  const fxImg = (img) => el('img', { src: 'https://noonframe.com/studio/media/' + img, alt: '', loading: 'lazy', referrerpolicy: 'no-referrer',
+    onerror: (e) => { const t = e.currentTarget; if (FX_OLD[img] && !t.dataset.old) { t.dataset.old = '1'; t.src = 'https://noonframe.com/studio/media/' + FX_OLD[img]; } } });
   function vetrinaPane() {
     const v = V();
     if (!v) return el('div', { class: 'tn-pane' }, el('section', { class: 'tn-empty' }, el('b', null, 'La vetrina non è ancora online'),
@@ -970,8 +1087,7 @@
       el('summary', null, el('span', null, t), el('span', { class: 'tn-fold-n' }, num(n))), ...kids);
     return el('div', { class: 'tn-pane' },
       vHero(),
-      fxOn() ? el('section', { class: 'tn-sec' }, secH('Strumenti nella Home di Studio', v.fixed.filter((f) => !hidden().includes(f.key) && f.model_on !== false).length + on.length, 'Nell’ordine di Studio.'),
-          el('div', { class: 'tn-grid' }, ...v.fixed.filter((f) => f.top).map(fxTile), ...on.map(vOnTile), ...v.fixed.filter((f) => !f.top).map(fxTile)))
+      fxOn() ? toolsSec(v, on)
         : on.length ? el('section', { class: 'tn-sec' }, secH('Nella Home di Studio', on.length, 'Prima le fissate, poi il modello più nuovo.'), el('div', { class: 'tn-grid' }, ...on.map(vOnTile)))
         : el('section', { class: 'tn-empty' }, el('b', null, 'Niente online'), el('p', null, 'Finché è vuota, la Home mostra le schede di sempre.')),
       todo.length ? el('section', { class: 'tn-sec' }, secH('Da fare', todo.length), el('div', { class: 'tn-grid' }, ...todo.map(vTile))) : null,
@@ -979,6 +1095,19 @@
         el('div', { class: 'tn-rows' }, ...(v.candidates || []).map(candRow),
           el('div', { class: 'tn-row tn-row-d' }, el('div', { class: 'tn-main' }, oSel), el('div', { class: 'tn-racts' }, oB))), msg),
       gone.length ? fold('vgone', 'Tolte e scartate', gone.length, el('div', { class: 'tn-rows' }, ...gone.map(vGoneRow))) : null);
+  }
+  // la sezione degli Strumenti: col server dell'ordine le schede seguono `order` (le prime due visibili hanno «Grande»), «Cambia ordine» e l'interruttore dell'onboarding
+  function toolsSec(v, on) {
+    const n = v.fixed.filter((f) => !hidden().includes(f.key) && f.model_on !== false).length + on.length;
+    if (!ordOn()) return el('section', { class: 'tn-sec' }, secH('Strumenti nella Home di Studio', n, 'Nell’ordine di Studio.'),
+      el('div', { class: 'tn-grid' }, ...v.fixed.filter((f) => f.top).map((f) => fxTile(f)), ...on.map((c, i) => vOnTile(c, i)), ...v.fixed.filter((f) => !f.top).map((f) => fxTile(f))));
+    const items = ordItems(vsets().order).filter((x) => !x.slot), big = bigKeys(items);
+    const msg = el('p', { class: 'tn-err', role: 'alert' });
+    return el('section', { class: 'tn-sec' },
+      el('div', { class: 'tn-sec-hx' }, secH('Strumenti nella Home di Studio', n, (vsets().order || []).length ? 'Nel tuo ordine.' : 'Nell’ordine di base.'),
+        el('div', { class: 'tn-sec-a' }, adaptTgl(msg), el('button', { class: 'btn', type: 'button', onclick: orderWin }, 'Cambia ordine'))),
+      msg,
+      el('div', { class: 'tn-grid' }, ...items.map((x) => (x.f ? fxTile(x.f, big.has(x.k)) : vOnTile(x.c, on.indexOf(x.c), big.has(x.k))))));
   }
   function vGoneRow(c) {
     const b = c.status === 'tolta' && c.preview_url ? el('button', { class: 'btn sm', type: 'button', onclick: () => run(b, null, async () => {

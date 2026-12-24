@@ -333,3 +333,38 @@ button.tn-tt:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px
 .tn-vfr-d { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; color: var(--text2); font-size: 12.5px; }
 .tn-vfr-i[aria-checked="true"] { border-color: var(--accent, #3b82f6); box-shadow: inset 0 0 0 1px var(--accent, #3b82f6); }
 @media (max-width: 760px) { .tn-vhero .tn-meters { grid-template-columns: minmax(0, 1fr); } .tn-vhero .tn-m { border-left: 0; border-top: 1px solid var(--line); } }
+
+/* ---- ordine delle schede degli Strumenti (24 dic 2026): intestazione con «Cambia ordine» e la finestra con frecce e maniglia */
+.tn-sec-hx { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px 18px; flex-wrap: wrap; }
+.tn-sec-a { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.tn-sec-a .tgl { width: auto; min-height: 40px; padding: 0 12px; border-radius: 999px; box-shadow: inset 0 0 0 1px var(--line); }
+.tn-sec-a .tgl small { font-size: 12px; }
+.modal.tn-win-o { width: min(560px, 100%); }
+.tn-ord { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.tn-or { display: flex; align-items: center; gap: 10px; min-height: 56px; padding: 6px 8px 6px 4px; border-radius: 12px; background: var(--bg); box-shadow: inset 0 0 0 1px var(--line); }
+.tn-or.slot { background: none; box-shadow: inset 0 0 0 1px var(--line2); border: 0; }
+.tn-or.off .tn-or-i, .tn-or.off .tn-or-t { opacity: .5; }
+.tn-or.drag { position: relative; z-index: 1; background: var(--raised); box-shadow: inset 0 0 0 1.5px var(--accent), 0 14px 30px -14px rgba(0, 0, 0, .35); }
+.tn-ord.dragging, .tn-ord.dragging * { cursor: grabbing; user-select: none; -webkit-user-select: none; }
+.tn-or-g { flex: none; width: 28px; height: 40px; display: grid; place-items: center; border-radius: 8px; color: var(--text3); cursor: grab; touch-action: none; }
+.tn-or-g:hover { color: var(--text); background: var(--hover); }
+.tn-or-n { flex: none; width: 18px; text-align: right; font-size: 13px; color: var(--text3); font-variant-numeric: tabular-nums; }
+.tn-or-i { flex: none; position: relative; width: 58px; height: 38px; border-radius: 8px; overflow: hidden; background: #0b0e15; }
+.tn-or-i > img, .tn-or-i > .tn-pv { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; border-radius: 0; }
+.tn-or-i > img, .tn-or-i video, .tn-or-i .tn-pv img { object-fit: cover; }
+.tn-or-i.mcp { background: radial-gradient(120% 90% at 85% 8%, #1d3f86 0%, #0b1322 52%, #06080e 100%); }
+.tn-or-i.slot { display: grid; place-items: center; background: none; box-shadow: inset 0 0 0 1px var(--line2); color: var(--text3); font-size: 18px; line-height: 1; }
+.tn-or-t { flex: 1; min-width: 0; display: grid; gap: 1px; }
+.tn-or-t b { font-size: 14px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tn-or-t small { font-size: 12.5px; color: var(--text3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tn-or-big { flex: none; padding: 3px 9px; border-radius: 999px; background: var(--sel); color: var(--accent); font-size: 12px; font-weight: 550; }
+.tn-or-a { flex: none; display: flex; gap: 2px; }
+.tn-or-a .btn { width: 34px; min-width: 0; height: 34px; padding: 0; justify-content: center; }
+.tn-sr { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+@media (max-width: 600px) {
+  .tn-sec-a { width: 100%; }
+  .tn-sec-a .tgl { flex: 1; }
+  .tn-or { gap: 8px; }
+  .tn-or-n { display: none; }
+  .tn-or-i { width: 46px; height: 32px; }
+}
