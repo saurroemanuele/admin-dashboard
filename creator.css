@@ -114,6 +114,7 @@
 .cp-form { display: grid; gap: 14px; }
 .cp-fld .search { width: 100%; }
 .cp-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.cp-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-top: 4px; }
 .cp-code { text-transform: uppercase; letter-spacing: .02em; font-weight: 600; }
 .cp-help { font-size: 12px; line-height: 1.4; color: var(--text3); overflow-wrap: anywhere; }
 .cp-hint { margin: 0; font-size: 13.5px; line-height: 1.5; color: var(--text2); }
@@ -139,6 +140,7 @@
   .cp-c, .cp-p { padding: 16px; }
   .cp-act .btn { min-height: 42px; }
   .cp-a.cp-rd { min-height: 40px; margin: -8px 0; }
+  .cp-a.cp-ch { min-height: 40px; margin: -11px 0; }
   .cp-nf .btn { min-height: 40px; padding: 0 16px; }
   .cp-r { padding: 13px 16px; }
   .modal.cp-win { width: 100%; }

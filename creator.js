@@ -15,7 +15,7 @@
   const TABS = [['cand', 'Candidature'], ['attivi', 'Creator attivi'], ['mov', 'Movimenti']];
   const NET = { instagram: 'Instagram', tiktok: 'TikTok' };
   const LANG = { it: 'italiano', en: 'inglese', fr: 'francese', de: 'tedesco', pt: 'portoghese', es: 'spagnolo' };
-  const BASE = { pct: 30, months: 12, disc: 10 };   // le regole pubbliche del programma: il foglio parte da qui
+  const BASE = { pct: 15, months: 12, disc: 10 };   // le regole pubbliche del programma: il foglio parte da qui, poi si può alzare a una persona sola
   const LINK = SB_URL + '/functions/v1/affiliate?c=';
   const WHAT = { sub: 'Abbonamento', pack: 'Ricarica', reversal: 'Storno' };
   const ERR = {
@@ -247,6 +247,10 @@
     return { box, close, top };
   }
 
+  // un campo dei fogli: numero con minimo e massimo, Invio preme il pulsante del foglio
+  const numIn = (v, min, max, enter) => el('input', { class: 'search', autocomplete: 'off', type: 'number', inputmode: 'decimal', value: String(v), min: String(min), max: String(max), step: 'any', onkeydown: enter });
+  const fld = (label, input, hint) => el('label', { class: 'fld cp-fld' }, el('span', null, label), input, hint || null);
+
   // il codice proposto: dal nome del profilo, altrimenti dal nome; se c'è già, con un numero in fondo
   function propose(a) {
     const used = new Set(partners().map((p) => p.code));
@@ -281,11 +285,10 @@
     const inp = (o) => el('input', { class: 'search', autocomplete: 'off', onkeydown: enter, ...o });
     const name = inp({ value: fullName(a).slice(0, 80), maxlength: '80' });
     const code = inp({ class: 'search cp-code', value: propose(a), maxlength: '20', spellcheck: 'false', autocapitalize: 'characters', 'aria-describedby': 'cpLink', oninput: () => preview() });
-    const n = (v, min, max) => inp({ type: 'number', inputmode: 'decimal', value: String(v), min: String(min), max: String(max), step: 'any' });
+    const n = (v, min, max) => numIn(v, min, max, enter);
     const pct = n(BASE.pct, 1, 60), months = n(BASE.months, 1, 120), disc = n(BASE.disc, 1, 50);
     const link = el('small', { class: 'cp-help', id: 'cpLink' });
     const preview = () => { const c = clean(code.value); link.textContent = partners().some((p) => p.code === c) ? ERR.code_taken : c.length < 3 ? ERR.code : LINK.replace('https://', '') + c; };
-    const fld = (label, input, hint) => el('label', { class: 'fld cp-fld' }, el('span', null, label), input, hint || null);
     const check = () => {
       const v = { name: name.value.trim(), email: a.email, code: clean(code.value), pct: +pct.value, months: +months.value, discount_pct: +disc.value };
       const stop = (k, i) => { msg.textContent = ERR[k]; i.focus(); return null; };
@@ -379,13 +382,35 @@
       el('span', null, p.active ? 'Attivo' : 'Fermo'), el('i', { 'aria-hidden': 'true' }));
     const pay = due > 0 ? el('button', { class: 'btn primary', type: 'button', onclick: () => run(pay, msg, () => markPaid(p)) }, 'Segna come pagato') : null;
     return el('article', { class: 'cp-p' + (p.active ? '' : ' off'), 'data-code': p.code },
-      el('header', { class: 'cp-h' }, el('div', { class: 'cp-who' }, el('h3', null, p.name), el('p', { class: 'cp-l2' }, el('span', null, terms(p)), ' ', p.email ? el('span', null, p.email) : null)), sw),
+      el('header', { class: 'cp-h' }, el('div', { class: 'cp-who' }, el('h3', null, p.name), el('p', { class: 'cp-l2' }, el('span', null, terms(p), ' ', el('button', { class: 'cp-a cp-ch', type: 'button', 'aria-label': 'Cambia la commissione di ' + p.name, onclick: () => termsWin(p) }, 'Cambia')), ' ', p.email ? el('span', null, p.email) : null)), sw),
       el('dl', { class: 'cp-nums' }, ...cells.map(([k, v, c]) => el('div', { class: c || null }, el('dt', null, k), el('dd', null, v)))),
       msg,
       el('div', { class: 'cp-act' }, el('b', { class: 'cp-cd' }, p.code),
         el('button', { class: 'btn ghost', type: 'button', onclick: () => copy(LINK + p.code, 'Link copiato') }, 'Copia link'),
         el('button', { class: 'btn ghost', type: 'button', onclick: () => copy(p.code, 'Codice copiato') }, 'Copia codice'),
         el('span', { class: 'grow' }), pay));
+  }
+  // commissione e mesi di una persona sola. Lo sconto no: sta nel codice su Stripe, per cambiarlo serve un codice nuovo.
+  // Il server usa la percentuale di quel momento: le commissioni già registrate restano com'erano, dai prossimi pagamenti (rinnovi compresi) vale la nuova
+  function termsWin(p) {
+    const w = win('Commissione', 'ask cp-ask');
+    const msg = errLine();
+    const enter = (e) => { if (e.key === 'Enter') { e.preventDefault(); if (!ok.disabled) ok.click(); } };
+    const pct = numIn(+p.pct, 1, 60, enter), months = numIn(+p.months, 1, 120, enter);
+    const ok = el('button', { class: 'btn primary', type: 'button', onclick: () => {
+      const v = { pct: +pct.value, months: +months.value };
+      if (!(v.pct >= 1 && v.pct <= 60)) { msg.textContent = 'Commissione da 1 a 60.'; pct.focus(); return; }
+      if (!(Number.isInteger(v.months) && v.months >= 1 && v.months <= 120)) { msg.textContent = 'Mesi da 1 a 120.'; months.focus(); return; }
+      if (v.pct === +p.pct && v.months === +p.months) { w.close(); return; }
+      run(ok, msg, async () => {
+        T.aff = await sql('affiliate_save', { op: 'update', id: p.id, ...v });
+        w.close(); toast('Ora ' + pctTxt(v.pct) + ' per ' + many(v.months, 'mese', 'mesi')); paint();
+      });
+    } }, 'Salva');
+    rc(w.box, el('h2', null, 'Commissione di ' + p.name), el('p', { class: 'cp-help' }, 'Vale dai prossimi pagamenti, rinnovi compresi. Quelle già registrate non cambiano.'),
+      el('div', { class: 'cp-2' }, fld('Commissione %', pct), fld('Mesi', months)), msg,
+      el('div', { class: 'row ask-f' }, el('button', { class: 'btn', type: 'button', onclick: w.close }, 'Annulla'), ok));
+    if (FINE()) { pct.focus(); pct.select(); } else w.box.focus();
   }
   async function setActive(p) {
     // fermare non tocca Stripe: il codice sconto continua a valere per chi lo usa, ma al creator non va più niente, nemmeno sui rinnovi
