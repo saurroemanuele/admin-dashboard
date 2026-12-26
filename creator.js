@@ -16,7 +16,7 @@
   const NET = { instagram: 'Instagram', tiktok: 'TikTok' };
   const LANG = { it: 'italiano', en: 'inglese', fr: 'francese', de: 'tedesco', pt: 'portoghese', es: 'spagnolo' };
   const BASE = { pct: 15, months: 12, disc: 10 };   // le regole pubbliche del programma: il foglio parte da qui, poi si può alzare a una persona sola
-  const LINK = SB_URL + '/functions/v1/affiliate?c=';
+  const linkOf = (code) => 'https://noonframe.com/?via=' + code.toLowerCase();   // lo apre la landing: conta il clic e porta a Studio
   const WHAT = { sub: 'Abbonamento', pack: 'Ricarica', reversal: 'Storno' };
   const ERR = {
     auth: 'Accesso scaduto: rientra nel pannello.', mfa_recent: 'Serve il codice a 6 cifre: riprova e scrivilo.', no_perm: 'Non hai il permesso per farlo.',
@@ -288,7 +288,7 @@
     const n = (v, min, max) => numIn(v, min, max, enter);
     const pct = n(BASE.pct, 1, 60), months = n(BASE.months, 1, 120), disc = n(BASE.disc, 1, 50);
     const link = el('small', { class: 'cp-help', id: 'cpLink' });
-    const preview = () => { const c = clean(code.value); link.textContent = partners().some((p) => p.code === c) ? ERR.code_taken : c.length < 3 ? ERR.code : LINK.replace('https://', '') + c; };
+    const preview = () => { const c = clean(code.value); link.textContent = partners().some((p) => p.code === c) ? ERR.code_taken : c.length < 3 ? ERR.code : linkOf(c).replace('https://', ''); };
     const check = () => {
       const v = { name: name.value.trim(), email: a.email, code: clean(code.value), pct: +pct.value, months: +months.value, discount_pct: +disc.value };
       const stop = (k, i) => { msg.textContent = ERR[k]; i.focus(); return null; };
@@ -386,7 +386,7 @@
       el('dl', { class: 'cp-nums' }, ...cells.map(([k, v, c]) => el('div', { class: c || null }, el('dt', null, k), el('dd', null, v)))),
       msg,
       el('div', { class: 'cp-act' }, el('b', { class: 'cp-cd' }, p.code),
-        el('button', { class: 'btn ghost', type: 'button', onclick: () => copy(LINK + p.code, 'Link copiato') }, 'Copia link'),
+        el('button', { class: 'btn ghost', type: 'button', onclick: () => copy(linkOf(p.code), 'Link copiato') }, 'Copia link'),
         el('button', { class: 'btn ghost', type: 'button', onclick: () => copy(p.code, 'Codice copiato') }, 'Copia codice'),
         el('span', { class: 'grow' }), pay));
   }
