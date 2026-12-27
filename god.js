@@ -8,7 +8,8 @@
 // nota; list_price.endpoints = gli endpoint di fal. Prezzi: al secondo di video (per risoluzione), a foto, ogni 1.000 caratteri,
 // al minuto (musica, doppiaggio, cambio voce), al secondo di audio (effetti sonori).
 // Dati: rotta `god` (sola lettura: gen_models, gen_routes, piani, ricariche, offerte attive, lavori di Studio, controllo studio_gen),
-// `webclip` (clip dal web), `god_panels` / `god_panel_save` (schede «Novità» di Studio, con audit). Da qui nessun prezzo si cambia:
+// `webclip` (clip dal web), la funzione `webclip-lab` (scheda Clipping, solo il proprietario: strada di YouTube, GB, soglie, prove),
+// `god_panels` / `god_panel_save` (schede «Novità» di Studio, con audit). Da qui nessun prezzo si cambia:
 // Catalogo mostra i valori salvati nel database, così come sono. «Pronto» si legge dal catalogo con le regole di gen (goodRoutes +
 // margine minimo); lo stato vero lo decide sempre gen a ogni preventivo.
 // Testi del database e dei lavori: sempre con el() (nodi di testo).
@@ -105,6 +106,7 @@
     const t = G.tab; G.err = '';
     try {
       if ([...KIND_TABS, 'catalogo', 'monitor'].includes(t)) await loadGod(force);
+      if (t === 'clip' && isOwner() && (force || !G.lab)) loadLab().then(() => { if (G.tab === 'clip' && !G.err) paint(); });      // la pagina non aspetta
       if (t === 'clip' && (force || !G.wc)) G.wc = await sql('webclip', { days: G.days });
       if (t === 'pannelli' && CAN('shop')) await loadPanels(force);
     } catch (e) { G.err = explain(e); }
@@ -134,15 +136,23 @@
     const seg = el('div', { class: 'seg gd-tabs', role: 'tablist', 'aria-label': 'Parti della sezione Studio' },
       ...tabs.map(([k, l]) => el('button', { type: 'button', role: 'tab', 'aria-selected': String(G.tab === k), 'aria-pressed': String(G.tab === k), onclick: () => pick(k) }, l)));
     const ov = el('div', { class: 'ov gd-ov gd-t-' + G.tab });
+    // stessa scheda: si resta dove si era, anche dentro un campo (data-k). Sul computer scorre .body, sul telefono la pagina
+    const was = MAIN.querySelector('.body.gd'), same = !!was && was.getAttribute('data-tab') === G.tab, page = document.scrollingElement || document.documentElement;
+    const top = [was ? was.scrollTop : 0, page.scrollTop], af = document.activeElement, fk = same && af && MAIN.contains(af) ? af.getAttribute('data-k') : null, sel = fk ? [af.selectionStart, af.selectionEnd] : null;
     const per = ['clip', 'monitor'].includes(G.tab) ? el('div', { class: 'seg gd-per', role: 'radiogroup', 'aria-label': 'Periodo' },
       ...[[7, '7 g'], [30, '30 g'], [90, '90 g']].map(([d, l]) => el('button', { type: 'button', role: 'radio', 'aria-checked': String(G.days === d), 'aria-pressed': String(G.days === d), 'aria-label': d + ' giorni', onclick: () => setDays(d) }, l))) : null;
-    rc(MAIN, head('Studio'), el('div', { class: 'body gd' }, el('div', { class: 'gd-tabrow' }, seg, per), ov));
+    const body = el('div', { class: 'body gd', 'data-tab': G.tab }, el('div', { class: 'gd-tabrow' }, seg, per), ov);
+    rc(MAIN, head('Studio'), body);
     // sul telefono la fila delle schede scorre: quella aperta resta in vista
     const on = seg.querySelector('[aria-selected="true"]');
     if (on && seg.scrollWidth > seg.clientWidth) seg.scrollLeft = Math.max(0, on.offsetLeft - (seg.clientWidth - on.offsetWidth) / 2);
     if (G.err) { rc(ov, el('div', { class: 'err' }, G.err)); return; }
     const pane = KIND[G.tab] ? () => paneKind(G.tab) : { anteprima: panePreview, clip: paneClip, catalogo: paneCatalog, monitor: paneMonitor, pannelli: panePanels }[G.tab];
     rc(ov, ...[].concat(pane()));
+    if (!same) return;
+    body.scrollTop = top[0]; if (page.scrollTop !== top[1]) page.scrollTop = top[1];
+    const f = fk && MAIN.querySelector('[data-k="' + fk + '"]');
+    if (f && !f.disabled) { f.focus({ preventScroll: true }); try { if (sel[0] != null) f.setSelectionRange(sel[0], sel[1]); } catch (e) { /* i campi dei numeri non hanno il cursore */ } }
   }
   const offBox = () => card('Manca un passo sul database',
     el('p', { class: 'gd-lead' }, 'Lancia la migrazione 20261214120000_pannello_god_studio.sql dall’editor SQL, poi «Aggiorna i dati».'));
@@ -565,29 +575,30 @@
     drive: 'M7.71 3.5 1.15 15l3.43 6 6.55-11.5L7.71 3.5zM9.73 15 6.3 21h13.12l3.43-6H9.73zm12.55-1L15.42 2H8.58l6.85 12h6.85z',
   };
   const GLOBE = 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM3 12h18M12 3c2.5 2.6 3.8 5.6 3.8 9s-1.3 6.4-3.8 9c-2.5-2.6-3.8-5.6-3.8-9S9.5 5.6 12 3z';
-  // dove si usa: 1 = sì, 'beta' = solo nella beta dell'app, 'soon' = quando Studio V3 va online, 0 = no
-  const WHERE = [['sito', 'Sito'], ['studio', 'Studio V3'], ['mcp', 'Agenti AI'], ['app', 'App per computer']];
+  // dove si usa: 1 = sì, 'beta' = solo nella beta dell'app, 'soon' = in arrivo, 0 = no
+  const WHERE = [['sito', 'Sito'], ['studio', 'Studio'], ['mcp', 'Agenti AI'], ['app', 'App per computer']];
   const WSTATE = { 1: 'sì', beta: 'beta 1.7.10', soon: 'in arrivo' };
-  const WEB = { sito: 1, studio: 'soon', mcp: 1 };
-  const YTDLP = 'yt-dlp: sul server delle clip (Modal) per il web, sul computer di chi la usa per l’app.';
+  const WEB = { sito: 1, studio: 1, mcp: 1 };
+  const YTDLP = 'Dal web sul nostro server, nell’app sul computer di chi la usa (yt-dlp).';
   const SRC = [
-    { k: 'youtube', name: 'YouTube', how: 'yt-dlp', howL: YTDLP, links: ['youtube.com/watch?v=…', 'youtu.be/…', '/live/…, /shorts/…'], where: { ...WEB, app: 1 },
-      note: 'Dal server delle clip YouTube chiede di confermare che non siamo un bot. Strada decisa: proxy residenziale, in preparazione. Nell’app scarica il computer di chi la usa.',
+    { k: 'youtube', name: 'YouTube', how: 'Vid Kraken', howL: 'Dal web con Vid Kraken, un servizio che si paga a GB. Nell’app sul computer di chi la usa (yt-dlp).', links: ['youtube.com/watch?v=…', 'youtu.be/…', '/live/…, /shorts/…'], where: { ...WEB, app: 1 },
+      note: 'YouTube blocca il nostro server: dal web i video passano da Vid Kraken, quando è acceso. Nell’app scarica il computer di chi la usa.',
       limits: 'Video pubblici da 2 minuti a 6 ore. Niente live in corso, video privati o per abbonati.' },
-    { k: 'twitch', name: 'Twitch', how: 'yt-dlp', howL: YTDLP, links: ['twitch.tv/videos/… (la replica della live)'], where: { ...WEB, app: 1 },
+    { k: 'twitch', name: 'Twitch', how: 'Nostro server', howL: YTDLP, links: ['twitch.tv/videos/… (la replica della live)'], where: { ...WEB, app: 1 },
       note: 'Clip e link del canale non vanno: chi incolla quelli legge come trovare la replica. Twitch cancella le repliche dopo 7–60 giorni.',
       limits: 'Da 2 minuti a 6 ore. Niente live in corso.' },
-    { k: 'kick', name: 'Kick', how: 'yt-dlp', howL: YTDLP, links: ['kick.com/<canale>/videos/…'], where: { ...WEB, app: 1 },
+    { k: 'kick', name: 'Kick', how: 'Nostro server', howL: YTDLP, links: ['kick.com/<canale>/videos/…'], where: { ...WEB, app: 1 },
       note: 'Pronto sul web come Twitch. Clip e link del canale non vanno.', limits: 'Da 2 minuti a 6 ore. Niente live in corso.' },
-    { k: 'drive', name: 'Google Drive', how: 'Link di Google', howL: 'Link di download ufficiale di Google, senza yt-dlp (engine/gdrive.py), sul server delle clip e nell’app.',
+    { k: 'drive', name: 'Google Drive', how: 'Link di Google', howL: 'Con il link di download di Google, sul nostro server e nell’app.',
       links: ['drive.google.com/file/d/…/view', 'open?id=…, uc?id=…, resourcekey'], where: { ...WEB, app: 'beta' },
       note: 'Dal 17 dicembre. Il file deve essere condiviso con «Chiunque abbia il link»; le cartelle non vanno. Se un file si scarica troppe volte, Google lo blocca per qualche ora.',
       limits: 'Sul web fino a 20 GB e 6 ore.' },
-    { k: 'file', name: 'File dal computer', how: 'Già sul computer', howL: 'Nessun download: l’app legge il file dal computer.', links: ['trascinato nell’app o con «Scegli un file»'], where: { app: 1 },
-      note: 'Sul sito e in Studio non si può ancora caricare un file (caricamenti grandi: da fare).' },
-    { k: 'altri', name: 'TikTok, Instagram e altri siti', how: 'yt-dlp', howL: 'yt-dlp nell’app, se sa aprire quel sito.', links: ['i link che yt-dlp sa aprire'], where: { app: 1 },
-      note: 'Solo nell’app e senza garanzie: dipende da yt-dlp. Sul web no.' },
-    { k: 'vimeo', name: 'Vimeo', how: '—', howL: 'yt-dlp non entra senza un account Vimeo.', links: ['vimeo.com/…'], where: {},
+    { k: 'file', name: 'File caricato', how: 'Nessun link', howL: 'Nell’app il file si legge dal computer, senza caricarlo. Da Studio si carica.', links: ['un video del computer o del telefono'], where: { studio: 'soon', app: 1 },
+      note: 'Il caricamento da Studio è in arrivo. Nell’app i file vanno già.', noteOn: 'Da Studio si carica dal computer o dal telefono. L’app lo legge dal computer, senza caricarlo.',
+      limits: 'Dal web fino a 10 GB, da 2 minuti a 6 ore.' },
+    { k: 'altri', name: 'TikTok, Instagram e altri siti', how: 'Dal computer', howL: 'Nell’app, se yt-dlp sa aprire quel sito.', links: ['solo i siti che l’app sa aprire'], where: { app: 1 },
+      note: 'Solo nell’app e senza garanzie. Sul web no.' },
+    { k: 'vimeo', name: 'Vimeo', how: '—', howL: 'Senza un account Vimeo non si entra.', links: ['vimeo.com/…'], where: {},
       note: 'Da agosto 2026 Vimeo vuole un account anche per i video pubblici: non si scarica né dal web né dall’app. Dalla 1.7.10 l’app lo dice chiaro.' },
   ];
   function srcLogo(s, size) {
@@ -607,48 +618,50 @@
     return { n: js.length, ok: js.filter((j) => j.status === 'done').length, failed: js.filter((j) => j.status === 'failed').length, last: js[0] ? js[0].created_at : null,
       last_ok: last('done'), last_fail: last('failed'), last_err: f ? f.error : null, full: false };
   }
-  function srcState(s, P) {
-    if (!s.where.sito && !s.where.app) return ['Non si scarica', 'bad'];
-    if (!s.where.sito) return ['Solo app', 'no'];
-    if (!P.n) return P.ok_all || P.last_ok ? ['Nessun lavoro', 'no'] : s.k === 'drive' ? ['Nuovo', 'new'] : ['Mai usato', 'no'];
-    if (!P.ok && P.failed >= 3) return ['Bloccato', 'bad'];
-    if (P.ok && (!P.last_fail || P.last_ok >= P.last_fail || P.ok / Math.max(1, P.ok + P.failed) >= 0.5)) return ['Funziona', 'done'];
-    return ['Da guardare', 'wait'];
+  const srcHow = (s) => (s.k !== 'youtube' ? s.how : G.lab ? WAY[wayOf(G.lab.route)] : G.labErr === 'missing' ? WAY.diretta : s.how);
+  // quello che è «in arrivo» diventa «sì» da solo con il primo lavoro
+  const srcWhere = (s) => (s.where.studio === 'soon' && srcNums(s.k).last ? { ...s.where, studio: 1 } : s.where);
+  const onWeb = (w) => w.sito === 1 || w.studio === 1;
+  function srcState(s) {
+    const w = srcWhere(s);
+    if (!onWeb(w) && w.studio !== 'soon') return w.app ? ['Solo app', 'no'] : ['Non si scarica', 'bad'];
+    const [t, c] = webNow(s.k);
+    return [t, { ok: 'done', bad: 'bad', wait: 'wait', info: 'queued' }[c] || 'no'];
   }
-  const whereShort = (w) => (w.sito && w.app ? (w.app === 'beta' ? 'Web · app in beta' : 'Web e app') : w.sito ? 'Web' : w.app ? 'Solo app' : 'Da nessuna parte');
+  const whereShort = (w) => (onWeb(w) && w.app ? (w.app === 'beta' ? 'Web · app in beta' : 'Web e app') : onWeb(w) ? 'Web' : w.app ? (w.studio === 'soon' ? 'App' : 'Solo app') : 'Da nessuna parte');
   function srcRow(s) {
-    const P = srcNums(s.k), [lab, cls] = srcState(s, P);
+    const P = srcNums(s.k), [lab, cls] = srcState(s), w = srcWhere(s);
     return el('button', { class: 'gd-mrow', type: 'button', onclick: () => sourceSheet(s), 'aria-label': s.name + ': ' + lab + ', apri i dettagli' },
       el('span', { class: 'gd-mname' }, srcLogo(s), el('span', null, el('b', null, s.name), el('small', null, s.links[0]))),
-      el('span', { class: 'gd-mc', 'data-l': 'Come' }, s.how),
-      el('span', { class: 'gd-mc', 'data-l': 'Dove' }, whereShort(s.where)),
-      el('span', { class: 'gd-mc', 'data-l': 'Dal web · ' + G.days + ' g' }, !s.where.sito ? '—' : P.n ? num(P.n) + ' · ' + pct(P.ok, P.ok + P.failed) : '0'),
+      el('span', { class: 'gd-mc', 'data-l': 'Come' }, srcHow(s)),
+      el('span', { class: 'gd-mc', 'data-l': 'Dove' }, whereShort(w)),
+      el('span', { class: 'gd-mc', 'data-l': 'Dal web · ' + G.days + ' g' }, !onWeb(w) ? '—' : P.n ? num(P.n) + ' · ' + pct(P.ok, P.ok + P.failed) : '0'),
       el('span', { class: 'gd-mst' }, pill(lab, cls)),
       el('span', { class: 'gd-chev', 'aria-hidden': 'true' }));
   }
   function paneSources(W2) {
     const head = el('div', { class: 'gd-mrow gd-mhd', 'aria-hidden': 'true' }, el('span', null, 'Da dove si scaricano i video'), el('span', null, 'Come'), el('span', null, 'Dove'),
       el('span', null, 'Dal web · ' + G.days + ' g'), el('span', null, 'Stato'), el('span'));
-    return [el('div', { class: 'card gd-mlist gd-srcs' }, head, ...SRC.map(srcRow),
+    return [el('div', { class: 'card gd-mlist gd-srcs', role: 'group', 'aria-label': 'Da dove si scaricano i video' }, head, ...SRC.map(srcRow),
       W2.platforms ? null : el('p', { class: 'gd-foot gd-srcfoot' }, 'Numeri degli ultimi 40 lavori del periodo: per contarli tutti serve la migrazione 20261218020000_webclip_fonti.'))];
   }
   // dettagli di una fonte in una finestra: cosa accetta, come si scarica, dove si usa, numeri, ultimo errore, ultimi lavori
   function sourceSheet(s) {
-    const P = srcNums(s.k), [lab, cls] = srcState(s, P), web = !!s.where.sito;
+    const P = srcNums(s.k), [lab, cls] = srcState(s), w = srcWhere(s), web = onWeb(w);
     const close = () => { bg.remove(); document.removeEventListener('keydown', esc); };
     const esc = (e) => { if (e.key === 'Escape') close(); };
     document.addEventListener('keydown', esc);
     const jobs = (G.wc && G.wc.list || []).filter((j) => j.platform === s.k).slice(0, 10);
     const bg = el('div', { class: 'modal-bg', onclick: (e) => { if (e.target === bg) close(); } },
       el('div', { class: 'modal gd-modal gd-msheet', role: 'dialog', 'aria-modal': 'true', 'aria-label': s.name },
-        el('div', { class: 'row gd-mshead' }, srcLogo(s, 40), el('div', { class: 'grow' }, el('h2', null, s.name), el('small', null, s.how)), pill(lab, cls),
+        el('div', { class: 'row gd-mshead gd-srch' }, srcLogo(s, 40), el('div', { class: 'grow' }, el('h2', null, s.name), el('small', null, srcHow(s))), pill(lab, cls),
           el('button', { class: 'btn', type: 'button', 'aria-label': 'Chiudi', onclick: close })),
-        el('p', { class: 'gd-why' + (cls === 'bad' ? ' bad' : cls === 'done' || cls === 'new' ? ' info' : '') }, s.note),
-        el('div', { class: 'gd-chips' }, ...WHERE.map(([k, l]) => el('span', { class: 'gd-chip' + (s.where[k] ? '' : ' off') }, l + ' · ' + (WSTATE[s.where[k]] || 'no')))),
+        el('p', { class: 'gd-why' + (cls === 'bad' ? ' bad' : cls === 'wait' ? '' : ' info') }, web && s.noteOn || s.note),
+        el('div', { class: 'gd-chips' }, ...WHERE.map(([k, l]) => el('span', { class: 'gd-chip' + (w[k] ? '' : ' off') }, l + ' · ' + (WSTATE[w[k]] || 'no')))),
         el('div', { class: 'gd-facts' },
-          el('div', { class: 'gd-fact' }, el('span', null, 'Link che accetta'), lines(s.links)),
+          el('div', { class: 'gd-fact' }, el('span', null, 'Cosa accetta'), lines(s.links)),
           el('div', { class: 'gd-fact' }, el('span', null, 'Come si scarica'), lines([s.howL])),
-          el('div', { class: 'gd-fact' }, el('span', null, 'Dal web · ' + G.days + ' g'), lines(!web ? ['Non passa dal web'] : [P.n ? num(P.n) + ' lavori · ' + pct(P.ok, P.ok + P.failed) + ' riusciti' : 'Nessun lavoro',
+          el('div', { class: 'gd-fact' }, el('span', null, 'Dal web · ' + G.days + ' g'), lines(!web ? [w.studio === 'soon' ? 'Non ancora' : 'Non passa dal web'] : [P.n ? num(P.n) + ' lavori · ' + pct(P.ok, P.ok + P.failed) + ' riusciti' : 'Nessun lavoro',
             P.full ? num(P.ok_all) + ' riusciti da sempre' : 'ultimi 40 lavori'])),
           el('div', { class: 'gd-fact' }, el('span', null, 'Ultimi'), lines(!web ? ['—'] : ['Riuscito · ' + (P.last_ok ? when(P.last_ok) : 'mai'), 'Non riuscito · ' + (P.last_fail ? when(P.last_fail) : 'mai')]))),
         s.limits ? el('p', { class: 'gd-srclim' }, s.limits) : null,
@@ -668,6 +681,7 @@
     const bad = W2.done + W2.failed && W2.failed / (W2.done + W2.failed) > 0.2;
     return [
       W2.paused ? el('div', { class: 'err' }, 'Clip dal web in pausa (webclip_paused).') : null,
+      ...paneLab(),
       ...paneSources(W2),
       stats([['Lavori', num(W2.jobs), num(W2.users) + ' persone'], ['Riusciti', pct(W2.done, W2.done + W2.failed), num(W2.failed) + ' non riusciti', bad ? 'warn' : ''],
         ['In corso', num(W2.running), W2.avg_min != null ? 'media ' + String(W2.avg_min).replace('.', ',') + ' min' : null], ['Ore di video', String(W2.video_hours || 0).replace('.', ','), num(W2.credits) + ' crediti'],
@@ -679,6 +693,338 @@
         { empty: 'Nessun lavoro nel periodo' })),
     ];
   }
+  // ------------------------------------------------------------------ Clipping › download: cosa scarica, strada di YouTube, GB, prove
+  // Solo il proprietario. Tutto passa dalla funzione `webclip-lab` di VODcut, che ricontrolla chi è; per la strada e per le soglie vuole
+  // un codice a 6 cifre degli ultimi 15 minuti. YouTube blocca il nostro server: i suoi video li scarica Vid Kraken, che si paga a GB
+  // (il proxy resta una strada di riserva). Nessuna chiave passa da qui. paint() ridisegna tutto: bozze e prova in corso stanno in LB.
+  const LB = { seq: 0, saving: '', url: '', way: '', busy: false, err: '', last: null, all: false, refs: null, open: false };
+  const isOwner = () => !!ME && ME.role === 'owner';
+  const WAY = { diretta: 'Nostro server', vidkraken: 'Vid Kraken', proxy: 'Proxy' };
+  const wayOf = (r) => String(r || 'diretta').replace('_team', '');      // la strada senza «solo team»
+  const forAll = (r) => r === 'vidkraken' || r === 'proxy';
+  const DAY = 26 * 3600e3;      // una prova più vecchia non dice com'è adesso
+  const ago = (iso) => (iso ? Date.now() - new Date(iso) : Infinity);
+  const dayLong = (iso) => { const t = new Date(iso); return isNaN(t) ? '—' : t.toLocaleDateString('it-IT', { day: 'numeric', month: 'long' }); };
+  const inDays = (iso) => { const n = Math.ceil(-ago(iso) / 864e5); return n <= 0 ? 'oggi' : n === 1 ? 'domani' : 'fra ' + n + ' giorni'; };
+  const gb = (mb) => { const n = (+mb || 0) / 1000; return n.toLocaleString('it-IT', { maximumFractionDigits: n >= 10 || !n ? 0 : n >= 1 ? 1 : 2 }) + ' GB'; };
+  const LAB_ERR = { link: 'Serve il link di un video di YouTube, Twitch o Kick.', vk_youtube: 'Vid Kraken legge solo YouTube.', proxy_youtube: 'Il proxy vale solo per YouTube.',
+    rate: 'Troppe prove in un’ora: riprova più tardi.', value: 'C’è un numero che non va: ricontrolla.', link_youtube: 'Il primo link deve essere un video di YouTube.',
+    link_twitch: 'Il secondo link deve essere una replica di Twitch.', link_kick: 'Il terzo link deve essere un video di Kick.', no_perm: 'Può farlo solo il proprietario.',
+    auth: 'Accesso scaduto: entra di nuovo.', stop: 'Serve il codice a 6 cifre: riprova.', net: 'Non riesco a collegarmi: riprova.' };
+  const labWhy = (c) => LAB_ERR[c] || 'Qualcosa non ha funzionato: riprova.';
+  // Perché un video non si scarica, in parole nostre (i codici li scrive il server delle clip). Il secondo valore: dipende dal video, non da noi
+  const WHY = { yt_private: ['Video privato', 1], yt_age: ['Video con limite di età', 1], yt_members: ['Solo per gli abbonati del canale', 1], yt_paid: ['Video a pagamento', 1],
+    yt_premiere: ['Deve ancora uscire', 1], yt_geo: ['Si vede solo in alcuni Paesi', 1], yt_processing: ['YouTube lo stava ancora preparando', 1], yt_gone: ['Video non trovato', 1],
+    yt_drm: ['Video protetto', 1], yt_live: ['Live ancora in corso', 1], yt_music: ['Musica protetta', 1], yt_optout: ['Il canale non permette di scaricarlo', 1],
+    yt_format: ['Nessuna qualità adatta', 1], yt_big: ['Troppo pesante, o live ancora in corso', 1], yt_net: ['YouTube non rispondeva'], yt_slow: ['YouTube era troppo lento'],
+    no_clips: ['Nessun momento da clip', 1], costo: ['Durava più del previsto', 1], yt_pause: ['YouTube era in pausa'],
+    ours: ['Vid Kraken non accetta la chiave o il piano'] };
+  // Chiave o piano: quale dei due lo dice il testo del server. [frase, due parole, cosa fare]. Il piano ha un limite di GB e uno di
+  // video: se è finito e i GB ci sono ancora (left_mb), sono finiti i video
+  function keyWhy(t, left_mb) {
+    if (/LIMIT_REACHED/.test(t)) return [...(left_mb > KEEP_GB * 1000 ? ['Finiti i video compresi nel piano, anche se restano GB', 'video del piano finiti'] : ['Il piano di Vid Kraken è finito', 'piano finito']), 'Serve un piano più grande, poi fai una prova.'];
+    if (/UNAUTHORIZED/.test(t)) return ['Vid Kraken non accetta la chiave', 'chiave rifiutata', 'Controlla il conto, poi fai una prova.'];
+    if (/manca la chiave/i.test(t)) return ['Manca la chiave di Vid Kraken', 'manca la chiave', 'Va messa sul server, poi fai una prova.'];
+    return [WHY.ours[0], 'chiave o piano', 'Controlla il conto, poi fai una prova.'];
+  }
+  function whyOf(x) {
+    const t = String(x.error || '').trim();
+    if (WHY[x.code] && x.code !== 'ours') return WHY[x.code];
+    if (x.stage === 'vidkraken') return ['Manca la chiave di Vid Kraken'];
+    if (x.stage === 'proxy') return ['Il proxy non è configurato'];
+    if (x.stage === 'server') return ['Il server delle clip non risponde'];
+    if (x.code === 'ours') return [keyWhy(t)[0]];
+    if (/non ci lascia leggere|not a bot/i.test(t)) return ['YouTube blocca il nostro server'];
+    const s = t.split(/[:.(]\s?/)[0].trim().slice(0, 90) || 'Motivo non scritto';
+    return /non trovo|non [eè]'? ?pubblic|ancora in corso/i.test(t) ? [s, 1] : [s];
+  }
+
+  async function lab(op, body, again) {
+    let res;
+    try { res = await sb.functions.invoke('webclip-lab', { body: Object.assign({ op }, body || {}) }); } catch (e) { throw { code: 'net' }; }
+    if (!res.error) return res.data;
+    const ctx = res.error.context, st = ctx && ctx.status; let code = '';
+    if (ctx && typeof ctx.json === 'function') { try { const j = await ctx.json(); code = (j && j.error) || ''; } catch (e) { /* risposta senza JSON */ } }
+    // il server chiede di nuovo il codice a 6 cifre (admin_api.panel_gate): finestra del codice, poi si riprova una volta
+    const g = gateOf(code);
+    if (g && !again && await reauth(g)) return lab(op, body, true);
+    if (g) throw { code: again ? 'auth' : 'stop' };
+    // una funzione che non c'è risponde 404 anche alla domanda preliminare del browser, che quindi dice solo «rete»: una GET semplice lo chiarisce
+    if (!st) { try { if ((await fetch(SB_URL + '/functions/v1/webclip-lab')).status === 404) code = 'missing'; } catch (e) { /* è davvero la rete */ } }
+    throw { code: code || (st === 404 ? 'missing' : st ? 'server' : 'net') };
+  }
+  async function loadLab() {
+    const n = ++LB.seq;
+    let L = null, code = '';
+    try { L = await lab('state'); } catch (e) { code = e.code || 'net'; }
+    if (n !== LB.seq) return;      // nel frattempo è partita una richiesta più nuova
+    if (L && L.vk) { G.lab = L; G.labErr = ''; } else if (!G.lab || code === 'missing') { G.lab = null; G.labErr = code || 'server'; }
+  }
+  // cambia strada, soglie o video di prova: torna '' se è andata, altrimenti il codice dell'errore
+  async function labSet(what, op, body) {
+    if (LB.saving) return 'stop';
+    LB.saving = what; const n = ++LB.seq; paint();
+    let code = '';
+    try { const L = await lab(op, body); if (n === LB.seq) G.lab = L; } catch (e) { code = e.code || 'net'; }
+    LB.saving = ''; paint();
+    return code;
+  }
+
+  // ---- come va adesso ogni fonte: [parola, colore, due parole in più]
+  function jobNow(k) {
+    const P = srcNums(k);
+    if (!P.last && !P.ok_all) return k === 'file' ? ['In arrivo', '', 'si caricherà da Studio'] : ['Mai usato', '', 'nessun video finora'];
+    if (!P.n) return ['Nessun lavoro', '', 'in ' + G.days + ' giorni'];
+    if (!P.ok && !P.failed) return ['In corso', '', 'primo video'];
+    if (!P.ok && P.failed >= 3) return ['Fermo', 'bad', 'ultimi ' + num(P.failed) + ' non riusciti'];
+    if (P.ok && (!P.last_fail || P.last_ok >= P.last_fail || P.ok / (P.ok + P.failed) >= 0.5)) return ['Funziona', 'ok', 'ultimo video ' + when(P.last_ok)];
+    return ['Da guardare', 'wait', 'ultimo video non riuscito'];
+  }
+  // Ultima notizia su una strada: la prova più recente che dice qualcosa (un video privato non dice se la strada va); se il controllo
+  // automatico trova solo video che non ci sono più, ref. Senza prove, la riga della salute. Una lettura riuscita (titolo e durata, stage
+  // info) non dice che si scarica: conta il download provato nelle 7 ore prima, come fa il server; se non c'è, read
+  function news(L, p, way) {
+    const R = (L.runs || []).filter((x) => x.platform === p && x.route === way && ago(x.at) < DAY), says = (x) => x.ok || !whyOf(x)[1], read = (x) => x.ok && x.stage === 'info';
+    let r = R.find(says);
+    if (r && read(r)) r = R.find((x) => says(x) && x.stage !== 'info' && ago(x.at) < 7 * 3600e3) || r;
+    const h = (L.health || []).find((x) => x.name === 'download_' + p && ago(x.checked_at) < DAY && String(x.detail || '').includes('strada ' + (way === 'vidkraken' ? 'Vid Kraken' : way)));
+    if (r) return { ok: r.ok, read: read(r), at: r.at, why: r.ok ? '' : whyOf(r)[0], since: h && h.ok === r.ok ? h.since : null };
+    if (R.some((x) => x.source === 'spia')) return { ref: true };
+    return h ? { ok: h.ok, read: h.ok && /^Legge/.test(h.detail), at: h.checked_at, why: '', since: h.since } : null;
+  }
+  // dove si ferma davvero: la soglia scelta, oppure quando nel piano restano 3 GB (stessa regola del server) se viene prima
+  const KEEP_GB = 3, planGb = (V) => (V.left_mb != null ? Math.round((+V.used_mb + +V.left_mb) / 1000) : Infinity);
+  const stopGb = (V) => Math.max(0, Math.min(+(V.limits || {}).monthGb || 0, planGb(V) - KEEP_GB));
+  // ore di video che ci stanno ancora prima di fermarsi: il server conta 1,8 GB per ogni ora a 1080p
+  const hoursLeft = (V) => { const h = Math.max(0, (stopGb(V) * 1000 - V.used_mb) / 1800); return h < 20 ? Math.round(h) : Math.round(h / 10) * 10; };
+  // il piano gratuito conta i video (videos_left; negli altri manca) e non si rinnova: finito, ne serve uno più grande
+  const once = (V) => V.videos_left != null && !V.resets_at, leftN = (n) => (n === 1 ? 'resta 1' : 'restano ' + num(n));
+  const REF = ['Da guardare', 'wait', 'cambia il video di prova'];
+  function spyNow(L, k) {
+    const n = news(L, k, 'diretta');
+    if (!n) return jobNow(k);
+    if (n.ref) return REF;
+    return n.ok ? ['Funziona', 'ok', 'controllato ' + when(n.at)] : ['Fermo', 'bad', n.since ? 'dal ' + dayShort(n.since) : n.why];
+  }
+  // YouTube: conta la strada scelta. L'ultimo valore è la frase intera sotto i pulsanti
+  function ytNow(L) {
+    const way = wayOf(L.route), team = way !== 'diretta' && !forAll(L.route), V = L.vk, lim = V.limits || {}, n = news(L, 'youtube', way);
+    const back = V.resets_at ? 'fino al ' + dayLong(V.resets_at) : 'fino al rinnovo';
+    if (way === 'vidkraken') {
+      if (V.stop === 'video' || (V.stop === 'quota' && once(V))) { const v = V.stop === 'video';
+        return ['In pausa', 'wait', v ? 'video del piano finiti' : 'piano quasi finito', 'In pausa: ' + (v ? 'finiti i video compresi nel piano' : 'nel piano restano meno di ' + KEEP_GB + ' GB') + '. Serve un piano più grande, poi fai una prova.']; }
+      if (V.stop === 'soglia' && once(V)) return ['In pausa', 'wait', 'soglia raggiunta', 'In pausa: raggiunti i ' + num(lim.monthGb) + ' GB. Per ripartire alza la soglia.'];
+      if (V.stop) return ['In pausa', 'wait', back, V.stop === 'quota' ? 'In pausa ' + back + ': nel piano restano meno di ' + KEEP_GB + ' GB.' : 'In pausa ' + back + ': raggiunti i ' + num(lim.monthGb) + ' GB. Per ripartire prima, alza la soglia.'];
+      const no = (L.health || []).find((x) => x.name === 'vidkraken' && x.status === 401), [t, two, todo] = no ? keyWhy(String(no.detail || ''), V.left_mb) : [];
+      if (no) return ['Fermo', 'bad', two, t + '. ' + todo];
+      if ((V.today || {}).est >= lim.estDay) return ['In pausa', 'wait', 'fino a domani', 'In pausa fino a domani: oggi troppi link. Il limite si alza dalle soglie.'];
+    }
+    if (way === 'proxy' && (L.spend || {}).dl >= L.monthCap) return ['Fermo', 'bad', 'tetto del proxy', 'Il proxy ha raggiunto il tetto del mese: YouTube è fermo.'];
+    if (way === 'diretta') {
+      if (n && n.ok) return ['Funziona', 'ok', 'dal nostro server', 'Scarica anche dal nostro server, senza Vid Kraken.'];
+      const v = news(L, 'youtube', 'vidkraken');
+      return ['Fermo', 'bad', 'blocca il nostro server', V.stop === 'video' ? 'Finiti i video compresi nel piano di Vid Kraken: ne serve uno più grande.'
+        : v && v.ok && !v.read ? 'Vid Kraken funziona: puoi aprirlo al team.' : v && v.why ? v.why + '.' : 'Prova un link qui sotto, poi aprilo al team.'];
+    }
+    if (n && n.ref) return [...REF, 'Il video di prova non c’è più: cambialo in «Controllo automatico».'];
+    if (n && !n.ok) return ['Fermo', 'bad', n.why || 'dal ' + dayShort(n.since), (n.why || 'L’ultima prova non è riuscita') + '.'];
+    const via = way === 'proxy' ? 'Passa dal proxy' + (team ? ', solo per il team.' : ', per tutti.') : (team ? 'Scarica solo per il team. Per gli altri è ancora fermo.' : 'Aperto a tutti.')
+      + (V.q === 720 ? ' Ora a 720p: va in pausa fra ' + gb(stopGb(V) * 1000 - V.used_mb) + '.' : '');
+    // letto ma non scaricato da un po’: per dire «Funziona» serve un video vero andato bene
+    if (!n || (n.read && !team && !(ago(srcNums('youtube').last_ok) < DAY))) return ['Da provare', 'wait', 'prova un link', via + ' Fai una prova qui sotto.'];
+    const by = way === 'proxy' ? 'con il proxy' : V.q === 720 ? 'a 720p' : 'con ' + WAY[way];
+    return team ? ['Solo team', 'info', by, via] : ['Funziona', 'ok', by, via];
+  }
+  const webNow = (k) => (!isOwner() || !G.lab ? jobNow(k) : k === 'youtube' ? ytNow(G.lab) : k === 'twitch' || k === 'kick' ? spyNow(G.lab, k) : jobNow(k));
+
+  // ---- scheda
+  function paneLab() {
+    if (!isOwner()) return [];
+    const L = G.lab;
+    const now = el('div', { class: 'gd-now', role: 'group', 'aria-label': 'Come vanno i download' }, ...['youtube', 'twitch', 'kick', 'drive', 'file'].map((k) => {
+      const [t, c, s] = k === 'youtube' && !L && !G.labErr ? ['…', '', ''] : webNow(k), src = SRC.find((x) => x.k === k), name = src.name;
+      return el('button', { class: 'gd-now-c', type: 'button', 'data-k': 'now-' + k, 'aria-label': name + ': ' + t + (s ? ', ' + s : '') + '. Apri i dettagli', onclick: () => sourceSheet(src) },
+        el('span', { class: 'gd-now-n' }, srcLogo({ k }, 26), name), el('b', null, el('i', { class: 'gd-dot ' + c }), t), s ? el('small', null, s) : null);
+    }));
+    if (!L) return [now, G.labErr === 'missing' ? card('Strada di YouTube, GB e prove', el('p', { class: 'gd-lead' }, 'Non ancora online: manca la funzione webclip-lab.'))
+      : G.labErr ? card('Strada di YouTube, GB e prove', el('div', { class: 'gd-lab-err' }, el('p', { class: 'gd-lead' }, labWhy(G.labErr)), el('button', { class: 'btn sm', type: 'button', 'data-k': 'retry', onclick: () => { G.labErr = ''; paint(); loadLab().then(() => paint()); } }, 'Riprova')))
+        : el('div', { class: 'gd-two' }, el('section', { class: 'card gd-lab-wait' }, loading()), el('section', { class: 'card gd-lab-wait' })), G.labErr ? null : el('section', { class: 'card gd-lab-wait2' })];
+    return [now, el('div', { class: 'gd-two gd-lab' }, ytCard(L), weekCard(L)), tryCard(L), watchCard(L)];
+  }
+  // tre scelte: spento, solo team, per tutti (w = vidkraken o proxy)
+  function routeSeg(L, w, label) {
+    const other = wayOf(L.route) !== 'diretta' && wayOf(L.route) !== w;      // accesa l'altra strada: qui nessuna è scelta
+    return el('div', { class: 'seg gd-route', role: 'radiogroup', 'aria-label': label, 'aria-busy': String(LB.saving === 'route') },
+      ...[['diretta', 'Spento'], [w + '_team', 'Solo team'], [w, 'Per tutti']].map(([v, l]) => { const on = !other && L.route === v; return el('button', { type: 'button', role: 'radio', 'data-k': 'route-' + v, 'aria-checked': String(on), 'aria-pressed': String(on), onclick: () => setRoute(v) }, l); }));
+  }
+  const ROUTE_OK = { diretta: 'YouTube spento', vidkraken_team: 'YouTube aperto al team', vidkraken: 'YouTube aperto a tutti', proxy_team: 'YouTube passa dal proxy, solo per il team', proxy: 'YouTube passa dal proxy, per tutti' };
+  async function setRoute(v) {
+    const L = G.lab; if (!L || L.route === v || LB.saving) return;
+    const V = L.vk, w = wayOf(v), n = news(L, 'youtube', w);
+    if (forAll(v)) {
+      const h = hoursLeft(V), left = w === 'proxy' ? 'Il proxy si paga a GB, fino a ' + usd(L.monthCap) + ' al mese.'
+        : V.videos_left != null ? 'Con questo piano ' + leftN(V.videos_left) + ' video' + (V.resets_at ? ' fino al ' + dayLong(V.resets_at) : ' in tutto') + (V.videos_left < 50 ? ': per tutti è poco.' : '.')
+        : V.left_mb != null ? 'Restano ' + gb(V.left_mb) + (V.resets_at ? ' fino al ' + dayLong(V.resets_at) : '') + ', circa ' + num(h) + (h === 1 ? ' ora' : ' ore') + ' di video' + (h < 50 ? ': per tutti è poco.' : '.') : '';
+      if (!(await askOk(['Chi può fare clip dal web potrà usare anche i video di YouTube.', left, n && n.ok && !n.read ? '' : 'Manca una prova riuscita: falla prima.', 'L’informativa deve già parlarne.'].filter(Boolean).join(' '),
+        { title: 'Aprire YouTube a tutti?', ok: 'Apri a tutti' }))) return;
+    } else if (forAll(L.route) && !(await askOk('Chi non è del team non potrà più fare clip dai video di YouTube. Quelle già partite vanno avanti.', { title: 'Chiudere YouTube agli utenti?', ok: 'Chiudi YouTube', danger: true }))) return;
+    const code = await labSet('route', 'route', { value: v });
+    if (code !== 'stop') toast(code ? labWhy(code) : ROUTE_OK[v]);
+  }
+  function ytCard(L) {
+    const V = L.vk, lim = V.limits || {}, used = +V.used_mb || 0, res = Math.min(used, +V.reserve_mb || 0), known = V.left_mb != null, left = +V.left_mb || 0;
+    const stop = stopGb(V), never = lim.lowGb >= stop;
+    const tot = (known ? used + left : Math.max(stop * 1000, used)) || 1, at = (mb) => Math.max(0, Math.min(100, (mb / tot) * 100));
+    const low = at(lim.lowGb * 1000), end = at(stop * 1000), marks = [never ? null : [low, '720p', end - low >= 14], [end, 'stop', true]].filter(Boolean);
+    const now = ytNow(L), say = gb(used) + ' usati' + (known ? ', ' + gb(left) + ' rimasti' : '');
+    const note = !known ? 'I GB rimasti si vedono dopo la prima prova con Vid Kraken.' : !V.fresh ? 'Ultima lettura ' + when(V.checked_at) + ': i numeri sono una stima.'
+      : L.route === 'vidkraken' && !V.stop && (V.today || {}).peek >= lim.peekDay ? 'Chi non è entrato oggi non vede più le anteprime: raggiunte le ' + num(lim.peekDay) + ' del giorno.' : res ? 'Compresi ' + gb(res) + ' tenuti per i lavori in corso.' : '';
+    const fact = (l, v, s) => el('div', null, el('span', null, l), el('b', null, v), s ? el('small', null, s) : null);
+    return el('section', { class: 'card gd-card gd-yt' },
+      el('div', { class: 'gd-yt-h' }, el('h2', null, 'YouTube con Vid Kraken'), routeSeg(L, 'vidkraken', 'Vid Kraken per YouTube')),
+      el('p', { class: 'gd-yt-l' + (L.route === 'diretta' ? '' : ' ' + now[1]) }, now[3]),
+      el('div', { class: 'gd-q' + (V.stop ? ' bad' : V.q === 720 ? ' wait' : '') },
+        el('div', { class: 'gd-q-n' }, el('span', null, el('b', null, gb(used)), ' usati'), known ? el('span', null, el('b', null, gb(left)), ' rimasti') : null),
+        el('div', { class: 'gd-meter', role: 'meter', 'aria-label': 'GB di Vid Kraken in questo mese', 'aria-valuemin': '0', 'aria-valuemax': String(Math.round(tot / 1000)), 'aria-valuenow': String(Math.round(used / 1000)), 'aria-valuetext': say,
+          title: say + (res ? ', di cui ' + gb(res) + ' per i lavori in corso' : '') },
+          used ? el('i', { class: res ? 'res' : null, style: 'width:max(6px,' + at(used).toFixed(2) + '%)' }) : null, res && used > res ? el('i', { style: 'width:max(6px,' + at(used - res).toFixed(2) + '%)' }) : null,
+          ...marks.map(([x]) => el('span', { style: 'left:' + x.toFixed(2) + '%' }))),
+        el('div', { class: 'gd-meter-l', 'aria-hidden': 'true' }, ...marks.filter((m) => m[2]).map(([x, l]) => el('span', x > 96 ? { class: 'end' } : { style: 'left:' + x.toFixed(2) + '%' }, l)))),
+      note ? el('p', { class: 'gd-q-s' }, note) : null,
+      el('div', { class: 'gd-q-f' }, V.videos_left != null ? fact('Video rimasti', num(V.videos_left), V.resets_at ? 'fino al ' + dayLong(V.resets_at) : V.videos_left ? 'poi serve un piano' : 'serve un piano') : fact('Si rinnova', V.resets_at ? dayLong(V.resets_at) : '—', V.resets_at ? inDays(V.resets_at) : ''),
+        fact('Scende a 720p', never ? 'mai' : 'a ' + num(lim.lowGb) + ' GB'), fact('Si ferma', 'a ' + num(stop) + ' GB', stop < lim.monthGb ? 'quando ne restano ' + KEEP_GB : ''),
+        el('div', { class: 'gd-q-b' }, el('button', { class: 'btn sm', type: 'button', 'data-k': 'limits', onclick: limitsWin }, 'Cambia soglie'),
+          el('button', { class: 'btn sm ghost', type: 'button', 'data-k': 'proxy', onclick: proxyWin }, 'Strada di riserva'))));
+  }
+  function weekCard(L) {
+    const sum = (...st) => (L.jobs || []).filter((x) => st.includes(x.status)).reduce((a, x) => a + (+x.n || 0), 0);
+    const ok = sum('done'), ko = sum('failed'), run = sum('queued', 'running'), by = new Map();
+    (L.errors || []).forEach((e) => { const [t, v] = whyOf(e), o = by.get(t) || { t, v, n: 0 }; o.n += +e.n || 0; by.set(t, o); });
+    const all = [...by.values()].sort((a, b) => b.n - a.n);
+    const list = (h, rows) => (rows.length ? el('div', { class: 'gd-wk-g' }, el('h3', null, h), el('ul', null, ...rows.slice(0, 5).map((o) => el('li', null, el('span', null, o.t), el('b', null, num(o.n)))),
+      rows.length > 5 ? el('li', null, el('span', null, 'Altri motivi'), el('b', null, num(rows.slice(5).reduce((a, o) => a + o.n, 0)))) : null)) : null);
+    return el('section', { class: 'card gd-card gd-yt gd-wk' },
+      el('h2', null, 'YouTube, ultimi 7 giorni'),
+      ok + ko ? el('div', { class: 'gd-q' }, el('div', { class: 'gd-q-n' }, el('span', null, el('b', null, num(ok)), ok === 1 ? ' riuscito' : ' riusciti'), el('span', null, el('b', null, num(ko)), ko === 1 ? ' non riuscito' : ' non riusciti')),
+        el('div', { class: 'gd-split', 'aria-hidden': 'true' }, ok ? el('i', { class: 'ok', style: 'flex:' + ok }) : null, ko ? el('i', { class: 'bad', style: 'flex:' + ko }) : null)) : el('p', { class: 'gd-lead' }, 'Nessun video di YouTube.'),
+      run ? el('p', { class: 'gd-q-s' }, num(run) + ' in corso adesso.') : null,
+      list('Da guardare', all.filter((o) => !o.v)), list('Dipendono dal video', all.filter((o) => o.v)));
+  }
+
+  // ---- prova di un link
+  const linkOf = (u) => (/(\/\/|\.|^)(youtube\.com|youtu\.be)\//i.test(u) ? 'youtube' : /twitch\.tv\//i.test(u) ? 'twitch' : /kick\.com\//i.test(u) ? 'kick' : '');
+  // il server vuole il link pulito: di YouTube basta il codice del video, agli altri si mette https://
+  function cleanLink(u) {
+    let s = String(u || '').trim(); if (!s) return '';
+    s = /^https?:\/\//i.test(s) ? s.replace(/^http:/i, 'https:') : 'https://' + s;
+    const m = /(?:youtu\.be\/|youtube\.com\/(?:live\/|shorts\/|embed\/|watch\/?\?(?:[^#\s]*&)?v=))([\w-]{11})(?![\w-])/i.exec(s);
+    return m ? 'https://www.youtube.com/watch?v=' + m[1] : s;
+  }
+  const tryWay = () => LB.way || (wayOf(G.lab && G.lab.route) === 'proxy' ? 'proxy' : 'vidkraken');
+  const inView = (sel) => { const n = MAIN.querySelector(sel); if (n) n.scrollIntoView({ block: 'nearest' }); };
+  async function tryLink() {
+    if (LB.busy) return;
+    const url = cleanLink(LB.url), p = linkOf(url);
+    LB.err = p ? '' : LAB_ERR.link;
+    if (!p) { paint(); inView('.gd-try-e'); return; }
+    LB.busy = true; LB.last = null; paint(); inView('.gd-runs .wait');
+    try {
+      const { run } = await lab('try', { url, route: p === 'youtube' ? tryWay() : 'diretta' });
+      LB.last = run;
+      if (G.lab) G.lab.runs = [run, ...(G.lab.runs || []).filter((x) => x.id !== run.id)];
+      loadLab().then(() => paint());      // la prova cambia GB e stato
+    } catch (e) { LB.err = labWhy(e.code); }
+    LB.busy = false; paint(); inView(LB.err ? '.gd-try-e' : '.gd-runs .new');
+  }
+  function runRow(r) {
+    const url = safeLink(r.url), name = r.title || url.replace(/^https:\/\/(www\.)?/, '') || '—', sec = r.ms == null ? '' : 'in ' + (r.ms / 1000).toLocaleString('it-IT', { maximumFractionDigits: r.ms < 10000 ? 1 : 0 }) + ' s';
+    const w = r.ok ? null : whyOf(r), mins = r.duration ? (r.duration < 3600 ? Math.max(1, Math.round(r.duration / 60)) + ' min' : (r.duration / 3600).toLocaleString('it-IT', { maximumFractionDigits: 1 }) + ' h') : '';
+    return el('li', { class: LB.last && LB.last.id === r.id ? 'new' : null }, el('i', { class: 'gd-dot ' + (r.ok ? 'ok' : w[1] ? 'wait' : 'bad') }),
+      el('div', null, url ? el('a', { href: url, target: '_blank', rel: 'noopener noreferrer' }, name) : el('b', null, name),
+        el('small', null, (r.ok ? [r.stage === 'info' ? 'Legge' : 'Scarica', WAY[r.route], mins, sec] : ['Non scarica', w[0], w[0].toLowerCase().includes(WAY[r.route].toLowerCase()) ? '' : WAY[r.route]]).filter(Boolean).join(' · '))),
+      el('time', { datetime: r.at, title: full(r.at) }, when(r.at)));
+  }
+  function tryCard(L) {
+    const p = linkOf(LB.url), mine = (L.runs || []).filter((r) => r.source === 'pannello'), rows = LB.all ? mine : mine.slice(0, 4);
+    const sel = el('select', { 'data-k': 'way', 'aria-label': 'Con cosa provare', hidden: !!p && p !== 'youtube', onchange: (e) => { LB.way = e.target.value; } }, ...['vidkraken', 'diretta', 'proxy'].map((k) => el('option', { value: k, selected: k === tryWay() }, WAY[k])));
+    const err = el('p', { class: 'gd-try-e', role: 'alert' }, LB.err);
+    const inp = el('input', { class: 'search', type: 'url', 'data-k': 'try', placeholder: 'Link di YouTube, Twitch o Kick', 'aria-label': 'Link da provare', value: LB.url, autocomplete: 'off', spellcheck: 'false', readonly: LB.busy,
+      oninput: () => { LB.url = inp.value; const q = linkOf(LB.url); sel.hidden = !!q && q !== 'youtube'; LB.err = err.textContent = ''; }, onkeydown: (e) => { if (e.key === 'Enter') tryLink(); } });
+    const few = L.lab && L.vk.videos_left != null ? el('p', { class: 'gd-q-s gd-try-n' }, 'Ogni prova con Vid Kraken usa un video del piano: ne ' + leftN(L.vk.videos_left) + '.') : null;
+    return el('section', { class: 'card gd-card' }, el('h2', null, 'Prova un link'),
+      el('div', { class: 'gd-try' }, inp, sel, el('button', { class: 'btn primary', type: 'button', 'data-k': 'go', disabled: LB.busy || !L.lab, onclick: tryLink }, LB.busy ? el('i', { class: 'gd-spin' }) : null, LB.busy ? 'Provo…' : 'Prova')),
+      L.lab ? err : el('p', { class: 'gd-try-e' }, 'Le prove non partono: manca l’indirizzo del server delle clip.'), few,
+      LB.busy || rows.length ? el('ul', { class: 'gd-runs' }, LB.busy ? el('li', { class: 'wait' }, el('i', { class: 'gd-spin' }), el('div', null, el('b', null, 'Provo il link'), el('small', null, 'Può servire un minuto'))) : null, ...rows.map(runRow)) : null,
+      mine.length > 4 ? el('button', { class: 'btn sm ghost gd-runs-m', type: 'button', 'data-k': 'more', 'aria-expanded': String(LB.all), onclick: () => { LB.all = !LB.all; paint(); } }, LB.all ? 'Mostra meno' : 'Tutte le prove (' + mine.length + ')') : null);
+  }
+  // ---- controllo automatico: ogni ora il server prova questi video
+  function watchCard(L) {
+    const was = L.refs || {}, spy = (L.runs || []).filter((r) => r.source === 'spia').slice(0, 6), val = (p) => (LB.refs && LB.refs[p] != null ? LB.refs[p] : was[p] || '');
+    const save = async () => {
+      const code = await labSet('refs', 'refs', Object.fromEntries(['youtube', 'twitch', 'kick'].map((p) => [p, cleanLink(val(p))])));
+      if (!code) { LB.refs = null; paint(); }
+      if (code !== 'stop') toast(code ? labWhy(code) : 'Video di prova salvati');
+    };
+    return el('details', { class: 'card gd-more', open: LB.open, ontoggle: (e) => { LB.open = e.target.open; } }, el('summary', { 'data-k': 'watch' }, 'Controllo automatico'),
+      el('p', { class: 'gd-lead' }, 'Ogni ora il server prova questi video. Per Twitch e Kick scegli una replica che non scade.' + (L.vk.videos_left != null ? ' Da Vid Kraken legge soltanto, per non usare i video del piano.' : '')),
+      el('div', { class: 'gd-refs' }, ...['youtube', 'twitch', 'kick'].map((p) => el('label', null, srcLogo({ k: p }, 34), el('input', { class: 'search', type: 'url', 'data-k': 'ref-' + p, value: val(p), placeholder: 'Link di ' + PLAT[p], 'aria-label': 'Video di prova di ' + PLAT[p], autocomplete: 'off', spellcheck: 'false',
+        oninput: (e) => { LB.refs = { ...LB.refs, [p]: e.target.value }; } }))),
+        el('button', { class: 'btn sm primary', type: 'button', 'data-k': 'refs', disabled: LB.saving === 'refs', onclick: save }, LB.saving === 'refs' ? 'Salvo…' : 'Salva')),
+      spy.length ? el('ul', { class: 'gd-runs' }, ...spy.map(runRow)) : null);
+  }
+
+  // ---- finestre: soglie dei GB e strada di riserva
+  function labWin(title, ...kids) {
+    const from = ((document.activeElement || {}).dataset || {}).k;      // chi l'ha aperta riprende il fuoco, anche se nel frattempo la scheda si è ridisegnata
+    const close = () => { bg.remove(); document.removeEventListener('keydown', esc); const b = from && MAIN.querySelector('[data-k="' + from + '"]'); if (b) b.focus(); };
+    const esc = (e) => { const all = document.querySelectorAll('.modal-bg'); if (e.key === 'Escape' && all[all.length - 1] === bg) close(); };      // sopra può esserci quella del codice
+    const bg = el('div', { class: 'modal-bg', onclick: (e) => { if (e.target === bg) close(); } }, el('div', { class: 'modal gd-set', role: 'dialog', 'aria-modal': 'true', 'aria-label': title },
+      el('div', { class: 'row' }, el('h2', { class: 'grow' }, title), el('button', { class: 'btn', type: 'button', 'aria-label': 'Chiudi', onclick: close })), ...kids));
+    document.addEventListener('keydown', esc); document.body.append(bg);
+    return { close, box: bg.firstChild };
+  }
+  // un numero con la sua unità; get() = il numero scritto, NaN se manca
+  function numField(k, label, help, unit, val, max, step) {
+    const i = el('input', { class: 'search', type: 'number', inputmode: 'decimal', min: '0', max: String(max), step: step || '1', value: val, 'data-f': k });
+    return { k, was: +val, i, get: () => (i.value.trim() === '' ? NaN : i.valueAsNumber), node: el('label', { class: 'fld gd-num' }, el('span', null, label), el('div', null, i, el('i', null, unit)), help ? el('small', null, help) : null) };
+  }
+  // campi con «Salva»: check() torna una frase se qualcosa non va, body() quello che si manda
+  function setForm(fields, check, body, done) {
+    const msg = el('p', { class: 'gd-set-e', role: 'alert' }), btn = el('button', { class: 'btn primary', type: 'button' }, 'Salva');
+    const bad = () => (fields.some((f) => !(f.get() >= 0)) ? 'Scrivi un numero in ogni campo.' : (fields.map((f) => (f.get() > +f.i.max ? 'Al massimo ' + num(f.i.max) + '.' : '')).find(Boolean) || check()));
+    const look = () => { const t = bad(); msg.textContent = t || ''; btn.disabled = !!t; };
+    btn.onclick = async () => {
+      const diff = fields.filter((f) => f.get() !== f.was);
+      if (!diff.length) { done(); return; }
+      btn.disabled = true; btn.textContent = 'Salvo…';
+      const code = await labSet('limits', 'limits', body(diff));
+      btn.disabled = false; btn.textContent = 'Salva';
+      if (code) { msg.textContent = labWhy(code); return; }
+      toast('Salvato'); done();
+    };
+    fields.forEach((f) => { f.i.addEventListener('input', look); f.i.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !btn.disabled) btn.click(); }); });
+    return { msg, btn };
+  }
+  function limitsWin() {
+    const V = G.lab.vk, lim = V.limits || {}, T = V.today || {}, tot = V.left_mb != null ? planGb(V) : 0;
+    const low = numField('lowGb', 'Scende a 720p', 'I video pesano meno, i GB durano di più.', 'GB', lim.lowGb, 5000), end = numField('monthGb', 'Si ferma', tot ? 'Il piano ha ' + num(tot) + ' GB: quando ne restano ' + KEEP_GB + ' si ferma comunque.' : 'YouTube va in pausa fino al rinnovo.', 'GB', lim.monthGb, 5000);
+    const est = numField('estDay', 'Link letti in un giorno', 'Oggi ' + num(T.est) + '.', '', lim.estDay, 20000), peek = numField('peekDay', 'Anteprime in un giorno', 'Per chi non è entrato. Oggi ' + num(T.peek) + '.', '', lim.peekDay, 20000), price = numField('usdGb', 'Prezzo di un GB', 'Serve a contare la spesa.', '$', lim.usdGb, 5, '0.01');
+    const lost = numField('lostGb', 'GB a vuoto in un giorno', 'A persona: video annullati o senza clip. Oltre, si riprova domani.', 'GB', lim.lostGb, 5000);
+    const all = [low, end, est, peek, lost, price];
+    const f = setForm(all, () => (low.get() > end.get() ? 'Deve scendere a 720p prima di fermarsi.' : price.get() < 0.01 ? 'Il prezzo non può essere zero.' : ''), (diff) => ({ vk: Object.fromEntries(diff.map((x) => [x.k, x.get()])) }), () => w.close());
+    const w = labWin('Soglie dei GB', el('div', { class: 'gd-set-2' }, low.node, end.node), el('details', { class: 'gd-set-m' }, el('summary', null, 'Altri limiti'), el('div', { class: 'gd-set-2' }, est.node, peek.node, lost.node, price.node)), f.msg,
+      el('div', { class: 'row ask-f' }, el('button', { class: 'btn', type: 'button', onclick: () => w.close() }, 'Annulla'), f.btn));
+    low.i.focus();
+  }
+  function proxyWin() {
+    const L = G.lab, cap = numField('monthCap', 'Spesa massima al mese', 'Questo mese ' + usd((L.spend || {}).dl) + '.', '$', L.monthCap, 2000), day = numField('estDay', 'Per leggere i link, al giorno', '', '$', L.estDay, 50, '0.5');
+    const f = setForm([cap, day], () => '', (diff) => Object.fromEntries(diff.map((x) => [x.k, x.get()])), () => w.close());
+    const seg = routeSeg(L, 'proxy', 'Proxy per YouTube');
+    seg.addEventListener('click', () => w.close());      // la conferma si apre al suo posto
+    const w = labWin('Strada di riserva: il proxy', el('p', { class: 'ask-t' }, 'Un altro modo per scaricare da YouTube, pagato a GB. Acceso, prende il posto di Vid Kraken.' + (L.proxyReady === false ? ' Oggi non è configurato sul server.' : '')), seg,
+      el('div', { class: 'gd-set-2' }, cap.node, day.node), f.msg, el('div', { class: 'row ask-f' }, el('button', { class: 'btn', type: 'button', onclick: () => w.close() }, 'Annulla'), f.btn));
+  }
+
   // barre per giorno: riusciti pieni, gli altri tenui; i numeri esatti in "Vedi i numeri"
   function dayBars(series) {
     if (!series.length) return el('p', { class: 'muted' }, 'Nessun lavoro nel periodo.');
