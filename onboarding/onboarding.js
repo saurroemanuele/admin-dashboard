@@ -1,4 +1,4 @@
-// NoonFrame Studio · onboarding a domande (proposta 39, approvata da Emanuele il 20 dic 2026), con domande e fine che arrivano
+// NoonFrame Studio · onboarding a domande, con domande e fine che arrivano
 // dal database (pannello admin › Onboarding). Contratto: tools/onboarding/CONTRATTO.md del ramo feature/onboarding di VODcut.
 //
 // Modulo AUTONOMO: nessun import da altri moduli di Studio, nessun dato salvato sul dispositivo. Il pannello admin ne usa una copia
