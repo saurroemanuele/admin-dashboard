@@ -820,13 +820,15 @@ function renderShop(main) {
     const b = main.querySelector('.shop-body'); if (b) b.scrollTop = top;
     const k = key && main.querySelector('[data-k="' + key + '"]'); if (k) k.focus({ preventScroll: true });
   }
+  // salva o spegne un pacchetto. I campi in cima li legge il registro delle azioni: quale pacchetto, e se è in vendita
+  const lvSend = (op, item) => sql('catalog', { op, plan: item.plan, amount: item.credits, active: item.active, item });
   // accende o spegne un pacchetto dalla riga. Spento non si cancella: chi ce l'ha continua a rinnovarlo
   async function flip(p, l, b) {
     const on = !l.active, name = p.name + ' da ' + num(l.credits);
     if (!on && +l.subs && !(await askOk('Chi ce l\'ha (' + num(l.subs) + ') continua a rinnovarlo. Nessun altro lo potrà comprare.', { title: 'Togliere dalla vendita ' + name + '?', ok: 'Togli dalla vendita' }))) return;
     b.disabled = true;
     try {
-      S.shop = await sql('catalog', { op: on ? 'save_level' : 'remove_level', item: { plan: p.id, credits: +l.credits, price: l.price_eur, priceYear: l.price_year_eur, active: on } });
+      S.shop = await lvSend(on ? 'save_level' : 'remove_level', { plan: p.id, credits: +l.credits, price: l.price_eur, priceYear: l.price_year_eur, active: on });
       toast(name + (on ? ' in vendita' : ' fuori vendita')); again(b.dataset.k);
     } catch (e) { b.disabled = false; toast(say(e)); }
   }
@@ -905,7 +907,7 @@ function renderShop(main) {
       el('div', { class: 'fgrid' }, field('Crediti al mese', f.credits), field('Prezzo al mese (€)', f.price), el('label', { class: 'fld' }, el('span', null, 'Prezzo all\'anno (€)'), f.year, yearNote)),
       boxes.slot, per, saleSwitch(on, off, (v) => { on = v; upd(); })], n ? 'Crea pacchetto' : 'Salva', async () => {
       const item = { plan: p.id, credits: +f.credits.value, price: f.price.value, priceYear: f.year.value, active: on };
-      S.shop = await sql('catalog', { op: !on && same() ? 'remove_level' : 'save_level', item });
+      S.shop = await lvSend(!on && same() ? 'remove_level' : 'save_level', item);
       return n ? 'Pacchetto creato' : on ? 'Pacchetto salvato' : 'Pacchetto fuori vendita';
     });
     f.price.addEventListener('input', () => { if (!own) f.year.value = +f.price.value > 0 ? (f.price.value * 10).toFixed(2) : ''; upd(); });
@@ -1689,7 +1691,9 @@ function auditText(a) {
     case 'message_save': return d.active === false ? 'ha fermato un messaggio agli utenti' : 'ha pubblicato un messaggio agli utenti' + (d.title ? ': "' + d.title + '"' : '');
     case 'report_reply': return 'ha risposto a chi ha fatto una segnalazione' + (d.email === true ? ' (anche via email)' : '');
     case 'credits': return d.op === 'gift' ? (d.amount < 0 ? 'ha tolto ' + num(-d.amount) + ' crediti a un utente' : 'ha regalato ' + num(d.amount) + ' crediti a un utente') : d.op === 'plan' ? 'ha attivato il piano ' + (d.plan || '') + ' a un utente' : d.op === 'cancel' ? 'ha chiuso il piano di un utente' : 'ha cambiato i crediti di un utente';
-    case 'catalog': return d.op === 'stop_offer' ? 'ha fermato un\'offerta' : d.op === 'save_offer' ? 'ha salvato un\'offerta' : d.op === 'save_plan' ? 'ha modificato un piano' : d.op === 'save_pack' ? 'ha modificato una ricarica' : 'ha modificato il listino';
+    case 'catalog': return d.op === 'save_level' || d.op === 'remove_level' ? (d.op === 'remove_level' ? 'ha tolto dalla vendita ' : d.active === false ? 'ha salvato fuori vendita ' : 'ha messo in vendita ')
+        + (d.plan && d.amount ? 'il pacchetto ' + d.plan.charAt(0).toUpperCase() + d.plan.slice(1) + ' da ' + num(d.amount) + ' crediti' : 'un pacchetto di crediti')
+      : d.op === 'stop_offer' ? 'ha fermato un\'offerta' : d.op === 'save_offer' ? 'ha salvato un\'offerta' : d.op === 'save_plan' ? 'ha modificato un piano' : d.op === 'save_pack' ? 'ha modificato una ricarica' : 'ha modificato il listino';
     case 'sat_secret': return (d.op === 'get' ? 'ha aperto l\'accesso di ' : 'ha cambiato l\'accesso di ') + (d.title || 'un account delle pagine satellite');
     case 'sat_save': return d.op === 'page_remove' ? 'ha tolto una pagina satellite' + (d.title ? ' (' + d.title + ')' : '') : 'ha tolto un account delle pagine satellite' + (d.title ? ' (' + d.title + ')' : '');
     case 'app_save': return d.op === 'token' ? 'ha creato la chiave dati di ' + (d.id || 'un\'app') : d.op === 'token_revoke' ? 'ha tolto la chiave dati di ' + (d.id || 'un\'app')
