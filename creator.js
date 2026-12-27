@@ -376,14 +376,14 @@
   function person(p) {
     const msg = errLine();
     const due = +p.due_cents || 0;
-    const cells = [['Clic', num(p.clicks)], ['Iscritti', num(p.signups)], ['Abbonati', num(p.active_subs)], ['Incasso', money(p.revenue_cents)], ['Guadagnato', money(p.earned_cents)],
+    const cells = [['Clic', num(p.clicks)], ['Iscritti', num(p.signups)], ['Abbonati', num(p.active_subs)], ['Incasso netto', money(p.revenue_cents), '', 'Senza IVA'], ['Guadagnato', money(p.earned_cents)],
       ['Da pagare', money(due), due > 0 ? 'due' : ''], ['In attesa', money(p.waiting_cents)], ['Pagato', money(p.paid_cents)]];
     const sw = el('button', { class: 'cp-sw', type: 'button', role: 'switch', 'aria-checked': String(!!p.active), 'aria-label': 'Attivo', onclick: () => run(sw, msg, () => setActive(p)) },
       el('span', null, p.active ? 'Attivo' : 'Fermo'), el('i', { 'aria-hidden': 'true' }));
     const pay = due > 0 ? el('button', { class: 'btn primary', type: 'button', onclick: () => run(pay, msg, () => markPaid(p)) }, 'Segna come pagato') : null;
     return el('article', { class: 'cp-p' + (p.active ? '' : ' off'), 'data-code': p.code },
       el('header', { class: 'cp-h' }, el('div', { class: 'cp-who' }, el('h3', null, p.name), el('p', { class: 'cp-l2' }, el('span', null, terms(p), ' ', el('button', { class: 'cp-a cp-ch', type: 'button', 'aria-label': 'Cambia la commissione di ' + p.name, onclick: () => termsWin(p) }, 'Cambia')), ' ', p.email ? el('span', null, p.email) : null)), sw),
-      el('dl', { class: 'cp-nums' }, ...cells.map(([k, v, c]) => el('div', { class: c || null }, el('dt', null, k), el('dd', null, v)))),
+      el('dl', { class: 'cp-nums' }, ...cells.map(([k, v, c, tip]) => el('div', { class: c || null, title: tip || null }, el('dt', null, k), el('dd', null, v)))),
       msg,
       el('div', { class: 'cp-act' }, el('b', { class: 'cp-cd' }, p.code),
         el('button', { class: 'btn ghost', type: 'button', onclick: () => copy(linkOf(p.code), 'Link copiato') }, 'Copia link'),
@@ -442,7 +442,7 @@
       return rev ? 'Da scalare' : 'Da pagare';
     };
     return el('div', { class: 'cp-pane' }, stripeLine(), el('div', { class: 'cp-tw' }, el('table', { class: 'cp-t' },
-      el('thead', null, el('tr', null, ...['Quando', 'Creator', 'Cosa', 'Incasso', 'Commissione', 'Stato'].map((h, i) => el('th', { scope: 'col', class: i === 3 || i === 4 ? 'r' : null }, h)))),
+      el('thead', null, el('tr', null, ...['Quando', 'Creator', 'Cosa', 'Incasso netto', 'Commissione', 'Stato'].map((h, i) => el('th', { scope: 'col', class: i === 3 || i === 4 ? 'r' : null, title: i === 3 ? 'Senza IVA' : null }, h)))),
       el('tbody', null, ...L.map((m) => el('tr', { class: m.kind === 'reversal' ? 'rev' : null },
         el('td', { class: 'q' }, day(m.created_at)),
         el('td', { class: 'w' }, el('b', null, m.partner_name), el('small', null, m.code)),
