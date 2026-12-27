@@ -637,7 +637,7 @@ function renderUsers(main) {
 }
 
 // ------------------------------------------------------------------ crediti di un utente (nel pannello utente)
-const eur = (n) => (+n || 0).toLocaleString('it-IT', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' €';
+const eur = (n) => (+n || 0).toLocaleString('it-IT', { minimumFractionDigits: 2, maximumFractionDigits: 2, useGrouping: 'always' }) + ' €';
 const num = (n) => { const v = Math.round(+n || 0); return (v < 0 ? '-' : '') + String(Math.abs(v)).replace(/\B(?=(\d{3})+(?!\d))/g, '.'); };
 const KIND = { welcome: 'Benvenuto', gift: 'Regalo', grant: 'Accredito', purchase: 'Acquisto', charge: 'Uso AI', refund: 'Rimborso', settle: 'Conguaglio', adjust: 'Correzione', monthly: 'Crediti del mese', expire: 'Scaduti' };
 function creditsBox(uid) {
@@ -651,10 +651,12 @@ function creditsBox(uid) {
     const months = el('select', { class: 'search', style: 'width:auto' }, ...[1, 2, 3, 6, 12].map((m) => el('option', { value: String(m) }, m + (m === 1 ? ' mese' : ' mesi'))));
     const act = async (arg, msg) => { try { paint(await sql('credits', { user_id: uid, ...arg })); toast(msg); } catch (e) { toast(explain(e)); } };
     const planName = (plans.find((p) => p.id === w.plan) || {}).name || 'Gratis';
+    const pack = w.plan !== 'free' && +w.plan_credits > 0 ? ' · pacchetto da ' + num(w.plan_credits) : '';   // il pacchetto di crediti sopra la base del piano
     rc(box, el('h3', null, 'Crediti'),
       el('div', { class: 'facts' },
         el('div', { class: 'fact' }, el('span', null, 'Totale'), el('b', null, num((+w.monthly || 0) + (+w.balance || 0)))),
-        el('div', { class: 'fact' }, el('span', null, 'Piano'), el('b', null, planName, w.plan !== 'free' && w.plan_until ? el('small', { class: 'muted' }, ' fino al ' + full(w.plan_until)) : null)),
+        el('div', { class: 'fact' }, el('span', null, 'Piano'), el('b', null, planName + pack, w.plan !== 'free' && w.plan_until ? el('small', { class: 'muted' }, ' fino al ' + full(w.plan_until)) : null,
+          w.pay_late ? el('small', { class: 'pl-late' }, ' · pagamento in ritardo') : null)),
         el('div', { class: 'fact' }, el('span', null, 'Del mese'), el('b', null, num(w.monthly), w.next_grant ? el('small', { class: 'muted' }, ' · rinnovo ' + full(w.next_grant)) : null)),
         el('div', { class: 'fact' }, el('span', null, 'Extra (non scadono)'), el('b', null, num(w.balance)))),
       !CAN('users_edit') ? null : el('div', { class: 'row wrap', style: 'margin-top:10px' }, amt, why,
@@ -662,7 +664,7 @@ function creditsBox(uid) {
       !CAN('users_edit') ? null : el('div', { class: 'row wrap', style: 'margin-top:8px' }, pl, months,
         el('button', { class: 'btn sm', type: 'button', onclick: () => act({ op: 'plan', plan: pl.value, months: +months.value }, 'Piano attivato') }, w.plan !== 'free' ? 'Cambia piano' : 'Attiva piano'),
         w.plan !== 'free' ? el('button', { class: 'btn sm bad', type: 'button', onclick: () => act({ op: 'cancel' }, 'Piano chiuso') }, 'Chiudi piano') : null),
-      !CAN('users_edit') ? null : el('p', { class: 'muted', style: 'margin:6px 0 0;font-size:12px' }, 'Attivare un piano da qui è gratis per l\'utente (per prove e regali). Gli acquisti veri arrivano quando colleghiamo i pagamenti.'),
+      !CAN('users_edit') ? null : el('p', { class: 'muted', style: 'margin:6px 0 0;font-size:12px' }, 'Attivare un piano da qui è gratis per l\'utente (per prove e regali).'),
       (r.ledger || []).length ? el('details', { class: 'box', style: 'margin-top:10px' }, el('summary', null, 'Movimenti (' + r.ledger.length + ')'),
         ...r.ledger.map((l) => el('div', { class: 'ev' }, el('time', null, when(l.created_at)),
           el('span', null, KIND[l.kind] || l.kind, (l.meta && (l.meta.model || l.meta.note)) ? el('small', { class: 'muted' }, ' · ' + (l.meta.model || l.meta.note)) : null),
@@ -673,8 +675,9 @@ function creditsBox(uid) {
 }
 
 // ------------------------------------------------------------------ crediti e offerte: listino modificabile + offerte lampo
-// conti: IVA, commissione del pagamento, cambio $->€ e crediti per $ di costo (come la funzione "ai")
-const ECO_DEF = { vat: 22, feeP: 5, feeF: 0.5, fx: 0.9, perUsd: 280 };
+// conti: IVA, commissione di Stripe, cambio $->€ e crediti per $ di costo nel caso peggiore, cioè tutto speso in Studio (funzione "gen": 220 crediti per 1 $).
+// Gli stessi numeri di admin_api.level_margin, che decide il prezzo minimo dei pacchetti
+const ECO_DEF = { vat: 22, feeP: 3, feeF: 0.25, fx: 0.922, perUsd: 220 };
 let ECO = { ...ECO_DEF };
 try { ECO = { ...ECO_DEF, ...JSON.parse(localStorage.getItem('nf.admin.eco') || '{}') }; } catch (e) { /* */ }
 function margin(price, credits) {
@@ -710,7 +713,7 @@ function ecoPanel(onChange) {
   return el('details', { class: 'box eco' }, el('summary', null, 'Ipotesi dei conti (IVA ' + ECO.vat + '%, commissione ' + ECO.feeP + '% + ' + eur(ECO.feeF) + ', 1 $ = ' + ECO.fx + ' €)'),
     el('div', { class: 'fgrid' }, f('vat', 'IVA %', '1'), f('feeP', 'Commissione %', '0.1'), f('feeF', 'Commissione fissa €'), f('fx', 'Cambio: 1 $ in €'), f('perUsd', 'Crediti per 1 $ di costo', '1')),
     el('div', { class: 'row', style: 'margin-top:8px' }, el('button', { class: 'btn sm', type: 'button', onclick: () => { ECO = { ...ECO_DEF }; try { localStorage.removeItem('nf.admin.eco'); } catch (e) { /* */ } onChange(); } }, 'Valori iniziali'),
-      el('small', { class: 'muted' }, '"Crediti per 1 $" deve restare uguale a quello del server (oggi 280).')));
+      el('small', { class: 'muted' }, '"Crediti per 1 $" deve restare uguale a quello di Studio (oggi 220).')));
 }
 const AUD = { all: 'Tutti', free: 'Solo utenti gratis', paid: 'Solo abbonati', new: 'Nuovi iscritti (7 giorni)' };
 const toLocal = (iso) => { const d = new Date(iso); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 16); };
@@ -730,6 +733,17 @@ function renderShop(main) {
     ...['free', 'starter', 'pro', 'ultimate'].map((k) => el('div', { class: 'card stat' }, el('b', null, num(bp[k] || 0)), el('span', null, k === 'free' ? 'Utenti gratis' : 'Abbonati ' + ((S.shop.plans.find((p) => p.id === k) || {}).name || k)))),
     el('div', { class: 'card stat' }, el('b', null, num(st.spent30)), el('span', null, 'Crediti usati in 30 giorni')),
     el('div', { class: 'card stat' }, el('b', null, num(st.gifted30)), el('span', null, 'Regalati in 30 giorni')));
+  // ---- piani e pacchetti di crediti. Ogni piano ha la sua base e, sopra, dei pacchetti più grandi (rotta catalog: save_level, remove_level).
+  // Il margine è lo stesso conto del server (admin_api.level_margin), nel caso peggiore: tutti i crediti spesi in Studio (220 crediti per 1 $, 1,085 $ per 1 €),
+  // IVA 22% dentro il prezzo, Stripe 3% + 0,25 € a pagamento. months = 12 per il prezzo di un anno; gli importi tornano sempre al mese.
+  // Finché il database non ha i pacchetti (niente `levels` nella risposta) restano solo i piani
+  const LV = Array.isArray(S.shop.levels), MIN = +S.shop.min_margin || 20;
+  const lvFloor = (credits, months) => Math.ceil((credits * months / (220 * 1.085) / (1 - MIN / 100) + 0.25) / (1 / 1.22 - 0.03) * 100) / 100;
+  const aMonth = (v, months) => Math.round(v / months * 100 + 1e-6) / 100;   // 699,90 / 12 = 58,33 come in Studio
+  const lvTone = (pct) => (pct < MIN ? 'bad' : pct < 25 ? 'warn' : 'ok');
+  const lvPct = (v) => (Math.abs(v - MIN) < 1 ? v.toFixed(1).replace('.', ',') : Math.round(v)) + '%';
+  const euroIn = (v, o) => el('input', { class: 'search', type: 'number', inputmode: 'decimal', step: '0.01', min: '0', value: v == null || v === '' ? '' : (+v).toFixed(2), ...(o || {}) });
+  const wholeIn = (v, o) => el('input', { class: 'search', type: 'number', inputmode: 'numeric', step: '1', min: '0', value: v ?? '', ...(o || {}) });
   if (S.stab === 'offers') {
     const now = Date.now();
     const rows = (S.shop.offers || []).map((o) => {
@@ -755,8 +769,9 @@ function renderShop(main) {
         : el('div', { class: 'empty' }, 'Nessuna offerta. Creane una: crediti a vita a prezzo speciale, o un abbonamento scontato per i primi mesi.'));
   } else if (S.stab === 'plans') {
     const list = (S.shop.plans || []).filter((p) => p.id !== 'free');
-    rc(body, stats, eco, el('p', { class: 'muted', style: 'margin:18px 0 10px' }, 'I prezzi cambiano subito per chi apre "Crediti e piani". Chi ha già un piano lo mantiene alle condizioni attuali fino al rinnovo.'),
-      el('div', { class: 'shop-grid' }, ...list.map((p) => planCard(p)), planCard(null)));
+    rc(body, stats, el('div', { class: 'pl-top' }, el('p', { class: 'muted' }, 'Un prezzo nuovo vale per chi compra da adesso. Chi è già abbonato resta al suo.'),
+      el('button', { class: 'btn', type: 'button', onclick: () => planForm(null) }, '+ Nuovo piano')),
+    el('div', { class: 'pl-list' }, ...list.map(planBox)));
   } else {
     const list = S.shop.packs || [];
     rc(body, stats, eco, el('p', { class: 'muted', style: 'margin:18px 0 10px' }, 'Le ricariche danno crediti che non scadono mai.'),
@@ -764,33 +779,178 @@ function renderShop(main) {
   }
 
   function field(label, input, hint) { return el('label', { class: 'fld' }, el('span', null, label), input, hint ? el('small', { class: 'muted' }, hint) : null); }
-  function planCard(p) {
+  function lvMargin(credits, price, months) {
+    const keep = price / 1.22 - price * 0.03 - 0.25, cost = credits * months / (220 * 1.085);
+    return { keep: keep / months, cost: cost / months, left: (keep - cost) / months, pct: keep > 0 ? Math.round((1 - cost / keep) * 1000) / 10 : -100 };
+  }
+  // quanto si risparmia con l'annuale, detto come in Studio
+  function yearSay(price, year) {
+    if (!(price > 0 && year > 0)) return '';
+    const free = Math.round((12 - year / price) * 10) / 10;
+    if (free <= 0) return 'Non conviene rispetto al mensile';
+    return Number.isInteger(free) ? (free === 1 ? '1 mese gratis' : free + ' mesi gratis') : Math.round(free / 12 * 100) + '% in meno del mensile';
+  }
+  // i due conti (mese e anno) che seguono i campi. Restituisce { slot, upd, ok }: ok() = tutti e due i margini sopra il minimo
+  function lvBoxes(get) {
+    const slot = el('div', { class: 'pl-out' });
+    let good = false;
+    const one = (label, credits, price, months) => {
+      if (!(credits > 0 && price > 0)) return el('div', { class: 'mbox' }, el('div', { class: 'mrow' }, el('span', null, label), el('b', null, '—')));
+      const r = lvMargin(credits, price, months);
+      return el('div', { class: 'mbox ' + lvTone(r.pct) },
+        el('div', { class: 'mrow' }, el('span', null, label), el('b', null, eur(aMonth(price, months)))),
+        el('div', { class: 'mrow' }, el('span', null, 'Dopo IVA e Stripe'), el('b', null, eur(r.keep))),
+        el('div', { class: 'mrow' }, el('span', null, 'Se usa tutti i crediti'), el('b', null, '− ' + eur(r.cost))),
+        el('div', { class: 'mrow tot' }, el('span', null, 'Ti resta'), el('b', null, eur(r.left) + ' (' + lvPct(r.pct) + ')')),
+        r.pct < MIN ? el('div', { class: 'mnote' }, 'Sotto il minimo del ' + MIN + '%: serve almeno ' + eur(lvFloor(credits, months)) + (months > 1 ? ' all\'anno' : '')) : null);
+    };
+    const upd = () => {
+      const [credits, price, year] = get().map((v) => +v || 0);
+      good = credits > 0 && price > 0 && year > 0 && lvMargin(credits, price, 1).pct >= MIN && lvMargin(credits, year, 12).pct >= MIN;
+      rc(slot, one('Mensile', credits, price, 1), one('Annuale, al mese', credits, year, 12));
+    };
+    upd();
+    return { slot, upd, ok: () => good };
+  }
+  function say(e) { const t = explain(e); return t.charAt(0).toUpperCase() + t.slice(1) + (/[.!?]$/.test(t) ? '' : '.'); }
+  // dopo una modifica: la pagina si ridisegna senza tornare in cima e senza perdere il punto in cui si era con la tastiera
+  function again(key) {
+    const top = body.scrollTop;
+    renderShop(main);
+    const b = main.querySelector('.shop-body'); if (b) b.scrollTop = top;
+    const k = key && main.querySelector('[data-k="' + key + '"]'); if (k) k.focus({ preventScroll: true });
+  }
+  // accende o spegne un pacchetto dalla riga. Spento non si cancella: chi ce l'ha continua a rinnovarlo
+  async function flip(p, l, b) {
+    const on = !l.active, name = p.name + ' da ' + num(l.credits);
+    if (!on && +l.subs && !(await askOk('Chi ce l\'ha (' + num(l.subs) + ') continua a rinnovarlo. Nessun altro lo potrà comprare.', { title: 'Togliere dalla vendita ' + name + '?', ok: 'Togli dalla vendita' }))) return;
+    b.disabled = true;
+    try {
+      S.shop = await sql('catalog', { op: on ? 'save_level' : 'remove_level', item: { plan: p.id, credits: +l.credits, price: l.price_eur, priceYear: l.price_year_eur, active: on } });
+      toast(name + (on ? ' in vendita' : ' fuori vendita')); again(b.dataset.k);
+    } catch (e) { b.disabled = false; toast(say(e)); }
+  }
+  // finestra del listino: Invio salva, Esc o un clic fuori la chiudono; se il server dice di no resta aperta col motivo
+  function shopWin(title, kids, okText, onSave) {
+    const prev = document.activeElement;
+    let down = false, busy = false, blocked = false;
+    const err = el('p', { class: 'pl-err', role: 'alert' });
+    const okB = el('button', { class: 'btn primary', type: 'submit' }, okText);
+    const paint = () => { okB.disabled = busy || blocked; };
+    const close = () => { bg.remove(); document.removeEventListener('keydown', esc); try { if (prev && prev.isConnected) prev.focus(); } catch (e) { /* */ } };
+    const esc = (e) => { const all = document.querySelectorAll('.modal-bg'); if (e.key === 'Escape' && all[all.length - 1] === bg && !document.querySelector('.sel-pop')) { e.preventDefault(); close(); } };
+    const form = el('form', { class: 'modal shop-modal pl-win', role: 'dialog', 'aria-modal': 'true', 'aria-label': title, novalidate: true, onsubmit: async (e) => {
+      e.preventDefault();
+      if (busy || blocked) return;
+      busy = true; paint(); err.textContent = '';
+      try { const msg = await onSave(); close(); toast(msg); again(); } catch (x) { err.textContent = say(x); } finally { busy = false; paint(); }
+    } }, el('h2', null, title), ...kids, err,
+    el('div', { class: 'row', style: 'justify-content:flex-end' }, el('button', { class: 'btn', type: 'button', onclick: close }, 'Annulla'), okB));
+    const bg = el('div', { class: 'modal-bg', onpointerdown: (e) => { down = e.target === bg; }, onclick: (e) => { if (e.target === bg && down) close(); } }, form);
+    document.addEventListener('keydown', esc);
+    document.body.append(bg);
+    return { block: (v) => { blocked = !!v; paint(); } };
+  }
+  function saleSwitch(on, text, onchange) {
+    const b = el('button', { class: 'tgl pl-sale', type: 'button', role: 'switch', 'aria-checked': String(!!on), onclick: () => { on = !on; b.setAttribute('aria-checked', String(on)); onchange(on); } }, el('span', null, 'In vendita', text), el('i'));
+    return b;
+  }
+
+  function planBox(p) {
+    const lv = LV ? S.shop.levels.filter((l) => l.plan_id === p.id).sort((a, b) => a.credits - b.credits) : [];
+    const people = +bp[p.id] || 0, onLv = lv.reduce((s, l) => s + (+l.subs || 0), 0);
+    const pct = (v, what) => (v == null ? null : el('span', { class: 'pl-m ' + lvTone(+v) }, el('b', null, lvPct(+v)), ' ' + what + ' '));
+    const row = (o) => el('tr', { class: o.on ? null : 'off' },
+      el('td', { class: 'pl-c' }, el('b', null, num(o.credits)), el('span', { class: 'pl-u' }, ' crediti al mese'), o.base ? el('small', null, 'Base') : null),
+      el('td', { class: 'pl-p' }, eur(o.price), el('span', { class: 'pl-u' }, ' al mese')),
+      el('td', { class: 'pl-y' }, o.year ? [eur(o.year), el('span', { class: 'pl-u' }, ' all\'anno'), el('small', null, eur(aMonth(o.year, 12)) + ' al mese')] : '—'),
+      el('td', { class: 'pl-g' }, pct(o.mm ?? lvMargin(+o.credits, +o.price, 1).pct, 'mese'), o.year ? pct(o.my ?? lvMargin(+o.credits, +o.year, 12).pct, 'anno') : null),
+      el('td', { class: 'pl-s' }, num(o.subs), el('span', { class: 'pl-u' }, o.subs === 1 ? ' abbonato' : ' abbonati')),
+      el('td', { class: 'pl-v' }, o.l ? el('button', { class: 'tgl pl-sw', type: 'button', role: 'switch', 'aria-checked': String(!!o.l.active), 'data-k': p.id + '-' + o.credits, 'aria-label': 'In vendita: ' + p.name + ', ' + num(o.credits) + ' crediti',
+        onclick: (e) => flip(p, o.l, e.currentTarget) }, el('i'), el('span', null, o.l.active ? 'In vendita' : 'Spento')) : o.on ? 'In vendita' : 'Fuori vendita'),
+      el('td', { class: 'pl-a' }, el('button', { class: 'btn sm', type: 'button', 'aria-label': 'Modifica ' + p.name + ', ' + num(o.credits) + ' crediti', onclick: o.edit }, 'Modifica')));
+    return el('section', { class: 'card pl-box' + (p.active ? '' : ' off') },
+      el('div', { class: 'pl-h' }, el('h2', null, p.name), LV ? el('button', { class: 'btn sm', type: 'button', onclick: () => levelForm(p, null) }, '+ Pacchetto') : null),
+      el('table', { class: 'pl-t' },
+        el('thead', null, el('tr', null, el('th', null, 'Crediti al mese'), el('th', null, 'Mensile'), el('th', null, 'Annuale'),
+          el('th', { 'data-tip': 'Quanto resta dopo IVA, Stripe e il costo dei modelli se una persona spende tutti i crediti in Studio. Il minimo è ' + MIN + '%' }, 'Resta, nel caso peggiore'),
+          el('th', { class: 'pl-s' }, 'Abbonati'), el('th', null, 'Stato'), el('th', null, el('span', { class: 'pl-u' }, 'Modifica')))),
+        el('tbody', null,
+          row({ base: true, credits: p.monthly, price: p.price_eur, year: p.price_year_eur, mm: p.margin_month, my: p.margin_year, subs: Math.max(0, people - onLv), on: p.active, edit: () => planForm(p) }),
+          ...lv.map((l) => row({ credits: l.credits, price: l.price_eur, year: l.price_year_eur, mm: l.margin_month, my: l.margin_year, subs: +l.subs || 0, on: l.active && p.active, l, edit: () => levelForm(p, l) })))));
+  }
+
+  // un pacchetto: i crediti sono la sua chiave, quindi dopo la creazione non si cambiano (se ne fa un altro e si spegne il vecchio)
+  function levelForm(p, l) {
+    const n = !l;
+    let on = n ? true : !!l.active, own = !n;   // own: il prezzo dell'anno l'ha scritto una persona, non lo tocco più
+    const top = (S.shop.levels || []).reduce((m, x) => (x.plan_id === p.id ? Math.max(m, +x.credits) : m), +p.monthly);
+    const f = { credits: wholeIn(n ? '' : l.credits, { disabled: n ? null : true, placeholder: 'più di ' + num(n ? top : p.monthly) }), price: euroIn(n ? '' : l.price_eur), year: euroIn(n ? '' : l.price_year_eur) };
+    const yearNote = el('small', { class: 'muted' }), per = el('p', { class: 'pl-per' }), off = el('small', { class: 'muted' });
+    const boxes = lvBoxes(() => [f.credits.value, f.price.value, f.year.value]);
+    const same = () => !n && +f.price.value === +l.price_eur && +f.year.value === +l.price_year_eur;
+    const upd = () => {
+      const c = +f.credits.value || 0, a = +f.price.value || 0, base = p.price_eur / p.monthly * 1000, mine = c && a ? a / c * 1000 : 0;
+      boxes.upd();
+      yearNote.textContent = yearSay(a, +f.year.value) || 'Di solito 10 mesi: 2 sono gratis';
+      const less = c > 0 && c <= +p.monthly, dup = n && (S.shop.levels || []).some((x) => x.plan_id === p.id && +x.credits === c);
+      const diff = mine - base;   // un centesimo in più o in meno non conta: a schermo il prezzo è lo stesso
+      per.className = 'pl-per' + (less || dup || diff >= 0.01 ? ' warn' : '');
+      per.textContent = less ? 'Deve avere più crediti della base (' + num(p.monthly) + ').' : dup ? 'C\'è già un pacchetto con questi crediti: modifica quello.'
+        : mine ? '1.000 crediti costano ' + eur(mine) + (diff >= 0.01 ? ': più che nella base (' + eur(base) + ').' : diff > -0.01 ? ', come nella base.' : ', nella base ' + eur(base) + '.') : '';
+      off.textContent = on ? (l && +l.subs ? 'Chi è già abbonato resta al prezzo di prima' : 'Si può comprare da subito') : 'Chi ce l\'ha continua a rinnovarlo, nessun altro lo compra';
+      win.block(less || dup || (!boxes.ok() && !(same() && !on)));   // spegnerlo si può sempre, anche se il prezzo di oggi è sotto il minimo
+    };
+    const win = shopWin(n ? 'Nuovo pacchetto · ' + p.name : p.name + ' · ' + num(l.credits) + ' crediti', [
+      el('div', { class: 'fgrid' }, field('Crediti al mese', f.credits), field('Prezzo al mese (€)', f.price), el('label', { class: 'fld' }, el('span', null, 'Prezzo all\'anno (€)'), f.year, yearNote)),
+      boxes.slot, per, saleSwitch(on, off, (v) => { on = v; upd(); })], n ? 'Crea pacchetto' : 'Salva', async () => {
+      const item = { plan: p.id, credits: +f.credits.value, price: f.price.value, priceYear: f.year.value, active: on };
+      S.shop = await sql('catalog', { op: !on && same() ? 'remove_level' : 'save_level', item });
+      return n ? 'Pacchetto creato' : on ? 'Pacchetto salvato' : 'Pacchetto fuori vendita';
+    });
+    f.price.addEventListener('input', () => { if (!own) f.year.value = +f.price.value > 0 ? (f.price.value * 10).toFixed(2) : ''; upd(); });
+    f.year.addEventListener('input', () => { own = f.year.value !== ''; upd(); });
+    f.credits.addEventListener('input', upd);
+    upd(); (n ? f.credits : f.price).focus();
+  }
+
+  function planForm(p) {
     const n = !p; p = p || { id: '', name: '', price_eur: '', monthly: '', max_pending: 6, premium: false, active: true, tagline: '', tagline_en: '', perks: [], perks_en: [], sort: 9 };
+    let on = !!p.active;
     const f = {
-      id: el('input', { class: 'search', value: p.id, disabled: n ? null : true, placeholder: 'es. creator' }),
-      name: el('input', { class: 'search', value: p.name }), price: el('input', { class: 'search', type: 'number', step: '0.01', value: p.price_eur }),
-      priceYear: el('input', { class: 'search', type: 'number', step: '0.01', value: p.price_year_eur ?? '', placeholder: 'vuoto = niente annuale' }),
-      monthly: el('input', { class: 'search', type: 'number', step: '1', value: p.monthly }), maxPending: el('input', { class: 'search', type: 'number', step: '1', value: p.max_pending }),
+      id: el('input', { class: 'search', value: p.id, placeholder: 'es. creator' }), name: el('input', { class: 'search', value: p.name }),
+      price: euroIn(p.price_eur), year: euroIn(p.price_year_eur, { placeholder: 'vuoto = niente annuale' }), monthly: wholeIn(p.monthly),
+      maxPending: wholeIn(p.max_pending), sort: wholeIn(p.sort),
       tagline: el('input', { class: 'search', value: p.tagline || '' }), taglineEn: el('input', { class: 'search', value: p.tagline_en || '' }),
-      perks: el('textarea', { class: 'note', rows: '3' }), perksEn: el('textarea', { class: 'note', rows: '3' }),
-      premium: el('input', { type: 'checkbox', checked: p.premium ? true : null }), active: el('input', { type: 'checkbox', checked: p.active ? true : null }),
-      sort: el('input', { class: 'search', type: 'number', step: '1', value: p.sort }),
+      perks: el('textarea', { class: 'note', rows: '4' }), perksEn: el('textarea', { class: 'note', rows: '4' }),
+      premium: el('input', { type: 'checkbox', checked: p.premium ? true : null }),
     };
     f.perks.value = (p.perks || []).join('\n'); f.perksEn.value = (p.perks_en || []).join('\n');
     const lines = (t) => t.value.split('\n').map((x) => x.trim()).filter(Boolean);
-    return el('div', { class: 'card shop-card' + (p.active ? '' : ' off') }, el('h2', null, n ? 'Nuovo piano' : p.name),
-      el('div', { class: 'fgrid' }, n ? field('Codice (non si cambia)', f.id) : null, field('Nome', f.name), field('Prezzo al mese (€)', f.price), field('Prezzo all\'anno (€)', f.priceYear), field('Crediti al mese', f.monthly),
-        field('Generazioni insieme', f.maxPending), field('Ordine', f.sort)),
-      field('Frase sotto il nome', f.tagline), field('In inglese', f.taglineEn),
-      field('Vantaggi (uno per riga)', f.perks), field('Vantaggi in inglese', f.perksEn),
-      (() => { const lm = liveMargin(() => [f.price.value, f.monthly.value], 'Ti resta ogni mese'); f.price.addEventListener('input', lm.upd); f.monthly.addEventListener('input', lm.upd); return lm.slot; })(),
-      (() => {
-        const sub = () => { const y = +f.priceYear.value, m = +f.price.value; return y > 0 && m > 0 ? 'Annuale: sconto ' + Math.round((1 - y / (m * 12)) * 100) + '% sul mensile · ti resta in un anno' : 'Annuale (se lo imposti): ti resta in un anno'; };
-        const lm = liveMargin(() => [f.priceYear.value || 0, (+f.monthly.value || 0) * 12], sub);
-        [f.priceYear, f.price, f.monthly].forEach((x) => x.addEventListener('input', lm.upd)); return lm.slot; })(),
-      el('div', { class: 'row', style: 'gap:16px' }, el('label', { class: 'chk' }, f.premium, ' Modelli premium'), el('label', { class: 'chk' }, f.active, ' In vendita')),
-      el('button', { class: 'btn primary sm', type: 'button', onclick: () => save('save_plan', { id: n ? f.id.value.trim().toLowerCase() : p.id, name: f.name.value.trim(), price: f.price.value, priceYear: f.priceYear.value, monthly: f.monthly.value,
-        maxPending: f.maxPending.value, sort: f.sort.value, premium: f.premium.checked, active: f.active.checked, tagline: f.tagline.value.trim(), taglineEn: f.taglineEn.value.trim(), perks: lines(f.perks), perksEn: lines(f.perksEn) }, 'Piano salvato') }, n ? 'Crea piano' : 'Salva'));
+    const yearNote = el('small', { class: 'muted' }), off = el('small', { class: 'muted' });
+    const boxes = lvBoxes(() => [f.monthly.value, f.price.value, f.year.value]);
+    const upd = () => {
+      boxes.upd();
+      yearNote.textContent = yearSay(+f.price.value, +f.year.value);
+      off.textContent = on ? 'Lo vede chi apre i piani' : 'Chi ce l\'ha continua a rinnovarlo, nessun altro lo compra';
+      win.block(!(f.name.value.trim() && +f.monthly.value > 0 && +f.price.value > 0 && (!n || f.id.value.trim())));
+    };
+    const win = shopWin(n ? 'Nuovo piano' : p.name + ' · base', [
+      el('div', { class: 'fgrid two' }, n ? field('Codice (non si cambia)', f.id) : null, field('Nome', f.name), field('Crediti al mese', f.monthly), field('Prezzo al mese (€)', f.price),
+        el('label', { class: 'fld' }, el('span', null, 'Prezzo all\'anno (€)'), f.year, yearNote)),
+      boxes.slot, saleSwitch(on, off, (v) => { on = v; upd(); }),
+      el('details', { class: 'pl-d', open: n ? true : null }, el('summary', null, 'Frase e vantaggi'),
+        el('div', { class: 'pl-df' }, field('Frase sotto il nome', f.tagline), field('In inglese', f.taglineEn), field('Vantaggi (uno per riga)', f.perks), field('Vantaggi in inglese', f.perksEn),
+          n ? null : el('small', { class: 'muted' }, 'Le altre quattro lingue non cambiano da qui.'))),
+      el('details', { class: 'pl-d' }, el('summary', null, 'Altro'),
+        el('div', { class: 'pl-df' }, el('div', { class: 'fgrid' }, field('Ordine', f.sort), field('Generazioni insieme (app per computer)', f.maxPending)), el('label', { class: 'chk' }, f.premium, ' Modelli premium nell\'app per computer'))),
+    ], n ? 'Crea piano' : 'Salva', async () => {
+      S.shop = await sql('catalog', { op: 'save_plan', item: { id: n ? f.id.value.trim().toLowerCase() : p.id, name: f.name.value.trim(), price: f.price.value, priceYear: f.year.value, monthly: f.monthly.value,
+        maxPending: f.maxPending.value, sort: f.sort.value, premium: f.premium.checked, active: on, tagline: f.tagline.value.trim(), taglineEn: f.taglineEn.value.trim(), perks: lines(f.perks), perksEn: lines(f.perksEn) } });
+      return 'Piano salvato';
+    });
+    [f.id, f.name, f.price, f.year, f.monthly].forEach((x) => x.addEventListener('input', upd));
+    upd(); (n ? f.id : f.price).focus();
   }
   function packCard(k) {
     const n = !k; k = k || { id: '', name: '', price_eur: '', credits: '', active: true, tagline: '', tagline_en: '', sort: 9 };

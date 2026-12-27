@@ -699,3 +699,77 @@ button.hm-sale { cursor: pointer; } button.hm-sale:hover { background: var(--hov
   .ptr.busy svg { animation-duration: 2.4s; }
   .ptr.busy, .ptr.done, .ptr.reset { transition: none; }
 }
+
+/* ================================================================== Prezzi e offerte, scheda Piani (dic 2026)
+   Ogni piano e' una scheda: la base e, sotto, i pacchetti con piu' crediti. Il numero che conta e' quanto resta nel caso peggiore. */
+.pl-top { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin: 22px 0 12px; }
+.pl-top p { margin: 0; }
+.pl-top .btn { flex: none; }
+.pl-list { display: grid; gap: 14px; }
+.pl-box { padding: 6px 0 2px; overflow: hidden; }
+.pl-h { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 46px; padding: 8px 20px 6px; }
+.pl-h h2 { margin: 0; font-size: 17px; font-weight: 600; letter-spacing: -.015em; color: var(--text); text-transform: none; }
+.pl-t { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: 14px; font-variant-numeric: tabular-nums; }
+.pl-t th { padding: 8px 10px; font-size: 12.5px; font-weight: 500; text-align: left; color: var(--text3); }
+.pl-t th:nth-child(1) { width: 16%; } .pl-t th:nth-child(2) { width: 12%; } .pl-t th:nth-child(3) { width: 16%; } .pl-t th:nth-child(4) { width: 21%; }
+.pl-t th:nth-child(5) { width: 10%; } .pl-t th:nth-child(6) { width: 14%; } .pl-t th:nth-child(7) { width: 11%; }
+.pl-t td { height: 58px; padding: 8px 10px; border-top: 1px solid var(--line); vertical-align: middle; }
+.pl-t th:first-child, .pl-t td:first-child { padding-left: 20px; }
+.pl-t th:last-child, .pl-t td:last-child { padding-right: 20px; text-align: right; }
+.pl-t small { display: block; margin-top: 1px; font-size: 12.5px; color: var(--text3); }
+.pl-c b { font-size: 16px; font-weight: 600; letter-spacing: -.015em; }
+.pl-t .pl-s { text-align: right; padding-right: 26px; }
+.pl-v { font-size: 13.5px; color: var(--text2); }
+.pl-u { display: none; }
+.pl-m { margin-right: 14px; font-size: 12.5px; color: var(--text3); white-space: nowrap; }
+.pl-m b { font-size: 14px; font-weight: 600; }
+.pl-m.ok b { color: var(--ok); } .pl-m.warn b { color: var(--wait); } .pl-m.bad b { color: var(--bug); }
+.pl-t tr.off td, .pl-t tr.off b { color: var(--text3); }
+.pl-late { color: var(--bug); font-weight: 500; }
+.tgl.pl-sw { display: inline-flex; width: auto; min-height: 36px; padding: 0; gap: 10px; font: inherit; font-size: 13.5px; color: inherit; cursor: pointer; }
+.tgl.pl-sw > span { flex: none; min-width: 62px; }
+.tgl.pl-sw:hover span { color: var(--text); }
+.tgl.pl-sw:focus-visible { outline: 2px solid var(--ring); outline-offset: 3px; border-radius: 999px; }
+.tgl.pl-sw:disabled { cursor: progress; opacity: .6; }
+
+.modal.pl-win { width: min(600px, calc(100vw - 32px)); display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; align-content: start; }
+.pl-win .fgrid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px 12px; align-items: start; }
+.pl-win .fgrid.two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.pl-win .fld small { min-height: 1.4em; font-size: 12.5px; line-height: 1.4; }
+.pl-out { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; align-items: start; }
+.pl-out .mbox { padding: 12px 14px; }
+.pl-per { margin: -4px 0 0; font-size: 13px; line-height: 1.45; color: var(--text2); }
+.pl-per.warn { color: var(--wait); }
+.pl-per:empty { display: none; }
+.tgl.pl-sale { border: 1px solid var(--line); border-radius: 14px; min-height: 58px; font: inherit; font-size: 14px; font-weight: 500; cursor: pointer; }
+.pl-sale small { margin-top: 1px; font-weight: 400; }
+.tgl.pl-sale:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+.pl-d summary { cursor: pointer; font-size: 13.5px; font-weight: 500; color: var(--text2); }
+.pl-df { display: grid; gap: 12px; padding-top: 12px; }
+.pl-df .search, .pl-df textarea { width: 100%; }
+.pl-err { margin: 0; font-size: 13.5px; line-height: 1.45; color: var(--bug); overflow-wrap: anywhere; }
+.pl-err:empty { display: none; }
+
+@media (max-width: 900px) {
+  .pl-top { align-items: flex-start; flex-direction: column; }
+  .pl-h { padding: 8px 16px 6px; }
+  .pl-t, .pl-t tbody { display: block; }
+  .pl-t thead { display: none; }
+  .pl-t tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "c a" "p y" "g g" "s v"; align-items: baseline; gap: 4px 12px; padding: 14px 16px; border-top: 1px solid var(--line); }
+  .pl-t td, .pl-t td:first-child, .pl-t td:last-child, .pl-t .pl-s { display: block; height: auto; padding: 0; border: 0; text-align: left; }
+  .pl-c { grid-area: c; align-self: center; } .pl-a { grid-area: a; } .pl-p { grid-area: p; } .pl-y { grid-area: y; } .pl-g { grid-area: g; } .pl-s { grid-area: s; } .pl-v { grid-area: v; }
+  .pl-t .pl-y, .pl-t .pl-v { text-align: right; }
+  .pl-t .pl-a { justify-self: end; }
+  .tgl.pl-sw { flex-direction: row-reverse; min-height: 40px; margin: -8px 0; }
+  .tgl.pl-sw > span { min-width: 0; }
+  .pl-t .pl-y small { display: none; }
+  .pl-t .pl-c small { display: inline; margin-left: 8px; }
+  .pl-u { display: inline; }
+  .pl-c .pl-u { color: var(--text2); font-size: 13.5px; }
+  .pl-s, .pl-v { font-size: 13px; color: var(--text3); }
+}
+@media (max-width: 520px) {
+  .pl-out { grid-template-columns: minmax(0, 1fr); gap: 10px; }
+  .pl-win .fgrid, .pl-win .fgrid.two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .pl-win .fgrid:not(.two) > :first-child { grid-column: 1 / -1; }   /* pacchetto: i crediti sopra, i due prezzi vicini */
+}
