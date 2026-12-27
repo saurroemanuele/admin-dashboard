@@ -717,6 +717,7 @@
     yt_premiere: ['Deve ancora uscire', 1], yt_geo: ['Si vede solo in alcuni Paesi', 1], yt_processing: ['YouTube lo stava ancora preparando', 1], yt_gone: ['Video non trovato', 1],
     yt_drm: ['Video protetto', 1], yt_live: ['Live ancora in corso', 1], yt_music: ['Musica protetta', 1], yt_optout: ['Il canale non permette di scaricarlo', 1],
     yt_format: ['Nessuna qualità adatta', 1], yt_big: ['Troppo pesante, o live ancora in corso', 1], yt_net: ['YouTube non rispondeva'], yt_slow: ['YouTube era troppo lento'],
+    no_clips: ['Nessun momento da clip', 1], costo: ['Durava più del previsto', 1], yt_pause: ['YouTube era in pausa'],
     ours: ['Vid Kraken non accetta la chiave o il piano'] };
   // Chiave o piano: quale dei due lo dice il testo del server. [frase, due parole, cosa fare]. Il piano ha un limite di GB e uno di
   // video: se è finito e i GB ci sono ancora (left_mb), sono finiti i video
@@ -780,19 +781,24 @@
     return ['Da guardare', 'wait', 'ultimo video non riuscito'];
   }
   // Ultima notizia su una strada: la prova più recente che dice qualcosa (un video privato non dice se la strada va); se il controllo
-  // automatico trova solo video che non ci sono più, ref. Senza prove, la riga della salute
+  // automatico trova solo video che non ci sono più, ref. Senza prove, la riga della salute. Una lettura riuscita (titolo e durata, stage
+  // info) non dice che si scarica: conta il download provato nelle 7 ore prima, come fa il server; se non c'è, read
   function news(L, p, way) {
-    const R = (L.runs || []).filter((x) => x.platform === p && x.route === way && ago(x.at) < DAY), r = R.find((x) => x.ok || !whyOf(x)[1]);
+    const R = (L.runs || []).filter((x) => x.platform === p && x.route === way && ago(x.at) < DAY), says = (x) => x.ok || !whyOf(x)[1], read = (x) => x.ok && x.stage === 'info';
+    let r = R.find(says);
+    if (r && read(r)) r = R.find((x) => says(x) && x.stage !== 'info' && ago(x.at) < 7 * 3600e3) || r;
     const h = (L.health || []).find((x) => x.name === 'download_' + p && ago(x.checked_at) < DAY && String(x.detail || '').includes('strada ' + (way === 'vidkraken' ? 'Vid Kraken' : way)));
-    if (r) return { ok: r.ok, at: r.at, why: r.ok ? '' : whyOf(r)[0], since: h && h.ok === r.ok ? h.since : null };
+    if (r) return { ok: r.ok, read: read(r), at: r.at, why: r.ok ? '' : whyOf(r)[0], since: h && h.ok === r.ok ? h.since : null };
     if (R.some((x) => x.source === 'spia')) return { ref: true };
-    return h ? { ok: h.ok, at: h.checked_at, why: '', since: h.since } : null;
+    return h ? { ok: h.ok, read: h.ok && /^Legge/.test(h.detail), at: h.checked_at, why: '', since: h.since } : null;
   }
   // dove si ferma davvero: la soglia scelta, oppure quando nel piano restano 3 GB (stessa regola del server) se viene prima
   const KEEP_GB = 3, planGb = (V) => (V.left_mb != null ? Math.round((+V.used_mb + +V.left_mb) / 1000) : Infinity);
   const stopGb = (V) => Math.max(0, Math.min(+(V.limits || {}).monthGb || 0, planGb(V) - KEEP_GB));
-  // ore di video che ci stanno ancora prima di fermarsi: il server conta 1,3 GB per ogni ora a 1080p
-  const hoursLeft = (V) => { const h = Math.max(0, (stopGb(V) * 1000 - V.used_mb) / 1300); return h < 20 ? Math.round(h) : Math.round(h / 10) * 10; };
+  // ore di video che ci stanno ancora prima di fermarsi: il server conta 1,8 GB per ogni ora a 1080p
+  const hoursLeft = (V) => { const h = Math.max(0, (stopGb(V) * 1000 - V.used_mb) / 1800); return h < 20 ? Math.round(h) : Math.round(h / 10) * 10; };
+  // il piano gratuito conta i video (videos_left; negli altri manca) e non si rinnova: finito, ne serve uno più grande
+  const once = (V) => V.videos_left != null && !V.resets_at, leftN = (n) => (n === 1 ? 'resta 1' : 'restano ' + num(n));
   const REF = ['Da guardare', 'wait', 'cambia il video di prova'];
   function spyNow(L, k) {
     const n = news(L, k, 'diretta');
@@ -805,6 +811,9 @@
     const way = wayOf(L.route), team = way !== 'diretta' && !forAll(L.route), V = L.vk, lim = V.limits || {}, n = news(L, 'youtube', way);
     const back = V.resets_at ? 'fino al ' + dayLong(V.resets_at) : 'fino al rinnovo';
     if (way === 'vidkraken') {
+      if (V.stop === 'video' || (V.stop === 'quota' && once(V))) { const v = V.stop === 'video';
+        return ['In pausa', 'wait', v ? 'video del piano finiti' : 'piano quasi finito', 'In pausa: ' + (v ? 'finiti i video compresi nel piano' : 'nel piano restano meno di ' + KEEP_GB + ' GB') + '. Serve un piano più grande, poi fai una prova.']; }
+      if (V.stop === 'soglia' && once(V)) return ['In pausa', 'wait', 'soglia raggiunta', 'In pausa: raggiunti i ' + num(lim.monthGb) + ' GB. Per ripartire alza la soglia.'];
       if (V.stop) return ['In pausa', 'wait', back, V.stop === 'quota' ? 'In pausa ' + back + ': nel piano restano meno di ' + KEEP_GB + ' GB.' : 'In pausa ' + back + ': raggiunti i ' + num(lim.monthGb) + ' GB. Per ripartire prima, alza la soglia.'];
       const no = (L.health || []).find((x) => x.name === 'vidkraken' && x.status === 401), [t, two, todo] = no ? keyWhy(String(no.detail || ''), V.left_mb) : [];
       if (no) return ['Fermo', 'bad', two, t + '. ' + todo];
@@ -814,13 +823,15 @@
     if (way === 'diretta') {
       if (n && n.ok) return ['Funziona', 'ok', 'dal nostro server', 'Scarica anche dal nostro server, senza Vid Kraken.'];
       const v = news(L, 'youtube', 'vidkraken');
-      return ['Fermo', 'bad', 'blocca il nostro server', v && v.ok ? 'Vid Kraken funziona: puoi aprirlo al team.' : v && v.why ? v.why + '.' : 'Prova un link qui sotto, poi aprilo al team.'];
+      return ['Fermo', 'bad', 'blocca il nostro server', V.stop === 'video' ? 'Finiti i video compresi nel piano di Vid Kraken: ne serve uno più grande.'
+        : v && v.ok && !v.read ? 'Vid Kraken funziona: puoi aprirlo al team.' : v && v.why ? v.why + '.' : 'Prova un link qui sotto, poi aprilo al team.'];
     }
     if (n && n.ref) return [...REF, 'Il video di prova non c’è più: cambialo in «Controllo automatico».'];
     if (n && !n.ok) return ['Fermo', 'bad', n.why || 'dal ' + dayShort(n.since), (n.why || 'L’ultima prova non è riuscita') + '.'];
     const via = way === 'proxy' ? 'Passa dal proxy' + (team ? ', solo per il team.' : ', per tutti.') : (team ? 'Scarica solo per il team. Per gli altri è ancora fermo.' : 'Aperto a tutti.')
       + (V.q === 720 ? ' Ora a 720p: va in pausa fra ' + gb(stopGb(V) * 1000 - V.used_mb) + '.' : '');
-    if (!n) return ['Da provare', 'wait', 'prova un link', via + ' Fai una prova qui sotto.'];
+    // letto ma non scaricato da un po’: per dire «Funziona» serve un video vero andato bene
+    if (!n || (n.read && !team && !(ago(srcNums('youtube').last_ok) < DAY))) return ['Da provare', 'wait', 'prova un link', via + ' Fai una prova qui sotto.'];
     const by = way === 'proxy' ? 'con il proxy' : V.q === 720 ? 'a 720p' : 'con ' + WAY[way];
     return team ? ['Solo team', 'info', by, via] : ['Funziona', 'ok', by, via];
   }
@@ -852,8 +863,9 @@
     const V = L.vk, w = wayOf(v), n = news(L, 'youtube', w);
     if (forAll(v)) {
       const h = hoursLeft(V), left = w === 'proxy' ? 'Il proxy si paga a GB, fino a ' + usd(L.monthCap) + ' al mese.'
+        : V.videos_left != null ? 'Con questo piano ' + leftN(V.videos_left) + ' video' + (V.resets_at ? ' fino al ' + dayLong(V.resets_at) : ' in tutto') + (V.videos_left < 50 ? ': per tutti è poco.' : '.')
         : V.left_mb != null ? 'Restano ' + gb(V.left_mb) + (V.resets_at ? ' fino al ' + dayLong(V.resets_at) : '') + ', circa ' + num(h) + (h === 1 ? ' ora' : ' ore') + ' di video' + (h < 50 ? ': per tutti è poco.' : '.') : '';
-      if (!(await askOk(['Chi può fare clip dal web potrà usare anche i video di YouTube.', left, n && n.ok ? '' : 'Manca una prova riuscita: falla prima.', 'L’informativa deve già parlarne.'].filter(Boolean).join(' '),
+      if (!(await askOk(['Chi può fare clip dal web potrà usare anche i video di YouTube.', left, n && n.ok && !n.read ? '' : 'Manca una prova riuscita: falla prima.', 'L’informativa deve già parlarne.'].filter(Boolean).join(' '),
         { title: 'Aprire YouTube a tutti?', ok: 'Apri a tutti' }))) return;
     } else if (forAll(L.route) && !(await askOk('Chi non è del team non potrà più fare clip dai video di YouTube. Quelle già partite vanno avanti.', { title: 'Chiudere YouTube agli utenti?', ok: 'Chiudi YouTube', danger: true }))) return;
     const code = await labSet('route', 'route', { value: v });
@@ -879,7 +891,8 @@
           ...marks.map(([x]) => el('span', { style: 'left:' + x.toFixed(2) + '%' }))),
         el('div', { class: 'gd-meter-l', 'aria-hidden': 'true' }, ...marks.filter((m) => m[2]).map(([x, l]) => el('span', x > 96 ? { class: 'end' } : { style: 'left:' + x.toFixed(2) + '%' }, l)))),
       note ? el('p', { class: 'gd-q-s' }, note) : null,
-      el('div', { class: 'gd-q-f' }, fact('Si rinnova', V.resets_at ? dayLong(V.resets_at) : '—', V.resets_at ? inDays(V.resets_at) : ''), fact('Scende a 720p', never ? 'mai' : 'a ' + num(lim.lowGb) + ' GB'), fact('Si ferma', 'a ' + num(stop) + ' GB', stop < lim.monthGb ? 'quando ne restano ' + KEEP_GB : ''),
+      el('div', { class: 'gd-q-f' }, V.videos_left != null ? fact('Video rimasti', num(V.videos_left), V.resets_at ? 'fino al ' + dayLong(V.resets_at) : V.videos_left ? 'poi serve un piano' : 'serve un piano') : fact('Si rinnova', V.resets_at ? dayLong(V.resets_at) : '—', V.resets_at ? inDays(V.resets_at) : ''),
+        fact('Scende a 720p', never ? 'mai' : 'a ' + num(lim.lowGb) + ' GB'), fact('Si ferma', 'a ' + num(stop) + ' GB', stop < lim.monthGb ? 'quando ne restano ' + KEEP_GB : ''),
         el('div', { class: 'gd-q-b' }, el('button', { class: 'btn sm', type: 'button', 'data-k': 'limits', onclick: limitsWin }, 'Cambia soglie'),
           el('button', { class: 'btn sm ghost', type: 'button', 'data-k': 'proxy', onclick: proxyWin }, 'Strada di riserva'))));
   }
@@ -928,7 +941,7 @@
     const w = r.ok ? null : whyOf(r), mins = r.duration ? (r.duration < 3600 ? Math.max(1, Math.round(r.duration / 60)) + ' min' : (r.duration / 3600).toLocaleString('it-IT', { maximumFractionDigits: 1 }) + ' h') : '';
     return el('li', { class: LB.last && LB.last.id === r.id ? 'new' : null }, el('i', { class: 'gd-dot ' + (r.ok ? 'ok' : w[1] ? 'wait' : 'bad') }),
       el('div', null, url ? el('a', { href: url, target: '_blank', rel: 'noopener noreferrer' }, name) : el('b', null, name),
-        el('small', null, (r.ok ? ['Scarica', WAY[r.route], mins, sec] : ['Non scarica', w[0], w[0].toLowerCase().includes(WAY[r.route].toLowerCase()) ? '' : WAY[r.route]]).filter(Boolean).join(' · '))),
+        el('small', null, (r.ok ? [r.stage === 'info' ? 'Legge' : 'Scarica', WAY[r.route], mins, sec] : ['Non scarica', w[0], w[0].toLowerCase().includes(WAY[r.route].toLowerCase()) ? '' : WAY[r.route]]).filter(Boolean).join(' · '))),
       el('time', { datetime: r.at, title: full(r.at) }, when(r.at)));
   }
   function tryCard(L) {
@@ -937,9 +950,10 @@
     const err = el('p', { class: 'gd-try-e', role: 'alert' }, LB.err);
     const inp = el('input', { class: 'search', type: 'url', 'data-k': 'try', placeholder: 'Link di YouTube, Twitch o Kick', 'aria-label': 'Link da provare', value: LB.url, autocomplete: 'off', spellcheck: 'false', readonly: LB.busy,
       oninput: () => { LB.url = inp.value; const q = linkOf(LB.url); sel.hidden = !!q && q !== 'youtube'; LB.err = err.textContent = ''; }, onkeydown: (e) => { if (e.key === 'Enter') tryLink(); } });
+    const few = L.lab && L.vk.videos_left != null ? el('p', { class: 'gd-q-s gd-try-n' }, 'Ogni prova con Vid Kraken usa un video del piano: ne ' + leftN(L.vk.videos_left) + '.') : null;
     return el('section', { class: 'card gd-card' }, el('h2', null, 'Prova un link'),
       el('div', { class: 'gd-try' }, inp, sel, el('button', { class: 'btn primary', type: 'button', 'data-k': 'go', disabled: LB.busy || !L.lab, onclick: tryLink }, LB.busy ? el('i', { class: 'gd-spin' }) : null, LB.busy ? 'Provo…' : 'Prova')),
-      L.lab ? err : el('p', { class: 'gd-try-e' }, 'Le prove non partono: manca l’indirizzo del server delle clip.'),
+      L.lab ? err : el('p', { class: 'gd-try-e' }, 'Le prove non partono: manca l’indirizzo del server delle clip.'), few,
       LB.busy || rows.length ? el('ul', { class: 'gd-runs' }, LB.busy ? el('li', { class: 'wait' }, el('i', { class: 'gd-spin' }), el('div', null, el('b', null, 'Provo il link'), el('small', null, 'Può servire un minuto'))) : null, ...rows.map(runRow)) : null,
       mine.length > 4 ? el('button', { class: 'btn sm ghost gd-runs-m', type: 'button', 'data-k': 'more', 'aria-expanded': String(LB.all), onclick: () => { LB.all = !LB.all; paint(); } }, LB.all ? 'Mostra meno' : 'Tutte le prove (' + mine.length + ')') : null);
   }
@@ -952,7 +966,7 @@
       if (code !== 'stop') toast(code ? labWhy(code) : 'Video di prova salvati');
     };
     return el('details', { class: 'card gd-more', open: LB.open, ontoggle: (e) => { LB.open = e.target.open; } }, el('summary', { 'data-k': 'watch' }, 'Controllo automatico'),
-      el('p', { class: 'gd-lead' }, 'Ogni ora il server prova questi video. Per Twitch e Kick scegli una replica che non scade.'),
+      el('p', { class: 'gd-lead' }, 'Ogni ora il server prova questi video. Per Twitch e Kick scegli una replica che non scade.' + (L.vk.videos_left != null ? ' Da Vid Kraken legge soltanto, per non usare i video del piano.' : '')),
       el('div', { class: 'gd-refs' }, ...['youtube', 'twitch', 'kick'].map((p) => el('label', null, srcLogo({ k: p }, 34), el('input', { class: 'search', type: 'url', 'data-k': 'ref-' + p, value: val(p), placeholder: 'Link di ' + PLAT[p], 'aria-label': 'Video di prova di ' + PLAT[p], autocomplete: 'off', spellcheck: 'false',
         oninput: (e) => { LB.refs = { ...LB.refs, [p]: e.target.value }; } }))),
         el('button', { class: 'btn sm primary', type: 'button', 'data-k': 'refs', disabled: LB.saving === 'refs', onclick: save }, LB.saving === 'refs' ? 'Salvo…' : 'Salva')),
@@ -995,9 +1009,10 @@
     const V = G.lab.vk, lim = V.limits || {}, T = V.today || {}, tot = V.left_mb != null ? planGb(V) : 0;
     const low = numField('lowGb', 'Scende a 720p', 'I video pesano meno, i GB durano di più.', 'GB', lim.lowGb, 5000), end = numField('monthGb', 'Si ferma', tot ? 'Il piano ha ' + num(tot) + ' GB: quando ne restano ' + KEEP_GB + ' si ferma comunque.' : 'YouTube va in pausa fino al rinnovo.', 'GB', lim.monthGb, 5000);
     const est = numField('estDay', 'Link letti in un giorno', 'Oggi ' + num(T.est) + '.', '', lim.estDay, 20000), peek = numField('peekDay', 'Anteprime in un giorno', 'Per chi non è entrato. Oggi ' + num(T.peek) + '.', '', lim.peekDay, 20000), price = numField('usdGb', 'Prezzo di un GB', 'Serve a contare la spesa.', '$', lim.usdGb, 5, '0.01');
-    const all = [low, end, est, peek, price];
+    const lost = numField('lostGb', 'GB a vuoto in un giorno', 'A persona: video annullati o senza clip. Oltre, si riprova domani.', 'GB', lim.lostGb, 5000);
+    const all = [low, end, est, peek, lost, price];
     const f = setForm(all, () => (low.get() > end.get() ? 'Deve scendere a 720p prima di fermarsi.' : price.get() < 0.01 ? 'Il prezzo non può essere zero.' : ''), (diff) => ({ vk: Object.fromEntries(diff.map((x) => [x.k, x.get()])) }), () => w.close());
-    const w = labWin('Soglie dei GB', el('div', { class: 'gd-set-2' }, low.node, end.node), el('details', { class: 'gd-set-m' }, el('summary', null, 'Altri limiti'), el('div', { class: 'gd-set-2' }, est.node, peek.node, price.node)), f.msg,
+    const w = labWin('Soglie dei GB', el('div', { class: 'gd-set-2' }, low.node, end.node), el('details', { class: 'gd-set-m' }, el('summary', null, 'Altri limiti'), el('div', { class: 'gd-set-2' }, est.node, peek.node, lost.node, price.node)), f.msg,
       el('div', { class: 'row ask-f' }, el('button', { class: 'btn', type: 'button', onclick: () => w.close() }, 'Annulla'), f.btn));
     low.i.focus();
   }

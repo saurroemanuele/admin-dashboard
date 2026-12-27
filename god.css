@@ -195,6 +195,7 @@ html[data-theme="dark"] .gd-meter { background: color-mix(in srgb, var(--m) 34%,
 .gd-try .btn { flex: none; min-width: 104px; min-height: 42px; }
 .gd-try-e { margin: 10px 0 0; color: var(--bug); font-size: 13px; }
 .gd-try-e:empty { display: none; }
+.gd-try-n { margin: 10px 0 0; }
 .gd-try-e, .gd-runs li { scroll-margin: 90px 0 24px; }
 .gd-spin { flex: none; width: 13px; height: 13px; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: gd-rot .8s linear infinite; }
 .gd-runs { list-style: none; margin: 14px -6px 0; padding: 0; }
