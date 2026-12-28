@@ -872,7 +872,7 @@
       const h = hoursLeft(V), left = w === 'proxy' ? 'Il proxy si paga a GB, fino a ' + usd(L.monthCap) + ' al mese.'
         : V.videos_left != null ? 'Con questo piano ' + leftN(V.videos_left) + ' video' + (V.resets_at ? ' fino al ' + dayLong(V.resets_at) : ' in tutto') + (V.videos_left < 50 ? ': per tutti è poco.' : '.')
         : V.left_mb != null ? 'Restano ' + gb(V.left_mb) + (V.resets_at ? ' fino al ' + dayLong(V.resets_at) : '') + ', circa ' + num(h) + (h === 1 ? ' ora' : ' ore') + ' di video' + (h < 50 ? ': per tutti è poco.' : '.') : '';
-      if (!(await askOk(['Chi può fare clip dal web potrà usare anche i video di YouTube.', left, n && n.ok && !n.read ? '' : 'Manca una prova riuscita: falla prima.', 'L’informativa deve già parlarne.'].filter(Boolean).join(' '),
+      if (!(await askOk(['Chi può fare clip dal web potrà usare anche i video di YouTube.', left, n && n.ok && !n.read ? '' : 'Manca una prova riuscita: falla prima.', 'L’informativa deve già parlarne.', 'Subito dopo vanno rimessi i testi di YouTube sul sito, chiedilo a Claude.'].filter(Boolean).join(' '),
         { title: 'Aprire YouTube a tutti?', ok: 'Apri a tutti' }))) return;
     } else if (forAll(L.route) && !(await askOk('Chi non è del team non potrà più fare clip dai video di YouTube. Quelle già partite vanno avanti.', { title: 'Chiudere YouTube agli utenti?', ok: 'Chiudi YouTube', danger: true }))) return;
     const code = await labSet('route', 'route', { value: v });
