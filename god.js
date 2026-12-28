@@ -821,7 +821,8 @@
     }
     if (way === 'proxy' && (L.spend || {}).dl >= L.monthCap) return ['Fermo', 'bad', 'tetto del proxy', 'Il proxy ha raggiunto il tetto del mese: YouTube è fermo.'];
     if (way === 'diretta') {
-      if (n && n.ok) return ['Funziona', 'ok', 'dal nostro server', 'Scarica anche dal nostro server, senza Vid Kraken.'];
+      // spento è spento: chi usa il sito riceve «in pausa» anche se una prova dal nostro server riesce
+      if (n && n.ok) return ['Spento', 'wait', 'una prova è riuscita', 'Sul sito YouTube è spento, ma l’ultima prova dal nostro server è riuscita. Può essere un caso.'];
       const v = news(L, 'youtube', 'vidkraken');
       return ['Fermo', 'bad', 'blocca il nostro server', V.stop === 'video' ? 'Finiti i video compresi nel piano di Vid Kraken: ne serve uno più grande.'
         : v && v.ok && !v.read ? 'Vid Kraken funziona: puoi aprirlo al team.' : v && v.why ? v.why + '.' : 'Prova un link qui sotto, poi aprilo al team.'];
