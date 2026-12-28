@@ -577,7 +577,7 @@
   const GLOBE = 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM3 12h18M12 3c2.5 2.6 3.8 5.6 3.8 9s-1.3 6.4-3.8 9c-2.5-2.6-3.8-5.6-3.8-9S9.5 5.6 12 3z';
   // dove si usa: 1 = sì, 'beta' = solo nella beta dell'app, 'soon' = in arrivo, 0 = no
   const WHERE = [['sito', 'Sito'], ['studio', 'Studio'], ['mcp', 'Agenti AI'], ['app', 'App per computer']];
-  const WSTATE = { 1: 'sì', beta: 'beta 1.7.10', soon: 'in arrivo' };
+  const WSTATE = { 1: 'sì', beta: 'beta 1.7.10', soon: 'in arrivo', pausa: 'in pausa' };
   const WEB = { sito: 1, studio: 1, mcp: 1 };
   const YTDLP = 'Dal web sul nostro server, nell’app sul computer di chi la usa (yt-dlp).';
   const SRC = [
@@ -620,8 +620,10 @@
   }
   const srcHow = (s) => (s.k !== 'youtube' ? s.how : G.lab ? WAY[wayOf(G.lab.route)] : G.labErr === 'missing' ? WAY.diretta : s.how);
   // quello che è «in arrivo» diventa «sì» da solo con il primo lavoro
-  const srcWhere = (s) => (s.where.studio === 'soon' && srcNums(s.k).last ? { ...s.where, studio: 1 } : s.where);
-  const onWeb = (w) => w.sito === 1 || w.studio === 1;
+  // con la strada spenta YouTube va solo nell'app: sul sito, in Studio e dagli agenti è in pausa
+  const srcWhere = (s) => (s.k === 'youtube' && G.lab && wayOf(G.lab.route) === 'diretta' ? { ...s.where, sito: 'pausa', studio: 'pausa', mcp: 'pausa' }
+    : s.where.studio === 'soon' && srcNums(s.k).last ? { ...s.where, studio: 1 } : s.where);
+  const onWeb = (w) => w.sito === 1 || w.studio === 1, webNums = (w) => onWeb(w) || w.sito === 'pausa';
   function srcState(s) {
     const w = srcWhere(s);
     if (!onWeb(w) && w.studio !== 'soon') return w.app ? ['Solo app', 'no'] : ['Non si scarica', 'bad'];
@@ -635,7 +637,7 @@
       el('span', { class: 'gd-mname' }, srcLogo(s), el('span', null, el('b', null, s.name), el('small', null, s.links[0]))),
       el('span', { class: 'gd-mc', 'data-l': 'Come' }, srcHow(s)),
       el('span', { class: 'gd-mc', 'data-l': 'Dove' }, whereShort(w)),
-      el('span', { class: 'gd-mc', 'data-l': 'Dal web · ' + G.days + ' g' }, !onWeb(w) ? '—' : P.n ? num(P.n) + ' · ' + pct(P.ok, P.ok + P.failed) : '0'),
+      el('span', { class: 'gd-mc', 'data-l': 'Dal web · ' + G.days + ' g' }, !webNums(w) ? '—' : P.n ? num(P.n) + ' · ' + pct(P.ok, P.ok + P.failed) : '0'),
       el('span', { class: 'gd-mst' }, pill(lab, cls)),
       el('span', { class: 'gd-chev', 'aria-hidden': 'true' }));
   }
@@ -647,7 +649,7 @@
   }
   // dettagli di una fonte in una finestra: cosa accetta, come si scarica, dove si usa, numeri, ultimo errore, ultimi lavori
   function sourceSheet(s) {
-    const P = srcNums(s.k), [lab, cls] = srcState(s), w = srcWhere(s), web = onWeb(w);
+    const P = srcNums(s.k), [lab, cls] = srcState(s), w = srcWhere(s), web = webNums(w);
     const close = () => { bg.remove(); document.removeEventListener('keydown', esc); };
     const esc = (e) => { if (e.key === 'Escape') close(); };
     document.addEventListener('keydown', esc);
@@ -777,6 +779,10 @@
     if (!P.n) return ['Nessun lavoro', '', 'in ' + G.days + ' giorni'];
     if (!P.ok && !P.failed) return ['In corso', '', 'primo video'];
     if (!P.ok && P.failed >= 3) return ['Fermo', 'bad', 'ultimi ' + num(P.failed) + ' non riusciti'];
+    if (k === 'youtube') {   // chi non vede la strada: un video riuscito ogni tanto è un caso, contano gli ultimi
+      const js = (G.wc && G.wc.list || []).filter((j) => j.platform === k && (j.status === 'done' || j.status === 'failed')).slice(0, 6), ok = js.filter((j) => j.status === 'done').length;
+      if (ok * 2 < js.length) return ok ? ['Da guardare', 'wait', num(ok) + ' riusciti degli ultimi ' + num(js.length)] : ['Fermo', 'bad', 'ultimi ' + num(js.length) + ' non riusciti'];
+    }
     if (P.ok && (!P.last_fail || P.last_ok >= P.last_fail || P.ok / (P.ok + P.failed) >= 0.5)) return ['Funziona', 'ok', 'ultimo video ' + when(P.last_ok)];
     return ['Da guardare', 'wait', 'ultimo video non riuscito'];
   }
