@@ -588,8 +588,8 @@
     { k: 'twitch', name: 'Twitch', how: 'Nostro server', howL: YTDLP, links: ['twitch.tv/videos/… (la replica della live)'], where: { ...WEB, app: 1 },
       note: 'Clip e link del canale non vanno: chi incolla quelli legge come trovare la replica. Twitch cancella le repliche dopo 7–60 giorni.',
       limits: 'Da 2 minuti a 6 ore. Niente live in corso.' },
-    { k: 'kick', name: 'Kick', how: 'Nostro server', howL: YTDLP, links: ['kick.com/<canale>/videos/…'], where: { ...WEB, app: 1 },
-      note: 'Pronto sul web come Twitch. Clip e link del canale non vanno.', limits: 'Da 2 minuti a 6 ore. Niente live in corso.' },
+    { k: 'kick', name: 'Kick', how: 'Nostro server', howL: 'Dal web sul nostro server (yt-dlp).', links: ['kick.com/<canale>/videos/…'], where: { ...WEB, app: 0 },
+      note: 'Dal web va come Twitch. Nell’app no: Kick ha cambiato il suo sito e serve l’aggiornamento del programma che scarica i video. Clip e link del canale non vanno.', limits: 'Da 2 minuti a 6 ore. Niente live in corso.' },
     { k: 'drive', name: 'Google Drive', how: 'Link di Google', howL: 'Con il link di download di Google, sul nostro server e nell’app.',
       links: ['drive.google.com/file/d/…/view', 'open?id=…, uc?id=…, resourcekey'], where: { ...WEB, app: 'beta' },
       note: 'Dal 17 dicembre. Il file deve essere condiviso con «Chiunque abbia il link»; le cartelle non vanno. Se un file si scarica troppe volte, Google lo blocca per qualche ora.',
@@ -622,6 +622,8 @@
   // con la strada spenta YouTube va solo nell'app, dove scarica il computer di chi la usa: sul sito, in Studio e dagli agenti è in pausa
   const ytOff = (s) => s.k === 'youtube' && G.lab && wayOf(G.lab.route) === 'diretta';
   const srcHow = (s) => (s.k !== 'youtube' ? s.how : ytOff(s) ? PC : G.lab ? WAY[wayOf(G.lab.route)] : G.labErr === 'missing' ? WAY.diretta : s.how);
+  const srcHowL = (s) => (s.k !== 'youtube' ? s.howL : ytOff(s) ? 'Nell’app, sul computer di chi la usa (yt-dlp). Dal web è in pausa.'
+    : G.lab && wayOf(G.lab.route) === 'proxy' ? 'Dal web con il proxy, che si paga a GB. Nell’app sul computer di chi la usa (yt-dlp).' : s.howL);
   // quello che è «in arrivo» diventa «sì» da solo con il primo lavoro
   const srcWhere = (s) => (ytOff(s) ? { ...s.where, sito: 'pausa', studio: 'pausa', mcp: 'pausa' }
     : s.where.studio === 'soon' && srcNums(s.k).last ? { ...s.where, studio: 1 } : s.where);
@@ -664,9 +666,9 @@
         el('div', { class: 'gd-chips' }, ...WHERE.map(([k, l]) => el('span', { class: 'gd-chip' + (w[k] ? '' : ' off') }, l + ' · ' + (WSTATE[w[k]] || 'no')))),
         el('div', { class: 'gd-facts' },
           el('div', { class: 'gd-fact' }, el('span', null, 'Cosa accetta'), lines(s.links)),
-          el('div', { class: 'gd-fact' }, el('span', null, 'Come si scarica'), lines([s.howL])),
-          el('div', { class: 'gd-fact' }, el('span', null, 'Dal web · ' + G.days + ' g'), lines(!web ? [w.studio === 'soon' ? 'Non ancora' : 'Non passa dal web'] : [P.n ? num(P.n) + ' lavori · ' + pct(P.ok, P.ok + P.failed) + ' riusciti' : 'Nessun lavoro',
-            P.full ? num(P.ok_all) + ' riusciti da sempre' : 'ultimi 40 lavori'])),
+          el('div', { class: 'gd-fact' }, el('span', null, 'Come si scarica'), lines([srcHowL(s)])),
+          el('div', { class: 'gd-fact' }, el('span', null, 'Dal web · ' + G.days + ' g'), lines(!web ? [w.studio === 'soon' ? 'Non ancora' : 'Non passa dal web'] : [P.n ? num(P.n) + (P.n === 1 ? ' lavoro · ' : ' lavori · ') + pct(P.ok, P.ok + P.failed) + ' riusciti' : 'Nessun lavoro',
+            P.full ? num(P.ok_all) + (P.ok_all === 1 ? ' riuscito da sempre' : ' riusciti da sempre') : 'ultimi 40 lavori'])),
           el('div', { class: 'gd-fact' }, el('span', null, 'Ultimi'), lines(!web ? ['—'] : ['Riuscito · ' + (P.last_ok ? when(P.last_ok) : 'mai'), 'Non riuscito · ' + (P.last_fail ? when(P.last_fail) : 'mai')]))),
         s.limits ? el('p', { class: 'gd-srclim' }, s.limits) : null,
         web && P.last_err ? el('h3', { class: 'gd-h3' }, 'Ultimo errore che ha letto chi usa il sito') : null,
@@ -833,7 +835,8 @@
       if (n && n.ok) return ['Spento', 'wait', 'una prova è riuscita', 'Sul sito YouTube è spento, ma l’ultima prova dal nostro server è riuscita. Può essere un caso.'];
       const v = news(L, 'youtube', 'vidkraken');
       return ['Fermo', 'bad', 'blocca il nostro server', V.stop === 'video' ? 'Finiti i video compresi nel piano di Vid Kraken: ne serve uno più grande.'
-        : v && v.ok && !v.read ? 'Vid Kraken funziona: puoi aprirlo al team.' : v && v.why ? v.why + '.' : 'Prova un link qui sotto, poi aprilo al team.'];
+        : v && v.ok && !v.read ? (V.stop ? 'Vid Kraken funziona, ma adesso è in pausa: ' + (V.stop === 'quota' ? 'nel piano restano meno di ' + KEEP_GB : 'raggiunti i ' + num(lim.monthGb)) + ' GB.'
+          : 'Vid Kraken funziona: puoi aprirlo al team.') : v && v.why ? v.why + '.' : 'Prova un link qui sotto, poi aprilo al team.'];
     }
     if (n && n.ref) return [...REF, 'Il video di prova non c’è più: cambialo in «Controllo automatico».'];
     if (n && !n.ok) return ['Fermo', 'bad', n.why || 'dal ' + dayShort(n.since), (n.why || 'L’ultima prova non è riuscita') + '.'];
