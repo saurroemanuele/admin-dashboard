@@ -1,7 +1,7 @@
 // Sezione "Studio" (view `god`, perm `money`, dic 2026): il centro di NoonFrame Studio (V3) nel pannello, dal documento
 // "Admin Panel God". Schede: Anteprima (Studio vero, la pagina online di noonframe.com in una cornice, entrato con il tuo account
 // Google del pannello oppure come un visitatore),
-// Video, Foto, Audio, Musica, Clipping, Catalogo, Monitor, Pannelli (questa con il permesso `shop`).
+// Video, Foto, Audio, Musica, Clipping, Catalogo, Monitor, Novità («pannelli», novita.js; questa con il permesso `shop`).
 // Catalogo completo (16 dic 2026): tutti i modelli di fal che Studio potrà offrire sono in gen_models, spenti e nascosti
 // (migrazione 20261216040000_studio_catalogo_completo di VODcut, generata da tools/studio_catalogo.py). Quelli con
 // params.info.wired = false gen non li sa ancora usare: qui sono «Da collegare». params.info = produttore, chi lo fa girare, paese,
@@ -19,7 +19,7 @@
   'use strict';
   SUB.Studio = 'Modelli, prezzi, prove e pannelli di NoonFrame Studio.';
 
-  const TABS = [['anteprima', 'Anteprima'], ['video', 'Video'], ['foto', 'Foto'], ['audio', 'Audio'], ['musica', 'Musica'], ['clip', 'Clipping'], ['catalogo', 'Catalogo'], ['monitor', 'Monitor'], ['pannelli', 'Pannelli']];
+  const TABS = [['anteprima', 'Anteprima'], ['video', 'Video'], ['foto', 'Foto'], ['audio', 'Audio'], ['musica', 'Musica'], ['clip', 'Clipping'], ['catalogo', 'Catalogo'], ['monitor', 'Monitor'], ['pannelli', 'Novità']];
   const KIND = { video: ['video', 'video'], foto: ['image', 'immagini'], audio: ['audio', 'audio e voce'], musica: ['music', 'musica'] };
   const KIND_TABS = Object.keys(KIND);
   const KIND_WORD = { video: 'Video', image: 'Foto', audio: 'Audio', music: 'Musica' };
@@ -1149,6 +1149,7 @@
   function panePanels() {
     if (G.pOff) return offBox();
     const P = G.p; if (!P) return loading();
+    if (P.v >= 2 && window.NF_NOVITA) return NF_NOVITA.pane(P, { reload: async () => { try { await loadPanels(true); } catch (e) { toast(explain(e)); } paint(); }, paint: () => paint() });   // gestione completa (novita.js)
     const pub = !!P.contest_public;
     const list = (P.panels || []).slice().sort((a, b) => ((a.position || 0) - (b.position || 0)) || String(a.id).localeCompare(String(b.id)));
     const on = list.filter((p) => p.enabled), props = list.filter((p) => !p.enabled);
