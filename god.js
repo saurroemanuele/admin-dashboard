@@ -580,6 +580,7 @@
   const WSTATE = { 1: 'sì', beta: 'beta 1.7.10', soon: 'in arrivo', pausa: 'in pausa' };
   const WEB = { sito: 1, studio: 1, mcp: 1 };
   const YTDLP = 'Dal web sul nostro server, nell’app sul computer di chi la usa (yt-dlp).';
+  const PC = 'Dal computer';      // quello che va solo nell'app
   const SRC = [
     { k: 'youtube', name: 'YouTube', how: 'Vid Kraken', howL: 'Dal web con Vid Kraken, un servizio che si paga a GB. Nell’app sul computer di chi la usa (yt-dlp).', links: ['youtube.com/watch?v=…', 'youtu.be/…', '/live/…, /shorts/…'], where: { ...WEB, app: 1 },
       note: 'YouTube blocca il nostro server: dal web i video passano da Vid Kraken, quando è acceso. Nell’app scarica il computer di chi la usa.',
@@ -596,7 +597,7 @@
     { k: 'file', name: 'File caricato', how: 'Nessun link', howL: 'Nell’app il file si legge dal computer, senza caricarlo. Da Studio si carica.', links: ['un video del computer o del telefono'], where: { studio: 'soon', app: 1 },
       note: 'Il caricamento da Studio è in arrivo. Nell’app i file vanno già.', noteOn: 'Da Studio si carica dal computer o dal telefono. L’app lo legge dal computer, senza caricarlo.',
       limits: 'Dal web fino a 10 GB, da 2 minuti a 6 ore.' },
-    { k: 'altri', name: 'TikTok, Instagram e altri siti', how: 'Dal computer', howL: 'Nell’app, se yt-dlp sa aprire quel sito.', links: ['solo i siti che l’app sa aprire'], where: { app: 1 },
+    { k: 'altri', name: 'TikTok, Instagram e altri siti', how: PC, howL: 'Nell’app, se yt-dlp sa aprire quel sito.', links: ['solo i siti che l’app sa aprire'], where: { app: 1 },
       note: 'Solo nell’app e senza garanzie. Sul web no.' },
     { k: 'vimeo', name: 'Vimeo', how: '—', howL: 'Senza un account Vimeo non si entra.', links: ['vimeo.com/…'], where: {},
       note: 'Da agosto 2026 Vimeo vuole un account anche per i video pubblici: non si scarica né dal web né dall’app. Dalla 1.7.10 l’app lo dice chiaro.' },
@@ -618,10 +619,11 @@
     return { n: js.length, ok: js.filter((j) => j.status === 'done').length, failed: js.filter((j) => j.status === 'failed').length, last: js[0] ? js[0].created_at : null,
       last_ok: last('done'), last_fail: last('failed'), last_err: f ? f.error : null, full: false };
   }
-  const srcHow = (s) => (s.k !== 'youtube' ? s.how : G.lab ? WAY[wayOf(G.lab.route)] : G.labErr === 'missing' ? WAY.diretta : s.how);
+  // con la strada spenta YouTube va solo nell'app, dove scarica il computer di chi la usa: sul sito, in Studio e dagli agenti è in pausa
+  const ytOff = (s) => s.k === 'youtube' && G.lab && wayOf(G.lab.route) === 'diretta';
+  const srcHow = (s) => (s.k !== 'youtube' ? s.how : ytOff(s) ? PC : G.lab ? WAY[wayOf(G.lab.route)] : G.labErr === 'missing' ? WAY.diretta : s.how);
   // quello che è «in arrivo» diventa «sì» da solo con il primo lavoro
-  // con la strada spenta YouTube va solo nell'app: sul sito, in Studio e dagli agenti è in pausa
-  const srcWhere = (s) => (s.k === 'youtube' && G.lab && wayOf(G.lab.route) === 'diretta' ? { ...s.where, sito: 'pausa', studio: 'pausa', mcp: 'pausa' }
+  const srcWhere = (s) => (ytOff(s) ? { ...s.where, sito: 'pausa', studio: 'pausa', mcp: 'pausa' }
     : s.where.studio === 'soon' && srcNums(s.k).last ? { ...s.where, studio: 1 } : s.where);
   const onWeb = (w) => w.sito === 1 || w.studio === 1, webNums = (w) => onWeb(w) || w.sito === 'pausa';
   function srcState(s) {
@@ -774,17 +776,17 @@
 
   // ---- come va adesso ogni fonte: [parola, colore, due parole in più]
   function jobNow(k) {
-    const P = srcNums(k);
+    const P = srcNums(k), KO = ['Da guardare', 'wait', 'ultimo video non riuscito'];
     if (!P.last && !P.ok_all) return k === 'file' ? ['In arrivo', '', 'si caricherà da Studio'] : ['Mai usato', '', 'nessun video finora'];
     if (!P.n) return ['Nessun lavoro', '', 'in ' + G.days + ' giorni'];
     if (!P.ok && !P.failed) return ['In corso', '', 'primo video'];
     if (!P.ok && P.failed >= 3) return ['Fermo', 'bad', 'ultimi ' + num(P.failed) + ' non riusciti'];
-    if (k === 'youtube') {   // chi non vede la strada: un video riuscito ogni tanto è un caso, contano gli ultimi
+    if (k === 'youtube') {   // chi non vede la strada: un video riuscito ogni tanto è un caso, contano gli ultimi. «Fermo» solo da 3 non riusciti, come le altre fonti
       const js = (G.wc && G.wc.list || []).filter((j) => j.platform === k && (j.status === 'done' || j.status === 'failed')).slice(0, 6), ok = js.filter((j) => j.status === 'done').length;
-      if (ok * 2 < js.length) return ok ? ['Da guardare', 'wait', num(ok) + ' riusciti degli ultimi ' + num(js.length)] : ['Fermo', 'bad', 'ultimi ' + num(js.length) + ' non riusciti'];
+      if (ok * 2 < js.length) return ok ? ['Da guardare', 'wait', num(ok) + (ok === 1 ? ' riuscito' : ' riusciti') + ' degli ultimi ' + num(js.length)] : js.length < 3 ? KO : ['Fermo', 'bad', 'ultimi ' + num(js.length) + ' non riusciti'];
     }
     if (P.ok && (!P.last_fail || P.last_ok >= P.last_fail || P.ok / (P.ok + P.failed) >= 0.5)) return ['Funziona', 'ok', 'ultimo video ' + when(P.last_ok)];
-    return ['Da guardare', 'wait', 'ultimo video non riuscito'];
+    return KO;
   }
   // Ultima notizia su una strada: la prova più recente che dice qualcosa (un video privato non dice se la strada va); se il controllo
   // automatico trova solo video che non ci sono più, ref. Senza prove, la riga della salute. Una lettura riuscita (titolo e durata, stage
@@ -827,7 +829,7 @@
     }
     if (way === 'proxy' && (L.spend || {}).dl >= L.monthCap) return ['Fermo', 'bad', 'tetto del proxy', 'Il proxy ha raggiunto il tetto del mese: YouTube è fermo.'];
     if (way === 'diretta') {
-      // spento è spento: chi usa il sito riceve «in pausa» anche se una prova dal nostro server riesce
+      // spento è spento: la pagina clip ferma da sola i link di YouTube, anche se una prova dal nostro server riesce
       if (n && n.ok) return ['Spento', 'wait', 'una prova è riuscita', 'Sul sito YouTube è spento, ma l’ultima prova dal nostro server è riuscita. Può essere un caso.'];
       const v = news(L, 'youtube', 'vidkraken');
       return ['Fermo', 'bad', 'blocca il nostro server', V.stop === 'video' ? 'Finiti i video compresi nel piano di Vid Kraken: ne serve uno più grande.'
