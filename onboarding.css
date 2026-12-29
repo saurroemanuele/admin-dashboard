@@ -199,6 +199,7 @@ h3 .ob-sum { margin-left: 8px; }
 .ob-lg { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 12px; border-radius: 999px; background: var(--bg2); color: var(--text); font-size: 13px; }
 .ob-lg small { color: var(--ok); font-size: 12px; }
 .ob-lg.todo small { color: var(--wait); }
+.ob-trb { justify-self: start; }
 .ob-vers { display: grid; }
 .ob-ver { display: grid; grid-template-columns: 40px minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 10px 0; border-bottom: 1px solid var(--line); font-size: 13px; }
 .ob-ver:last-child { border-bottom: 0; }
@@ -240,3 +241,26 @@ h3 .ob-sum { margin-left: 8px; }
   .ob-abr { grid-template-columns: 22px 86px minmax(0, 1fr) 28px; gap: 8px; }
   .ob-fullx { right: 12px; bottom: calc(12px + env(safe-area-inset-bottom)); }
 }
+
+/* persone: un giro per riga, si apre e mostra domanda e risposta */
+.ob-tabs { justify-self: start; }
+.ob-pl { display: flex; flex-direction: column; }
+.ob-p + .ob-p { border-top: 1px solid var(--line); }
+.ob-pb { display: grid; gap: 3px; border-radius: 12px; width: 100%; padding: 12px 14px; border: 0; background: none; color: var(--text); font: inherit; text-align: left; cursor: pointer; min-width: 0; }
+.ob-pb:hover { background: var(--hover); }
+.ob-pb:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.ob-pt { display: flex; align-items: baseline; gap: 8px; min-width: 0; font-size: 14px; }
+.ob-pt b { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ob-pt small, .ob-ps { color: var(--text3); font-size: 12.5px; }
+.ob-pt small { flex: none; }
+.ob-ps { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ob-ps.ok { color: var(--ok); }
+.ob-ps.now { color: var(--accent); }
+.ob-pa { color: var(--text); opacity: .78; font-size: 13px; line-height: 1.45; overflow-wrap: anywhere; }
+.ob-pd { display: grid; gap: 12px; padding: 4px 14px 16px; }
+.ob-pd dl { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px 16px; margin: 0; font-size: 13.5px; line-height: 1.4; }
+.ob-pd dt { color: var(--text3); }
+.ob-pd dd { margin: 0; overflow-wrap: anywhere; }
+.ob-pd dd.no { color: var(--text3); }
+.ob-pd .btn, .ob-pmore { justify-self: start; }
+.ob-pmore { margin-top: 12px; }

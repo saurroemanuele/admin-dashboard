@@ -53,7 +53,7 @@
     d: null, off: false, err: '', draft: null, base: '', problems: [], dirty: false, saving: false, savingP: null, again: false, saveErr: '', conflict: false, saveT: 0,
     fase: pref('fase', ''), vid: {}, sel: {}, edit: null, det: {},
     st: null, stKey: '', stTried: '', stErr: '', stBusy: false, stSeq: 0, vst: null, vstErr: '',
-    days: 30, filters: [], pvlang: 'it', trlang: 'en',
+    days: 30, filters: [], pvlang: 'it', trlang: 'en', tab: pref('vista', 'domande'), pp: null, ppFlow: '', ppErr: '', ppOff: false, ppN: 40, ppOpen: new Set(),
   };
   const NEW = new WeakSet();   // scelte aggiunte adesso: il loro codice segue il testo finché la pagina resta aperta
 
@@ -198,6 +198,40 @@
       all.forEach(([node, fl, , it]) => LANGS.forEach(([l]) => { c[l][trState(node, fl, it, l)]++; }));
     });
     return c;
+  }
+
+  // ------------------------------------------------------------------ traduzioni con l'AI (funzione `trend`, op texts_translate, solo il proprietario)
+  // Riempie solo quello che manca o che è rimasto indietro: le traduzioni fatte a mano non si toccano. `get` ridà l'elenco dei testi
+  // (come trFields) anche alla fine, perché mentre l'AI lavora la bozza può cambiare.
+  const trPhase = (f) => ((f && f.varianti) || []).flatMap((v) => v.domande.flatMap(trFields).concat(v.fine ? trFine(v.fine) : []));
+  const trAll = () => keys().flatMap((k) => trPhase(fasi()[k]));
+  const trTodo = (list) => [...new Set(list.filter(([n, f, , it]) => String(it || '').trim() && LANGS.some(([l]) => trState(n, f, it, l) !== 'ok')).map((x) => x[3]))];
+  const TRERR = { auth: 'Accesso scaduto: rientra nel pannello.', no_perm: 'Le traduzioni con l’AI le fa partire solo il proprietario.', too_long: 'Un testo è troppo lungo.', net: 'Non riesco a raggiungere il server. Riprova.' };
+  async function trCall(texts, again) {
+    let res;
+    try { res = await sb.functions.invoke('trend', { body: { op: 'texts_translate', texts } }); } catch (e) { throw new Error('net'); }
+    if (!res.error) return res.data.i18n;
+    let code = '';
+    try { code = String((await res.error.context.json()).error || ''); } catch (e) { /* risposta senza JSON */ }
+    if (gateOf(code) && !again && await reauth(gateOf(code))) return trCall(texts, true);
+    throw new Error(gateOf(code) ? 'auth' : code);
+  }
+  async function trFill(get) {
+    const todo = trTodo(get()); if (!todo.length) return true;
+    const parts = []; for (let i = 0; i < todo.length; i += 25) parts.push(todo.slice(i, i + 25));
+    const got = new Map(); let err = '';
+    const one = async (t) => { const r = await trCall(t.map((x) => x.trim())); t.forEach((x, i) => got.set(x, (l) => r[l][i])); };
+    // la prima da sola: se serve il codice a 6 cifre si chiede una volta
+    try { await one(parts[0]); await Promise.all(parts.slice(1).map((t) => one(t).catch((e) => { err = err || e.message; }))); } catch (e) { err = e.message; }
+    get().forEach(([n, f, , it]) => { const tr = got.get(it); if (tr) LANGS.forEach(([l]) => { if (trState(n, f, it, l) !== 'ok') trSet(n, f, it, l, tr(l)); }); });
+    if (got.size) touch();
+    if (err) toast(TRERR[err] || 'La traduzione non è riuscita. Riprova tra poco.');
+    return !err;
+  }
+  function trBtn(get, done) {
+    if (!canEdit() || !trTodo(get()).length) return '';
+    const b = el('button', { class: 'btn sm ob-trb', type: 'button', onclick: async () => { b.disabled = true; b.textContent = 'Traduco…'; await trFill(get); done(); } }, 'Traduci con l’AI');
+    return b;
   }
 
   // ------------------------------------------------------------------ confronto bozza / online (per «Metti online» e per la registrazione)
@@ -418,8 +452,55 @@
     if (!force && O.edit && QE && QE.contains(document.activeElement)) return;
     if (O.edit && O.edit !== '__fine' && !dq(O.edit)) O.edit = null;
     LEFT.classList.toggle('ob-busy', !!O.stBusy && !O.edit);
-    if (O.edit) { QE = editor(); rc(LEFT, QE); } else { QE = null; rc(LEFT, ...listParts()); }
+    if (O.edit) { QE = editor(); rc(LEFT, QE); return; }
+    QE = null;
+    const people = O.tab === 'persone';
+    rc(LEFT, seg([['domande', 'Domande'], ['persone', 'Persone', O.pp && O.ppFlow === O.fase && O.pp.total ? num(O.pp.total) : '']], people ? 'persone' : 'domande', (t) => { O.tab = t; setPref('vista', t); paintLeft(true); }, 'Cosa vedere', 'ob-tabs'),
+      ...(people ? peopleParts() : listParts()));
   }
+
+  // ------------------------------------------------------------------ persone: un giro per riga, il più recente in cima, aggiornato ogni 10 secondi
+  // Nome ed email arrivano solo se il server li manda (permesso sugli utenti e giri dopo `onboarding_nomi`): altrimenti un numero.
+  let ppBusy = false;
+  async function fetchPeople() {
+    if (ppBusy) return;
+    ppBusy = true; const flow = O.fase, had = O.ppFlow === flow ? JSON.stringify((O.pp || {}).people) : null;
+    try {
+      const d = await sql('onboarding_rows', { op: 'people', flow, limit: O.ppN });
+      O.ppOff = !Array.isArray(d.people); O.pp = O.ppOff ? null : d; O.ppErr = '';
+    } catch (e) { O.ppErr = explain(e); if (O.ppFlow !== flow) O.pp = null; }
+    O.ppFlow = flow; ppBusy = false;
+    if (flow !== O.fase) return fetchPeople();
+    if (S.view === VIEW && O.tab === 'persone' && !O.edit && (had === null || had !== JSON.stringify((O.pp || {}).people) || O.ppErr)) paintLeft();
+  }
+  const peopleOn = () => S.view === VIEW && O.tab === 'persone' && !O.edit && !O.ppOff && LEFT && LEFT.isConnected;
+  setInterval(() => { if (peopleOn() && document.visibilityState === 'visible') fetchPeople(); }, 10e3);
+  const DEV = { pc: 'Computer', tablet: 'Tablet', tel: 'Telefono' };
+  const ansText = (a) => (a.skip ? 'Saltata' : a.wait ? 'Non ha risposto' : a.v.join(', ') + (a.other ? ': ' + a.other : ''));
+  function peopleParts() {
+    if (O.ppOff) return [el('div', { class: 'ob-empty' }, el('b', null, 'Elenco non ancora attivo'), hint('Manca il file SQL 16.'))];
+    if (O.ppFlow !== O.fase || (!O.pp && !O.ppErr)) { fetchPeople(); return [el('div', { class: 'loading' }, 'Caricamento…')]; }
+    if (!O.pp) return [el('div', { class: 'err' }, O.ppErr)];
+    const list = O.pp.people, tot = O.pp.total;
+    if (!list.length) return [el('div', { class: 'ob-empty' }, el('b', null, 'Ancora nessuno'), hint('Chi inizia le domande compare qui da solo.'))];
+    return [el('div', { class: 'ob-list ob-pl' }, ...list.map((x, i) => {
+      const open = O.ppOpen.has(x.id), w = x.who, given = x.answers.filter((a) => !a.wait && !a.skip), now = !x.done && Date.now() - Date.parse(x.last) < 3 * 60e3;
+      const last = x.answers[x.answers.length - 1];
+      const name = w ? w.name || w.email : 'Persona ' + num(tot - i);
+      const state = x.done ? 'Ha finito' : now ? 'Sta rispondendo' : 'Si è fermata a «' + noQ(last ? last.t || last.q : 'inizio') + '»';
+      const toggle = () => { if (open) O.ppOpen.delete(x.id); else O.ppOpen.add(x.id); paintLeft(true); const b = LEFT.querySelector('[data-pp="' + x.id + '"]'); if (b) b.focus({ preventScroll: true }); };
+      return el('div', { class: 'ob-p' + (open ? ' on' : '') },
+        el('button', { class: 'ob-pb', type: 'button', 'data-pp': x.id, 'aria-expanded': String(open), onclick: toggle },
+          el('span', { class: 'ob-pt' }, el('b', null, name), x.team ? el('small', null, 'team') : null, el('span', { class: 'ob-sp' }), el('small', null, when(x.at))),
+          el('span', { class: 'ob-ps' + (x.done ? ' ok' : now ? ' now' : '') }, state),
+          open || !given.length ? null : el('span', { class: 'ob-pa' }, given.map(ansText).join(' · '))),
+        open ? el('div', { class: 'ob-pd' },
+          el('dl', null, ...x.answers.flatMap((a) => [el('dt', null, String(a.t || a.q).replace(/[,\s]*\{nome\}/g, '')), el('dd', { class: a.skip || a.wait ? 'no' : '' }, ansText(a))])),
+          el('p', { class: 'ob-hint' }, [w ? w.email : null, DEV[x.device], label(PV_LANGS, x.lang), x.ms ? 'in ' + (x.ms < 90e3 ? Math.round(x.ms / 1000) + ' secondi' : Math.round(x.ms / 60e3) + ' minuti') : null, x.ref ? 'dal link di ' + x.ref : null, x.variant ? 'variante ' + x.variant : null].filter(Boolean).join(' · ')),
+          w && CAN('users') ? el('button', { class: 'btn sm', type: 'button', onclick: () => openUser(w.id) }, 'Apri la scheda') : null) : null);
+    })), tot > list.length ? el('button', { class: 'btn sm ob-pmore', type: 'button', disabled: O.ppN >= 200, onclick: () => { O.ppN = Math.min(200, O.ppN + 40); O.ppFlow = ''; fetchPeople(); } }, O.ppN >= 200 ? 'Vedi le ultime 200' : 'Mostra altre') : null].filter(Boolean);
+  }
+
   function listParts() {
     const f = F(), v = V(), vs = f.varianti || [], ed = canEdit();
     const sel = curSel(), st = statsOn() ? O.st : null, fun = (st && st.funnel) || {}, K = (st && st.kpi) || {};
@@ -665,7 +746,7 @@
         }, { 'aria-label': lbl + ' in ' + label(LANGS, O.trlang).toLowerCase(), placeholder: s === 'vecchia' && cur ? 'Era: ' + cur[1] : '' }),
         stEl);
     });
-    const box = det('tr', 'Altre lingue', sumTxt, [seg(LANGS, O.trlang, (l) => { O.trlang = l; box.replaceWith(trEditor(list)); }, 'Lingua', 'ob-mini'), ...rows], 'ob-trd');
+    const box = det('tr', 'Altre lingue', sumTxt, [seg(LANGS, O.trlang, (l) => { O.trlang = l; box.replaceWith(trEditor(list)); }, 'Lingua', 'ob-mini'), trBtn(() => list.map(([n, f, b]) => [n, f, b, itOf(n, f)]), () => { if (box.isConnected) box.replaceWith(trEditor(list.map(([n, f, b]) => [n, f, b, itOf(n, f)]))); }), ...rows], 'ob-trd');
     return box;
   }
   function fineEditor(box, fs, v) {
@@ -941,8 +1022,13 @@
     const set = (k, val) => { f[k] = val; touch(); };
     const sel = (list, cur, k) => el('select', { class: 'search ob-in', disabled: !ed, onchange: (e) => set(k, e.target.value) }, ...list.map(([x, l]) => el('option', { value: x, selected: cur === x }, l)));
     const swap = (k) => (e) => { f[k] = f[k] === false; touch(); e.currentTarget.setAttribute('aria-checked', String(f[k] !== false)); };
-    const c = trCount(f);
-    const langs = LANGS.map(([l, n]) => { const x = c[l]; const todo = x.manca + x.vecchia; return el('span', { class: 'ob-lg' + (todo ? ' todo' : '') }, n, el('small', null, todo ? todo + ' da fare' : 'fatte')); });
+    const trs = el('div', { class: 'ob-fld' });
+    const drawTrs = () => {
+      const c = trCount(f);
+      rc(trs, el('span', null, 'Traduzioni'),
+        el('div', { class: 'ob-lgs' }, ...LANGS.map(([l, n]) => { const todo = c[l].manca + c[l].vecchia; return el('span', { class: 'ob-lg' + (todo ? ' todo' : '') }, n, el('small', null, todo ? todo + ' da fare' : 'fatte')); }), trBtn(() => trPhase(f), drawTrs)));
+    };
+    drawTrs();
     w.box.append(w.top('Impostazioni · ' + (f.nome || O.fase)),
       el('fieldset', { class: 'ob-set', disabled: !ed },
         field('Nome', inp(f.nome, 40, (e) => { f.nome = e.target.value; touch(); })),
@@ -952,7 +1038,7 @@
           tgl(f.saltabile !== false, 'Si può saltare ogni domanda', null, swap('saltabile')),
           tgl(f.prima === 'prossimo', 'Chi c’era già prima la vede al prossimo accesso', null, (e) => { f.prima = f.prima === 'prossimo' ? 'no' : 'prossimo'; touch(); e.currentTarget.setAttribute('aria-checked', String(f.prima === 'prossimo')); }),
           tgl(f.ripeti === 'nuova', 'Quando cambi le domande, chi non l’ha finita la rivede', null, (e) => { f.ripeti = f.ripeti === 'nuova' ? 'mai' : 'nuova'; touch(); e.currentTarget.setAttribute('aria-checked', String(f.ripeti === 'nuova')); })),
-        el('div', { class: 'ob-fld' }, el('span', null, 'Traduzioni'), el('div', { class: 'ob-lgs' }, ...langs))),
+        trs),
       w.foot(ed && keys().length > 1 ? el('button', { class: 'btn bad', type: 'button', onclick: () => { w.close(); removePhase(); } }, 'Togli la fase') : null,
         el('span', { class: 'ob-sp' }), el('button', { class: 'btn primary', type: 'button', onclick: w.close }, 'Fatto')));
   }
@@ -1028,18 +1114,25 @@
     if (O.problems.length) { openProblems(); return; }
     const ch = changes();
     if (!ch.length) { toast('Niente da mettere online'); return; }
-    const stale = keys().reduce((a, k) => { const c = trCount(fasi()[k]); return a + LANGS.reduce((b, [l]) => b + c[l].vecchia, 0); }, 0);
+    const todo = trTodo(trAll()).length;
     const w = win('Metti online');
     const noteIn = el('textarea', { class: 'note', maxlength: '300', rows: '2', placeholder: 'Cosa cambia (facoltativo)', 'aria-label': 'Nota della versione' });
     const ok = el('button', { class: 'btn primary', type: 'button', onclick: go }, 'Metti online');
     w.box.append(w.top('Mettere online la v' + ((O.d.version || 0) + 1) + '?'),
       el('ul', { class: 'ob-ul' }, ...ch.slice(0, 12).map((c) => el('li', null, c)), ch.length > 12 ? el('li', null, 'e altre ' + (ch.length - 12)) : null),
       hint('Si vede subito in Studio. Chi è a metà finisce con le domande di prima.'),
-      stale ? el('div', { class: 'ob-warn' }, stale + (stale === 1 ? ' traduzione da rifare' : ' traduzioni da rifare') + ': in quelle lingue si vede l’inglese.') : '',
+      todo ? hint('Le traduzioni che mancano le fa l’AI adesso.') : '',
       noteIn,
       w.foot(el('button', { class: 'btn', type: 'button', onclick: w.close }, 'Annulla'), ok));
     async function go() {
       ok.disabled = true;
+      if (todo) {
+        ok.textContent = 'Traduco…';
+        const done = await trFill(trAll);
+        if (!done && !(await askOk('Dove manca la traduzione si legge l’inglese o l’italiano.', { title: 'Mettere online lo stesso?', ok: 'Metti online' }))) { ok.disabled = false; ok.textContent = 'Metti online'; return; }
+        if (!(await saveNow())) { w.close(); toast('La bozza non si è salvata: riprova'); return; }
+        ok.textContent = 'Metti online';
+      }
       try {
         const r = await sql('onboarding_publish', { base: O.base, note: noteIn.value.trim(), changes: ch.slice(0, 50) });
         O.base = r.base; O.draft = clone(r.online); O.dirty = false;
