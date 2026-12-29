@@ -34,6 +34,35 @@
 .ob-fchip button { width: 24px; height: 24px; border: 0; border-radius: 50%; background: none; color: var(--text2); font-size: 15px; line-height: 1; }
 .ob-fchip button:hover { background: var(--hover); color: var(--text); }
 
+/* in cima: la risposta più scelta di ogni domanda, una colonna per percorso online (--n colonne, --g lo spazio fra loro) */
+.ob-cmp { --g: 44px; margin-top: 20px; border: 1px solid var(--line); border-radius: 16px; background: var(--bg); }
+.ob-cmp[hidden] { display: none; }
+.ob-cr { display: grid; grid-template-columns: minmax(0, 1fr) repeat(var(--n, 1), minmax(0, 1fr)); column-gap: var(--g); align-items: center; padding: 7px 20px; border-top: 1px solid var(--line); }
+.ob-cr:last-child { border-radius: 0 0 15px 15px; }
+.ob-ch { position: sticky; top: 0; z-index: 2; padding: 13px 20px 12px; border: 0; border-bottom: 1px solid var(--line); border-radius: 15px 15px 0 0; background: var(--bg); }
+.ob-ch + .ob-cr { border-top: 0; }
+.ob-ch:last-child { border-bottom: 0; border-radius: 15px; }
+.ob-ch b { display: block; color: var(--text); font-size: 15px; font-weight: 600; line-height: 1.35; }
+.ob-cr small { display: block; color: var(--text3); font-size: 12.5px; line-height: 1.45; font-variant-numeric: tabular-nums; }
+.ob-ch small.bad { color: var(--wait); }
+.ob-cq { min-width: 0; color: var(--text2); font-size: 13.5px; line-height: 1.4; }
+.ob-cq > span { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 6px; }
+.ob-cq > span + span { margin-top: 3px; }
+.ob-cq > span b { color: var(--text3); font-weight: 600; }
+.ob-cc { position: relative; min-width: 0; }
+.ob-cr.same .ob-cc, .ob-cr.diff .ob-cc { align-self: start; }   /* una risposta su due righe non sposta quella accanto */
+.ob-c1, .ob-c2 { display: grid; grid-template-columns: 46px minmax(0, 1fr); gap: 6px; align-items: baseline; overflow-wrap: break-word; font-variant-numeric: tabular-nums; }
+.ob-c1 { color: var(--text); font-size: 15px; font-weight: 600; line-height: 1.35; }
+.ob-c1 b { font-weight: inherit; }
+.ob-c2, .ob-c0 { color: var(--text3); font-size: 12.5px; font-weight: 400; line-height: 1.45; }
+.ob-c2 b { font-weight: 400; }
+/* fra le due colonne: uguale, oppure diverso (e allora la riga è blu) */
+.ob-ce { position: absolute; left: calc(var(--g) * -1); top: 0; width: var(--g); color: var(--text3); font-size: 15px; font-style: normal; font-weight: 500; line-height: 1.35; text-align: center; }
+.ob-cr.diff { background: var(--accent-soft); }
+.ob-cr.diff + .ob-cr.diff { border-top-color: color-mix(in srgb, var(--accent) 14%, transparent); }
+.ob-cr.diff .ob-c1, .ob-cr.diff .ob-ce { color: var(--accent-ink); }
+.ob-cv { margin: 0; padding: 14px 20px 16px; color: var(--text3); font-size: 13.5px; }
+
 /* due colonne: domande a sinistra, anteprima a destra */
 .ob-grid { display: grid; grid-template-columns: minmax(0, 1fr) 400px; gap: 32px; align-items: start; margin-top: 26px; }
 .ob-left { display: grid; gap: 12px; align-content: start; min-width: 0; }
@@ -211,6 +240,7 @@ h3 .ob-sum { margin-left: 8px; }
 }
 @media (max-width: 1180px) {
   .ob-grid { grid-template-columns: minmax(0, 1fr) 360px; gap: 24px; }
+  .ob-cmp { --g: 34px; }
 }
 @media (max-width: 900px) {
   .ob-main { display: block; overflow: visible; }
@@ -240,6 +270,33 @@ h3 .ob-sum { margin-left: 8px; }
   .ob-trr > .ob-in { grid-column: 1 / -1; grid-row: 2; }
   .ob-abr { grid-template-columns: 22px 86px minmax(0, 1fr) 28px; gap: 8px; }
   .ob-fullx { right: 12px; bottom: calc(12px + env(safe-area-inset-bottom)); }
+}
+/* telefono: la domanda sopra, i percorsi sotto uno accanto all'altro; scorrendo restano in alto solo i loro nomi */
+@media (max-width: 900px) {
+  .ob-ch { top: calc(56px + env(safe-area-inset-top)); }
+}
+@media (max-width: 760px) {
+  .ob-cmp { --g: 26px; }
+  .ob-cr { grid-template-columns: repeat(var(--n, 1), minmax(0, 1fr)); row-gap: 5px; align-items: start; padding: 11px 14px 12px; }
+  .ob-ch { top: calc(56px + env(safe-area-inset-top) - 33px); row-gap: 10px; padding: 12px 14px 10px; }
+  .ob-cq { grid-column: 1 / -1; font-size: 13px; }
+  .ob-ch .ob-cq { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 12px; }
+  .ob-c1, .ob-c2 { display: block; }
+  .ob-c1 b, .ob-c2 b { margin-right: 2px; }
+  .ob-cv { padding: 12px 14px 14px; }
+  /* tre o quattro percorsi: uno sotto l'altro, con la lettera davanti */
+  .ob-cmp.many .ob-cr { grid-template-columns: minmax(0, 1fr); }
+  .ob-cmp.many .ob-cc { padding-left: 22px; }
+  .ob-cmp.many .ob-cc[data-v]::before { content: attr(data-v); position: absolute; left: 0; top: 2px; color: var(--text3); font-size: 12.5px; font-weight: 600; line-height: 1.45; }
+  .ob-cmp.many .ob-ch { position: static; }
+  .ob-cmp.many .ob-ch .ob-cc { display: flex; gap: 8px; align-items: baseline; padding-left: 0; }
+}
+/* 320 px: percentuale e risposta sulla stessa riga, i tre numeri uno accanto all'altro */
+@media (max-width: 340px) {
+  .ob-cmp { --g: 22px; }
+  .ob-c1 { font-size: 14px; }
+  .ob-nums { align-items: flex-start; gap: 10px 18px; }
+  .ob-num { max-width: 84px; }
 }
 
 /* persone: un giro per riga, si apre e mostra domanda e risposta */

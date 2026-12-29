@@ -37,7 +37,7 @@ let READY = false;
 // La cache si cancella quando esci, quando la sessione non c'e' piu' e quando l'account non e' nel team.
 const CACHE_TTL = 30 * 60e3;
 const CACHE_MAX = 24 * 3600e3;   // dati sul dispositivo: dopo 24 ore non si mostrano più, si rileggono dal server
-let CACHE_NS = '', FRESH = 0, cacheStale = false, cacheOldest = 0, dataAt = 0;
+let CACHE_NS = '', FRESH = 0, OPENING = 0, cacheStale = false, cacheOldest = 0, dataAt = 0;
 const NFC = (() => {
   let dbp = null;
   const db = () => dbp || (dbp = new Promise((res, rej) => {
@@ -62,10 +62,13 @@ function cacheKind(fn, arg) {
   if (fn === 'credits') return arg && arg.op === 'get' ? 'pass' : 'write';
   return CACHE_READ.has(fn) ? 'read' : CACHE_PASS.has(fn) ? 'pass' : 'write';
 }
-async function cacheGet(key) {   // dato salvato (anche se vecchio: in quel caso si aggiorna in sottofondo)
+// Un dato di più di 30 minuti si mostra solo aprendo una pagina, perché subito dopo load() lo aggiorna in sottofondo. Quello che si chiede
+// con un tocco (un altro periodo, un'altra vista) non lo aggiornerebbe nessuno e resterebbe fermo fino a 24 ore: va al server
+async function cacheGet(key) {
   if (!key || FRESH) return null;
+  const opening = OPENING > 0;   // si guarda adesso: finita la lettura dal dispositivo la pagina potrebbe essere già aperta
   const c = await NFC.get(key);
-  if (!c || c.v === undefined || !(Date.now() - c.at < CACHE_MAX)) return null;
+  if (!c || c.v === undefined || !(Date.now() - c.at < (opening ? CACHE_MAX : CACHE_TTL))) return null;
   if (Date.now() - c.at >= CACHE_TTL) cacheStale = true;
   cacheOldest = cacheOldest ? Math.min(cacheOldest, c.at) : c.at;
   return c;
@@ -242,6 +245,7 @@ async function load(view, force) {
   if (!READY) return;
   if (force) FRESH++;
   cacheStale = false; cacheOldest = 0;
+  OPENING++;
   try {
     if (view === 'overview' || (force && CAN('reports')) || !S.ov) { S.ov = await sql('overview'); }
     if (view === 'today' && (force || !S.today)) S.today = await sql('today', { period: S.tper || 'today' });
@@ -260,6 +264,7 @@ async function load(view, force) {
     dataAt = force ? Date.now() : cacheOldest ? (dataAt ? Math.min(dataAt, cacheOldest) : cacheOldest) : (dataAt || Date.now());
     S.err = null; lastLoad = new Date(dataAt);
   } catch (e) { S.err = explain(e); }
+  OPENING--;
   if (!force && cacheStale && !S.err) setTimeout(() => load(view, true), 400);   // dati della cache con piu' di 30 minuti: si aggiornano
   const n = S.ov ? S.ov.reports_new : 0;
   const bd = $('#badge'); bd.hidden = !n; bd.textContent = n;

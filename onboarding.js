@@ -2,7 +2,9 @@
 // 21 dic 2026, Emanuele: «rendiamo tutto dinamico anche nel pannello admin» (funnel delle domande, cosa rispondono, dove si
 // fermano, test A/B). La sera stessa, rifatta più semplice («tante scritte inutili», «molto complessa tutta la scheda»):
 // una pagina sola per fase, senza schede.
-//  - In alto le fasi, una riga su quando parte, i tre numeri (iniziano, finiscono, pagano o restano).
+//  - In alto le fasi, una riga su quando parte, poi le risposte più scelte: una riga per domanda e una colonna per percorso online
+//    (A e B accanto, «=» se vince la stessa, riga blu se cambia). Sotto, i tre numeri del percorso aperto (iniziano, finiscono,
+//    pagano o restano).
 //  - A sinistra le domande: quante persone la vedono e quante si fermano lì. Tocchi una domanda: le sue risposte (un tocco su
 //    una risposta filtra tutta la pagina, al massimo 8 filtri) e le risposte scritte in «Altro». «Modifica» apre la domanda al
 //    posto dell'elenco; le opzioni rare stanno chiuse in «Altre opzioni» e «Altre lingue».
@@ -12,7 +14,7 @@
 //  - Menu «⋯»: Test A/B (quote, note, risultati, «Tieni solo questa»), Impostazioni della fase, Versioni, Nuova fase,
 //    Scarica CSV, Scarta le modifiche.
 // Dati: migrazione 20261221120000_studio_onboarding di VODcut (contratto tools/onboarding/CONTRATTO.md). Rotte `onboarding`
-// (CACHE_PASS), `onboarding_stats` (CACHE_READ), `onboarding_rows` (CACHE_PASS), `onboarding_save` (op draft con `base`,
+// (CACHE_PASS), `onboarding_stats` (sempre dal server, vedi ask()), `onboarding_rows` (CACHE_PASS), `onboarding_save` (op draft con `base`,
 // errore draft_changed; discard; restore), `onboarding_publish`. I gruppi sotto le 5 persone arrivano coperti (null = «<5»).
 // Testi delle persone e del database: sempre con el() (nodi di testo).
 (function () {
@@ -52,7 +54,6 @@
   const O = S.ob = {
     d: null, off: false, err: '', draft: null, base: '', problems: [], dirty: false, saving: false, savingP: null, again: false, saveErr: '', conflict: false, saveT: 0,
     fase: pref('fase', ''), vid: {}, sel: {}, edit: null, det: {},
-    st: null, stKey: '', stTried: '', stErr: '', stBusy: false, stSeq: 0, vst: null, vstErr: '',
     days: 30, filters: [], pvlang: 'it', trlang: 'en', tab: pref('vista', 'domande'), pp: null, ppFlow: '', ppErr: '', ppOff: false, ppN: 40, ppOpen: new Set(),
   };
   const NEW = new WeakSet();   // scelte aggiunte adesso: il loro codice segue il testo finché la pagina resta aperta
@@ -246,7 +247,7 @@
       const av = a.varianti || [], bv = b.varianti || [], many = av.length > 1 || bv.length > 1;
       bv.forEach((vb) => {
         const va = av.find((x) => x.id === vb.id), pre = many ? n + ' · ' + vb.id : n;
-        if (!va) { out.push(n + ': nuova variante ' + vb.id); return; }
+        if (!va) { out.push(n + ': nuovo percorso ' + vb.id); return; }
         if (va.quota !== vb.quota || (va.nota || '') !== (vb.nota || '')) out.push(pre + ': quota o nota');
         if (stab(va.fine) !== stab(vb.fine)) out.push(pre + ': la fine');
         vb.domande.forEach((d, i) => {
@@ -257,7 +258,7 @@
         });
         va.domande.forEach((o) => { if (!vb.domande.find((x) => x.id === o.id)) out.push(pre + ': tolta «' + o.titolo + '»'); });
       });
-      av.forEach((va) => { if (!bv.find((x) => x.id === va.id)) out.push(n + ': tolta la variante ' + va.id); });
+      av.forEach((va) => { if (!bv.find((x) => x.id === va.id)) out.push(n + ': tolto il percorso ' + va.id); });
     }
     for (const k of Object.keys(A)) if (!B[k]) out.push('Tolta la fase «' + (A[k].nome || k) + '»');
     return out;
@@ -283,21 +284,39 @@
     if (O.filters.length) a.filters = O.filters.map((f) => ({ q: f.q, v: f.v }));
     return a;
   };
-  async function fetchStats() {
-    if (!O.fase || !FO() || !varOnline()) { O.st = null; O.stKey = ''; O.stErr = ''; return; }
-    const a = statArgs(), k = JSON.stringify(a), my = ++O.stSeq;
-    O.stTried = k;
-    try { const r = await sql('onboarding_stats', a); if (my === O.stSeq) { O.st = r || {}; O.stKey = k; O.stErr = ''; } }
-    catch (e) { if (my !== O.stSeq) return; if (isOff(e)) O.off = true; else O.stErr = explain(e); }
+  // I numeri arrivano sempre dal server, mai dalla copia salvata nel browser: qui si confrontano due percorsi, e se uno dei due numeri è di
+  // qualche ora prima sembra che la metà delle persone manchi. L'ultima risposta resta in memoria: si disegna subito, la nuova segue.
+  const MEM = new Map();   // richiesta → { v: numeri, at: quando, err, p: richiesta in corso }
+  const statOf = (a) => MEM.get(JSON.stringify(a)) || {};
+  function ask(a) {
+    const k = JSON.stringify(a), c = MEM.get(k) || {};
+    MEM.set(k, c);
+    if (c.p) return c.p;
+    FRESH++;   // app.js lo guarda appena parte la chiamata: acceso, la copia salvata si salta
+    const p = sql('onboarding_stats', a);
+    FRESH--;
+    c.p = p.then((v) => { c.v = v || {}; c.at = Date.now(); c.err = ''; }, (e) => { if (isOff(e)) O.off = true; c.err = explain(e); }).then(() => { c.p = null; });
+    return c.p;
   }
-  // filtri o periodo cambiati: si tengono i numeri di prima (più chiari) finché arrivano quelli nuovi
-  async function refreshStats() {
-    O.stBusy = true; paintNums(); paintLeft();
-    await fetchStats();
-    O.stBusy = false;
-    if (S.view === VIEW) { paintNums(); paintLeft(); }
+  // quello che è a schermo: una richiesta per percorso online (il riquadro in cima) più i numeri del percorso aperto con i suoi filtri
+  const colArgs = () => { const vs = (FO() || {}).varianti || []; return vs.map((v) => Object.assign({ flow: O.fase, days: O.days }, vs.length > 1 ? { variant: v.id } : null)); };
+  const wanted = () => [...new Map(colArgs().concat(FO() && varOnline() ? [statArgs()] : []).map((a) => [JSON.stringify(a), a])).values()];
+  const fetchStats = () => Promise.all(wanted().map(ask));
+  const unasked = () => wanted().some((a) => { const c = statOf(a); return !c.v && !c.p && !c.err; });   // fase o percorso aperto cambiati da una finestra
+  const due = (c) => !!c.p && (!c.v || Date.now() - c.at > 60e3);   // in arrivo: a schermo resta quello di prima, più chiaro
+  const lost = (c) => !!c.err && !(Date.now() - c.at < 90e3);        // il server non risponde da un po': i numeri vecchi si dicono vecchi
+  // si ridisegna solo se cambia qualcosa. `auto`: il giro da solo, che non tocca niente finché non arrivano i numeri nuovi
+  async function refreshStats(auto) {
+    const l = wanted(), p = Promise.all(l.map(ask));
+    if (!auto) paintStats();
+    const sig = () => JSON.stringify(l.map((a) => { const c = statOf(a); return [c.v && Object.assign({}, c.v, { at: 0 }), due(c), lost(c)]; })), was = sig();
+    await p;
+    if (was !== sig() || document.querySelector('.ob .ob-busy')) paintStats();
   }
-  const statsOn = () => !!(O.st && FO() && varOnline() && O.stKey === JSON.stringify(statArgs()));
+  // da soli ogni 30 secondi, e subito quando si torna sulla pagina
+  const statsLive = () => S.view === VIEW && document.visibilityState === 'visible' && !!CMP && CMP.isConnected && !!FO();
+  setInterval(() => { if (statsLive()) refreshStats(true); }, 30e3);
+  document.addEventListener('visibilitychange', () => { if (statsLive()) refreshStats(wanted().every((a) => Date.now() - (statOf(a).at || 0) < 60e3)); });
 
   // ------------------------------------------------------------------ salvataggio della bozza (da solo, poco dopo l'ultima modifica)
   function touch() {
@@ -338,7 +357,7 @@
   }
 
   // ------------------------------------------------------------------ disegno
-  let MAIN = null, STATE = null, SLOT = null, BODY = null, TOP = null, NUMS = null, LEFT = null, PV = null, QE = null, PAINTED = '';
+  let MAIN = null, STATE = null, SLOT = null, BODY = null, TOP = null, CMP = null, NUMS = null, LEFT = null, PV = null, QE = null, PAINTED = '';
   let PVF = null, PVB = null, pvRO = null, pvT = 0, FULL = null, MENU = null, MENUB = null;
   const frames = new Map();       // cornici dell'anteprima → pronta
   const lastSent = new WeakMap(); // cornice → ultimo messaggio (un aggiornamento dei dati uguale non la riporta all'inizio)
@@ -347,7 +366,7 @@
     if (S.view !== VIEW || !MAIN) return;
     // dati ricaricati: niente anteprima rifatta (si ricaricherebbe) né campo in cui si scrive perso
     if (PAINTED && PAINTED === O.fase && BODY && MAIN.contains(BODY) && LEFT && LEFT.isConnected && O.draft && !O.off && F()) {
-      paintState(); paintSlot(); paintTop(); paintNums(); paintLeft(); schedulePv();
+      paintState(); paintSlot(); paintTop(); paintCmp(); paintNums(); paintLeft(); schedulePv();
       return;
     }
     STATE = el('div', { class: 'ob-state' });
@@ -357,19 +376,20 @@
     paintState(); paintSlot(); paintBody();
   }
   function paintBody() {
-    PAINTED = ''; TOP = NUMS = LEFT = PV = QE = null;
+    PAINTED = ''; TOP = CMP = NUMS = LEFT = PV = QE = null;
     if (pvRO) { pvRO.disconnect(); pvRO = null; }
     if (O.err && !O.d) { rc(BODY, el('div', { class: 'ob-wrap' }, el('div', { class: 'err' }, O.err))); return; }
     if (O.off) { rc(BODY, el('div', { class: 'ob-wrap' }, offBox())); return; }
     if (!O.d || !O.draft) { rc(BODY, el('div', { class: 'loading' }, 'Caricamento…')); return; }
     if (!F()) { rc(BODY, el('div', { class: 'ob-wrap' }, el('div', { class: 'ob-empty' }, el('b', null, 'Nessuna fase nella bozza')))); return; }
     TOP = el('div', { class: 'ob-top' });
+    CMP = el('div', { class: 'ob-cmp', role: 'table', 'aria-label': 'Risposte più scelte' });
     NUMS = el('div', { class: 'ob-nums' });
     LEFT = el('div', { class: 'ob-left' });
     PV = el('aside', { class: 'ob-pv', 'aria-label': 'Anteprima' });
-    rc(BODY, el('div', { class: 'ob-wrap' }, TOP, NUMS, el('div', { class: 'ob-grid' }, LEFT, PV)));
+    rc(BODY, el('div', { class: 'ob-wrap' }, TOP, CMP, NUMS, el('div', { class: 'ob-grid' }, LEFT, PV)));
     PAINTED = O.fase;
-    paintTop(); paintNums(); paintLeft(true); buildPv();
+    paintTop(); paintCmp(); paintNums(); paintLeft(true); buildPv();
   }
   function paintState() {
     if (!STATE || !STATE.isConnected) return;
@@ -410,39 +430,130 @@
     if (!TOP || !TOP.isConnected) return;
     const f = F(); if (!f) return;
     const runs = (O.d && O.d.runs) || {}, fo = FO();
+    // il numero accanto alla fase (ultimi 30 giorni) si legge con la configurazione: qui non resta indietro rispetto ai percorsi sotto
+    const sum = O.days === 30 ? colArgs().reduce((t, a) => t + (((statOf(a).v || {}).kpi || {}).n || 0), 0) : 0;
     const ph = seg(keys().map((k) => {
-      const x = fasi()[k], r = runs[k];
-      return [k, x.nome || k, x.attiva === false ? 'spenta' : r && r.n ? num(r.n) : r && r.n === null ? '<5' : ''];
+      const x = fasi()[k], r = runs[k] || {}, n = k === O.fase && sum > (r.n || 0) ? sum : r.n;
+      return [k, x.nome || k, x.attiva === false ? 'spenta' : n ? num(n) : n === null ? '<5' : ''];
     }), O.fase, pickFase, 'Fasi', 'ob-phases');
-    const right = fo ? seg([[7, '7 giorni'], [30, '30 giorni'], [90, '90 giorni']], O.days, (d) => { O.days = d; paintTop(); refreshStats(); }, 'Periodo', 'ob-days')
+    const right = fo ? seg([[7, '7 giorni'], [30, '30 giorni'], [90, '90 giorni']], O.days, (d) => { O.days = d; refreshStats(); }, 'Periodo', 'ob-days')
       : O.d.version ? el('span', { class: 'ob-sv' }, 'Non ancora online') : null;
     const when = [WHEN[f.quando] || label(QUANDO, f.quando)];
     if (f.pubblico && f.pubblico !== 'tutti') when.push(label(PUBBLICO, f.pubblico).toLowerCase());
     if (f.attiva === false) when.push('spenta');
     rc(TOP, el('div', { class: 'ob-topr' }, ph, el('span', { class: 'ob-sp' }), right), el('p', { class: 'ob-when' }, when.join(' · ')));
   }
-  // i tre numeri e i filtri
+  // ------------------------------------------------------------------ in cima: le risposte più scelte, una colonna per percorso online
+  // Una riga per domanda, uguale = la stessa risposta è la più scelta in tutti i percorsi. Sempre tutte le persone del periodo: i filtri
+  // dell'elenco cambiano i numeri sotto, non questo riquadro.
+  // le domande in un elenco solo: quelle di tutti i percorsi una volta, quelle di un percorso solo al loro posto (dopo quelle di A)
+  function rowsOf(vs) {
+    const ids = [];
+    vs.forEach((v) => { let at = ids.length; active(v).reverse().forEach((d) => { const i = ids.indexOf(d.id); if (i < 0) ids.splice(at, 0, d.id); else at = i; }); });
+    return ids;
+  }
+  // il testo di una risposta: dalla domanda di quel percorso, poi dagli altri e dalla bozza; di una risposta tolta resta il codice, leggibile
+  function textOf(d, k) {
+    const twins = [FO(), F()].flatMap((f) => ((f && f.varianti) || []).flatMap((v) => v.domande.filter((x) => x.id === d.id)));
+    const s = [d, ...twins].flatMap((x) => x.scelte || []).find((o) => o.v === k);
+    if (s) return s.t;
+    const t = String(k).replace(/_+/g, ' ').trim(); return t.charAt(0).toUpperCase() + t.slice(1);
+  }
+  // cosa hanno scelto a una domanda in un percorso, dalla più scelta. null dal server = da 1 a 4 persone: c'è, ma non si sa quante
+  function picksOf(d, st) {
+    const x = ((st && st.funnel) || {})[d.id], A = ((st && st.answers) || {})[d.id] || {};
+    if (!x || x.answered === 0) return { list: [], win: [] };
+    const at = (k) => { const i = (d.scelte || []).findIndex((o) => o.v === k); return i < 0 ? 99 : i; };
+    const all = Object.keys(A).map((k) => ({ k, n: A[k].n })).sort((a, b) => (b.n || 0) - (a.n || 0) || at(a.k) - at(b.k));
+    const top = x.answered == null || !all.length ? null : all[0].n;
+    return { tot: x.answered, list: all, few: top == null, win: top == null ? [] : all.filter((o) => o.n === top).map((o) => o.k) };
+  }
+  function paintCmp() {
+    if (!CMP || !CMP.isConnected) return;
+    const fo = FO(), vs = (fo && fo.varianti) || [], cs = colArgs().map(statOf), many = vs.length > 1;
+    CMP.hidden = !vs.length;
+    CMP.classList.toggle('ob-busy', cs.some(due));
+    if (!vs.length) { rc(CMP); return; }
+    if (CMP.firstChild && cs.some((c) => due(c) && !c.v)) return;
+    CMP.style.setProperty('--n', String(vs.length));
+    CMP.classList.toggle('many', vs.length > 2);
+    let same = 0, diff = 0, some = false;
+    const rows = rowsOf(vs).map((id) => {
+      const ds = vs.map((v) => active(v).find((d) => d.id === id) || null), ps = ds.map((d, i) => (d ? picksOf(d, cs[i].v) : null));
+      // si confrontano i percorsi con abbastanza risposte; a pari merito vale quella che è prima anche negli altri
+      const has = ps.filter(Boolean), won = has.filter((p) => p.win.length), known = won.length > 1;
+      const both = known ? won[0].win.find((k) => won.every((p) => p.win.includes(k))) : undefined;
+      if (known) { if (both === undefined) diff++; else same++; }
+      if (has.some((p) => p.list.length)) some = true;
+      const over = won.some((p) => p.list.length > 1 && p.list[0].n + p.list[1].n > p.tot);   // 80% e 41%: senza una parola sembra uno sbaglio
+      const titles = new Map();   // testo → percorsi che la scrivono così
+      ds.forEach((d, i) => { if (d) titles.set(askedOf(d), (titles.get(askedOf(d)) || []).concat(vs[i].id)); });
+      return el('div', { class: 'ob-cr' + (known ? both === undefined ? ' diff' : ' same' : ''), role: 'row' },
+        el('div', { class: 'ob-cq', role: 'rowheader' }, ...[...titles].map(([t, ids]) => (titles.size < 2 ? t : el('span', null, el('b', null, ids.join(' ')), t))),
+          over ? el('small', null, 'Più risposte a testa') : null),
+        ...ps.map((p, i) => el('div', { class: 'ob-cc', role: 'cell', 'data-v': vs[i].id },
+          known && i === 1 && vs.length === 2 ? el('i', { class: 'ob-ce', role: 'img', 'aria-label': both === undefined ? 'Diverse' : 'Uguali', title: both === undefined ? 'Diverse' : 'Uguali' }, both === undefined ? '≠' : '=') : null,
+          ...(p ? cellOf(ds[i], p, both) : [el('span', { class: 'ob-c0' }, 'Non c’è')]))));
+    });
+    const Ks = cs.map((c) => (c.v && c.v.kpi) || null), n = (K) => (!K ? '–' : K.n == null ? '<5 persone' : num(K.n) + (K.n === 1 ? ' persona' : ' persone'));
+    const bad = cs.filter(lost), at = Math.min(...bad.map((c) => c.at || 0));
+    const say = [same ? same + (same === 1 ? ' uguale' : ' uguali') : '', diff ? diff + (diff === 1 ? ' diversa' : ' diverse') : ''].filter(Boolean).join(' · ');
+    const nil = cs.every((c) => !c.v && c.err);   // non è arrivato niente: resta la riga con «Riprova», senza un muro di trattini
+    const none = Ks.every((K) => K && K.n === 0) ? 'Ancora nessuno' : Ks.every(Boolean) && !some ? 'Ancora nessuna risposta' : '';
+    rc(CMP, el('div', { class: 'ob-cr ob-ch', role: 'row' },
+      el('div', { class: 'ob-cq', role: 'columnheader' }, el('b', null, 'Risposte più scelte'),
+        bad.length ? el('small', { class: 'bad' }, at ? 'Ferme alle ' + new Date(at).toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' }) : 'I numeri non arrivano', ' ', el('button', { class: 'ob-lnk', type: 'button', onclick: () => refreshStats() }, 'Riprova'))
+          : say ? el('small', null, say) : null),
+      ...vs.map((v, i) => el('div', { class: 'ob-cc', role: 'columnheader' }, many ? el('b', null, 'Percorso ' + v.id) : null, el('small', null, n(Ks[i]))))),
+    ...(nil ? [] : none ? [el('div', { class: 'ob-cv', role: 'row' }, el('span', { role: 'cell' }, none))] : rows));
+  }
+  const askedOf = (d) => String(d.titolo || '').replace(/[,\s]*\{nome\}/g, '') || 'Senza titolo';
+  // la più scelta grande, la seconda sotto. Un gruppo sotto le 5 persone arriva coperto: chi è seconda non si sa, e non si scrive
+  function cellOf(d, p, first) {
+    const line = (cls, o) => el('div', { class: cls, title: num(o.n) + ' persone su ' + num(p.tot) }, el('b', null, pc(o.n, p.tot)), ' ', el('span', null, textOf(d, o.k)));
+    if (!p.list.length) return [el('span', { class: 'ob-c0' }, '–')];
+    if (p.few) return [el('span', { class: 'ob-c0' }, 'Poche risposte')];
+    const l = first === undefined ? p.list : p.list.slice().sort((a, b) => (b.k === first) - (a.k === first));
+    return [line('ob-c1', l[0]), l[1] && l[1].n ? line('ob-c2', l[1]) : null];
+  }
+
+  // riquadro, numeri ed elenco dopo che i numeri sono cambiati: chi sta scrivendo una domanda o guarda le persone non perde niente
+  function paintStats() {
+    if (S.view !== VIEW) return;
+    still(TOP, paintTop); still(CMP, paintCmp); still(NUMS, paintNums);
+    if (!O.edit && O.tab !== 'persone') still(LEFT, paintLeft);
+  }
+  // ridisegna un pezzo lasciando il fuoco sullo stesso pulsante (contato fra quelli uguali)
+  function still(box, draw) {
+    const a = document.activeElement, twins = () => [...box.querySelectorAll(a.tagName)].filter((x) => x.className === a.className);
+    const i = box && a && box.contains(a) ? twins().indexOf(a) : -1;
+    draw();
+    const b = i < 0 || a.isConnected ? null : twins()[i];
+    if (b) b.focus({ preventScroll: true });
+  }
+
+  // i tre numeri del percorso aperto e i filtri
   function paintNums() {
     if (!NUMS || !NUMS.isConnected) return;
-    const fo = FO(), v = V();
-    NUMS.classList.toggle('ob-busy', !!O.stBusy);
-    if (!fo) { rc(NUMS); NUMS.hidden = true; return; }
-    NUMS.hidden = false;
-    if (!varOnline()) { rc(NUMS, el('p', { class: 'ob-when' }, 'La ' + v.id + ' non è ancora online: i numeri arrivano quando la metti online.')); return; }
-    const key = JSON.stringify(statArgs()), stale = !O.st || O.stKey !== key;
-    if (stale && !O.stBusy && O.stTried !== key) setTimeout(refreshStats, 0);
-    if (O.stErr && stale) { rc(NUMS, el('div', { class: 'err' }, O.stErr)); return; }
+    const fo = FO(), v = V(), on = !!fo && varOnline(), c = on ? statOf(statArgs()) : {};
+    if (unasked()) setTimeout(refreshStats, 0);
+    NUMS.classList.toggle('ob-busy', due(c));
+    NUMS.hidden = !fo;
+    if (!fo) { rc(NUMS); return; }
+    if (!on) { rc(NUMS, el('p', { class: 'ob-when' }, 'La ' + v.id + ' non è ancora online: i numeri arrivano quando la metti online.')); return; }
+    if (NUMS.firstChild && due(c) && !c.v) return;
     const cell = (b, s) => el('div', { class: 'ob-num' }, el('b', null, b), el('span', null, s));
-    if (!O.st) { rc(NUMS, cell('–', 'iniziano'), cell('–', 'finiscono'), cell('–', outOf(fo).l)); return; }
-    const K = O.st.kpi || {}, n = K.n, OUT = outOf(fo);
+    const K = (c.v && c.v.kpi) || { n: 0 }, n = K.n, OUT = outOf(fo);
     const share = (x) => (n == null || !n ? '–' : x == null ? '<5' : pc(x, n));
     const chips = O.filters.map((f, i) => {
       const q = findQ(f.q), o = q && (q.scelte || []).find((x) => x.v === f.v);
       return el('span', { class: 'ob-fchip', title: (q ? noQ(q.titolo) : f.q) + ': ' + (o ? o.t : f.v) }, 'Solo ' + (o ? o.t : f.v),
         el('button', { type: 'button', 'aria-label': 'Togli il filtro', onclick: () => { O.filters.splice(i, 1); refreshStats(); } }, '×'));
     });
-    rc(NUMS, cell(n == null ? '<5' : num(n), 'iniziano'), cell(share(K.done), 'finiscono'), cell(share(K[OUT.k]), OUT.l),
-      chips.length ? el('div', { class: 'ob-fchips' }, ...chips) : null);
+    const box = chips.length ? el('div', { class: 'ob-fchips' }, ...chips) : null;
+    // un errore solo di questi filtri si dice qui; se non arriva niente lo dice già il riquadro in cima
+    if (c.err && !c.v && !colArgs().some((a) => statOf(a).err)) { rc(NUMS, el('div', { class: 'err' }, c.err), box); return; }
+    rc(NUMS, cell(!c.v ? '–' : n == null ? '<5' : num(n), fo.varianti.length > 1 ? 'iniziano il percorso ' + v.id : 'iniziano'), cell(share(K.done), 'finiscono'), cell(share(K[OUT.k]), OUT.l), box);
   }
 
   // ------------------------------------------------------------------ colonna di sinistra: domande oppure modifica
@@ -451,7 +562,9 @@
     // mentre scrivi in un campo della modifica, un aggiornamento dei dati non la ridisegna
     if (!force && O.edit && QE && QE.contains(document.activeElement)) return;
     if (O.edit && O.edit !== '__fine' && !dq(O.edit)) O.edit = null;
-    LEFT.classList.toggle('ob-busy', !!O.stBusy && !O.edit);
+    const c = FO() && varOnline() ? statOf(statArgs()) : {}, wait = due(c) && !O.edit && O.tab !== 'persone';
+    LEFT.classList.toggle('ob-busy', wait);
+    if (!force && wait && !c.v && LEFT.firstChild) return;
     if (O.edit) { QE = editor(); rc(LEFT, QE); return; }
     QE = null;
     const people = O.tab === 'persone';
@@ -496,14 +609,14 @@
           open || !given.length ? null : el('span', { class: 'ob-pa' }, given.map(ansText).join(' · '))),
         open ? el('div', { class: 'ob-pd' },
           el('dl', null, ...x.answers.flatMap((a) => [el('dt', null, String(a.t || a.q).replace(/[,\s]*\{nome\}/g, '')), el('dd', { class: a.skip || a.wait ? 'no' : '' }, ansText(a))])),
-          el('p', { class: 'ob-hint' }, [w ? w.email : null, DEV[x.device], label(PV_LANGS, x.lang), x.ms ? 'in ' + (x.ms < 90e3 ? Math.round(x.ms / 1000) + ' secondi' : Math.round(x.ms / 60e3) + ' minuti') : null, x.ref ? 'dal link di ' + x.ref : null, x.variant ? 'variante ' + x.variant : null].filter(Boolean).join(' · ')),
+          el('p', { class: 'ob-hint' }, [w ? w.email : null, DEV[x.device], label(PV_LANGS, x.lang), x.ms ? 'in ' + (x.ms < 90e3 ? Math.round(x.ms / 1000) + ' secondi' : Math.round(x.ms / 60e3) + ' minuti') : null, x.ref ? 'dal link di ' + x.ref : null, x.variant ? 'percorso ' + x.variant : null].filter(Boolean).join(' · ')),
           w && CAN('users') ? el('button', { class: 'btn sm', type: 'button', onclick: () => openUser(w.id) }, 'Apri la scheda') : null) : null);
     })), tot > list.length ? el('button', { class: 'btn sm ob-pmore', type: 'button', disabled: O.ppN >= 200, onclick: () => { O.ppN = Math.min(200, O.ppN + 40); O.ppFlow = ''; fetchPeople(); } }, O.ppN >= 200 ? 'Vedi le ultime 200' : 'Mostra altre') : null].filter(Boolean);
   }
 
   function listParts() {
     const f = F(), v = V(), vs = f.varianti || [], ed = canEdit();
-    const sel = curSel(), st = statsOn() ? O.st : null, fun = (st && st.funnel) || {}, K = (st && st.kpi) || {};
+    const sel = curSel(), st = (FO() && varOnline() && statOf(statArgs()).v) || null, fun = (st && st.funnel) || {}, K = (st && st.kpi) || {};
     const top = Math.max(1, K.n || 0, ...Object.values(fun).map((x) => x.seen || 0));
     const out = [];
     // test A/B: le varianti sopra l'elenco; con una sola, il pulsante per provarne un'altra
@@ -533,7 +646,7 @@
         st ? el('span', { class: 'ob-c' + (stop >= 0.05 ? ' ob-bad' : '') }, !x || !x.seen ? '–' : stop == null ? '<5' : pc(x.out, x.seen)) : null);
       rows.push(el('div', { class: 'ob-r' + (isSel ? ' on' : '') + (on ? '' : ' off') }, rb,
         el('button', { class: 'ob-mod', type: 'button', onclick: () => openEdit(d.id) }, ed ? 'Modifica' : 'Apri')));
-      if (isSel && st && x) rows.push(expand(d, x));
+      if (isSel && st && x) rows.push(expand(d, x, st));
     });
     if (ed) rows.push(el('button', { class: 'ob-add', type: 'button', onclick: addQ, disabled: v.domande.length >= 12 }, ico(PLUS), 'Aggiungi domanda'));
     rows.push(el('div', { class: 'ob-sep' }));
@@ -550,8 +663,8 @@
     return out;
   }
   // risposte della domanda aperta: un tocco su una risposta filtra tutta la pagina
-  function expand(d, x) {
-    const st = O.st, A = (st.answers && st.answers[d.id]) || {}, OUT = outOf(FO());
+  function expand(d, x, st) {
+    const A = (st.answers && st.answers[d.id]) || {}, OUT = outOf(FO());
     const codes = (d.scelte || []).filter((o) => o.attiva !== false).map((o) => [o.v, o.t]);
     Object.keys(A).forEach((v) => { if (!codes.some((c) => c[0] === v)) codes.push([v, v]); });
     const rows = codes.map(([v, t]) => {
@@ -580,11 +693,11 @@
     refreshStats();
   }
   function pickQ(id) { O.sel[selKey()] = id; paintLeft(); sendPv(undefined, true); }
-  function pickVar(id) { O.vid[O.fase] = id; paintNums(); paintLeft(true); sendPv(undefined, true); }
+  function pickVar(id) { O.vid[O.fase] = id; refreshStats(); still(LEFT, () => paintLeft(true)); sendPv(undefined, true); }
   function pickFase(k) {
     if (O.fase === k) return;
-    O.fase = k; setPref('fase', k); O.filters = []; O.st = null; O.stTried = ''; O.edit = null;
-    fixFase(); PAINTED = ''; paint();
+    O.fase = k; setPref('fase', k); O.filters = []; O.edit = null;
+    fixFase(); PAINTED = ''; paint(); refreshStats();
   }
   function openEdit(id) {
     O.edit = id; O.sel[selKey()] = id; paintLeft(true); sendPv(undefined, true);
@@ -927,7 +1040,7 @@
   // ------------------------------------------------------------------ test A/B
   function openAB() {
     const w = win('Test A/B', () => { paintState(); paintNums(); paintLeft(true); sendPv(undefined, true); });
-    let busy = false;
+    const args = { flow: O.fase, days: O.days };
     const draw = () => {
       const f = F(), vs = f.varianti || [], ed = canEdit(), fo = FO();
       const sum = vs.reduce((a, v) => a + (+v.quota || 0), 0);
@@ -951,17 +1064,9 @@
     // risultati delle varianti online, senza filtri
     const results = (redraw) => {
       const sec = el('div', { class: 'ob-abres' }, el('h3', null, 'Come va', el('span', { class: 'ob-sum' }, 'ultimi ' + O.days + ' giorni')));
-      if (O.vstErr && !O.vst) { sec.append(el('div', { class: 'err' }, O.vstErr)); return sec; }
-      if (!O.vst || O.vst.flow !== O.fase + '|' + O.days) {
-        sec.append(hint('Caricamento…'));
-        if (!busy) {
-          busy = true;
-          sql('onboarding_stats', { flow: O.fase, days: O.days }).then((r) => { O.vst = Object.assign({}, r, { flow: O.fase + '|' + O.days }); O.vstErr = ''; }, (e) => { O.vstErr = explain(e); })
-            .finally(() => { busy = false; if (w.box.isConnected) redraw(); });
-        }
-        return sec;
-      }
-      const list = (O.vst.variants || []).slice().sort((a, b) => a.id.localeCompare(b.id));
+      const c = statOf(args);
+      if (!c.v) { sec.append(c.err && !c.p ? el('div', { class: 'err' }, c.err) : hint('Caricamento…')); return sec; }
+      const list = (c.v.variants || []).slice().sort((a, b) => a.id.localeCompare(b.id));
       if (!list.length) { sec.append(hint('Ancora nessuno nel periodo.')); return sec; }
       const OUT = outOf(FO()), A = list.find((x) => x.id === 'A') || list[0], vs = F().varianti || [];
       const rate = (x, n) => (x == null || n == null || !n ? null : x / n);
@@ -987,12 +1092,14 @@
       return sec;
     };
     draw();
+    // a ogni apertura i numeri nuovi; si ridisegna solo «Come va», così una quota che stai scrivendo resta lì
+    if (w.box.querySelector('.ob-abres')) ask(args).then(() => { const old = w.box.isConnected && w.box.querySelector('.ob-abres'); if (old) old.replaceWith(results(draw)); });
   }
   function erf(x) { const s = Math.sign(x); x = Math.abs(x); const t = 1 / (1 + 0.3275911 * x); const y = 1 - (((((1.061405429 * t - 1.453152027) * t) + 1.421413741) * t - 0.284496736) * t + 0.254829592) * t * Math.exp(-x * x); return s * y; }
   // una variante nuova: copia di quella aperta, quote divise in parti uguali
   function newVariant() {
     const f = F(), base = V(); if (!f || !base) return;
-    const vs = f.varianti; if (vs.length >= 4) { toast('Al massimo 4 varianti'); return; }
+    const vs = f.varianti; if (vs.length >= 4) { toast('Al massimo 4 percorsi'); return; }
     const id = IDS.find((x) => !vs.some((v) => v.id === x));
     const nv = clone(base); nv.id = id; nv.nota = '';
     vs.push(nv); splitEqual(f);
@@ -1045,7 +1152,7 @@
   async function removePhase() {
     const f = F();
     if (!(await askOk('La togli dalla bozza. Va via davvero quando metti online; le risposte raccolte restano.', { title: 'Togliere «' + f.nome + '»?', ok: 'Togli', danger: true }))) return;
-    delete fasi()[O.fase]; O.fase = keys()[0] || ''; setPref('fase', O.fase); fixFase(); O.edit = null; O.st = null; O.stTried = ''; O.filters = [];
+    delete fasi()[O.fase]; O.fase = keys()[0] || ''; setPref('fase', O.fase); fixFase(); O.edit = null; O.filters = [];
     touch(); PAINTED = ''; paint();
   }
   function newPhase() {
@@ -1067,7 +1174,7 @@
       fasi()[k] = { nome: n.slice(0, 40), ordine: ord, quando: q.value, pubblico: p.value, attiva: false, saltabile: true, prima: 'no', ripeti: 'mai',
         varianti: [{ id: 'A', nota: '', quota: 100, domande: [{ id: 'domanda_1', tipo: 'una', titolo: 'Com’è andata?', scelte: s, vis: { m: 'hw-eroe' } }],
           fine: { titolo: 'Fatto, {nome}.', base: 'Torna a creare quando vuoi.', righe: [] } }] };
-      O.fase = k; setPref('fase', k); O.vid[k] = 'A'; O.sel[k + '|A'] = 'domanda_1'; O.edit = null; O.st = null; O.stTried = ''; O.filters = [];
+      O.fase = k; setPref('fase', k); O.vid[k] = 'A'; O.sel[k + '|A'] = 'domanda_1'; O.edit = null; O.filters = [];
       w.close(); touch(); PAINTED = ''; paint(); toast('Fase creata nella bozza, spenta');
     }
   }
@@ -1138,7 +1245,7 @@
         O.base = r.base; O.draft = clone(r.online); O.dirty = false;
         if (O.d) { O.d.online = r.online; O.d.version = r.version; O.d.draft = r.online; O.d.base = r.base; }
         w.close(); toast('Online: v' + r.version);
-        await fetchCfg(); O.st = null; O.stTried = ''; O.vst = null; PAINTED = ''; paint();
+        await fetchCfg(); MEM.clear(); PAINTED = ''; paint();
       } catch (e) {
         ok.disabled = false;
         if (isConflict(e)) { w.close(); O.conflict = true; paintSlot(); return; }
