@@ -6,6 +6,8 @@
 //    (admin-keys, come la vecchia «API e fornitori»), spesa del mese dove la conosciamo con certezza
 //  - Modelli: per le app che hanno modelli con più strade (oggi NoonFrame Studio), ogni modello con le sue rotte, costo, crediti per
 //    dollaro, tetto del mese, quale rotta gen usa adesso; «Usa per prima» e «la più economica» per tutti o per un modello.
+//    Una rotta può avere un prezzo suo (ByteDance per i Seedance): il prezzo segue la rotta che passa per prima, e la conferma dice quanto
+//    diventa. Finché ByteDance è aperto solo al team (`clients` dal server) qui comanda quello che paga chi compra, col team accanto.
 // Server: funzione `fornitori` (VODcut, ramo feature/yunoly-fornitori): state, provider_save, use_save, use_remove, route_first,
 // route_pick (le ultime due vogliono un codice degli ultimi 15 minuti), sempre dopo admin_api.panel_gate. Le regole di gen non
 // cambiano mai da qui: solo rotte con ok sui dati, «ready», dentro i 220 crediti per dollaro e nel tetto del mese.
@@ -19,6 +21,7 @@
   const DPA = { accettato: 'Accettato', firmato: 'Firmato', nei_termini: 'Nei termini', da_fare: 'Da fare', non_serve: 'Non serve', da_valutare: 'Da valutare' };
   const KEYS = [['', 'Nessuno'], ['fal', 'fal.ai'], ['elevenlabs', 'ElevenLabs'], ['anthropic', 'Anthropic'], ['resend', 'Resend'], ['supabase', 'Supabase']];
   const KIND = { video: 'Video', image: 'Foto', audio: 'Audio', music: 'Musica' };
+  const supName = (p) => ({ byteplus: 'ByteDance' }[p] || p);   // il fornitore di una rotta, col nome semplice
   const PFILT = [['all', 'Tutti'], ['todo', 'Da sistemare'], ['on', 'Attivi'], ['off', 'Spenti']];
   const ERR = {
     name_required: 'Serve il nome.', bad_id: 'Il codice può avere solo lettere minuscole, numeri e trattini.', bad_link: 'I link devono iniziare con https://',
@@ -39,6 +42,7 @@
   const num = (n) => (+n || 0).toLocaleString('it-IT');
   const usd = (n) => n == null || isNaN(n) ? '—' : (+n).toLocaleString('it-IT', { minimumFractionDigits: 2, maximumFractionDigits: n > 0 && n < 0.1 ? 4 : n < 1 ? 3 : 2 }) + ' $';
   const day = (d) => { if (!d) return ''; const t = new Date(String(d).slice(0, 10) + 'T12:00:00Z'); return isNaN(t) ? '' : t.toLocaleDateString('it-IT', { day: 'numeric', month: 'short', year: 'numeric' }); };
+  const hm = (iso) => new Date(iso).toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Rome' });
   const pill = (txt, cls) => el('span', { class: 'pill ' + (cls || 'no') }, txt);
   const extA = (label, href, primary) => /^https:\/\//.test(String(href || '')) ? el('a', { class: 'btn sm' + (primary ? ' primary' : ''), href, target: '_blank', rel: 'noopener noreferrer' }, label, ' ↗') : null;
   const apps = () => (FZ.d && FZ.d.apps) || [];
@@ -135,7 +139,8 @@
 
   function provPane() {
     const L = provs().filter(inApp(FZ.app));
-    const spend = (FZ.d.spend && FZ.d.spend.fal) || { usd: 0, jobs: 0 };
+    // fal sempre, gli altri quando hanno fatto almeno un lavoro
+    const spend = Object.entries(Object.assign({ fal: { usd: 0, jobs: 0 } }, FZ.d.spend)).filter(([k, s]) => k === 'fal' || s.jobs > 0);
     const falP = provs().find((p) => p.keys_id === 'fal');
     const bal = falP ? balance(falP) : null;
     const kpi = (v, l, cls) => el('div', { class: 'fz-kpi' + (cls ? ' ' + cls : '') }, el('b', null, v), el('span', null, l));
@@ -143,7 +148,7 @@
     const strip = el('div', { class: 'fz-kpis' },
       kpi(num(L.filter(isOn).length), 'attivi'),
       kpi(num(nTodo), 'da sistemare', nTodo ? 'warn' : ''),
-      FZ.app === '*' || FZ.app === 'noonframe' ? kpi(usd(spend.usd), 'Studio su fal questo mese') : null,
+      ...(FZ.app === '*' || FZ.app === 'noonframe' ? spend.map(([k, s]) => kpi(usd(s.usd), 'Studio su ' + supName(k) + ' questo mese')) : []),
       bal && (FZ.app === '*' || FZ.app === 'noonframe') ? kpi(bal.txt, 'saldo fal', bal.low ? 'warn' : '') : null);
     const list = L.filter(PF[FZ.pf] || PF.all);
     const rows = list.length ? list.map(provRow) : [el('p', { class: 'fz-empty' }, FZ.pf === 'todo' ? 'Niente da sistemare.' : 'Nessun fornitore qui.')];
@@ -185,7 +190,7 @@
       const p = provs().find((x) => x.id === id);
       if (!p) { w.close(); return; }
       const st = STATUS[p.status] || STATUS.attivo, b = balance(p), k = keyOk(p);
-      const spend = p.keys_id === 'fal' && FZ.d.spend && FZ.d.spend.fal ? FZ.d.spend.fal : null;
+      const spend = (FZ.d.spend || {})[p.keys_id || p.id] || null;
       const U = usesOf(p.id);
       const useRow = (u) => el('div', { class: 'fz-use' }, mk(u.app_id || ''),
         el('div', { class: 'grow' }, el('b', null, u.purpose), el('small', null, [appName(u.app_id), u.data].filter(Boolean).join(' · ')),
@@ -337,18 +342,24 @@
     if (r.chars) out.push(num(r.chars) + ' caratteri');
     return out.join(' · ') || (m.kind === 'image' ? '1 foto' : '');
   }
+  // prezzo e rotta di chi compra: con ByteDance aperto solo al team sono in m.clients, e le altre rotte sono le sue
+  const sold = (m) => m.clients || m;
+  const soldOn = (m) => (m.clients ? m.routes.filter((r) => r.provider !== 'byteplus') : m.routes);
+  const inUse = (m) => routeOf(m, sold(m).used) || soldOn(m).find((r) => r.id === m.cheapest) || null;
   function mState(m) {
-    if (!m.routes.length) return ['Nessuna rotta', 'no'];
-    if (m.used) return null;
-    if (m.routes.some((r) => r.paying)) return ['Tetto pieno', 'bad'];
-    if (m.credits == null) return ['Senza prezzo', 'no'];
-    if (m.routes.some((r) => r.good)) return ['Fuori margine', 'bad'];
+    const x = sold(m), L = soldOn(m);
+    if (!L.length) return ['Nessuna rotta', 'no'];
+    if (x.used) return null;
+    if (L.some((r) => r.paying)) return ['Tetto pieno', 'bad'];
+    if (x.credits == null) return ['Senza prezzo', 'no'];
+    if (L.some((r) => r.good)) return ['Fuori margine', 'bad'];
     return ['Rotta non usabile', 'no'];
   }
   function rState(r) {
     if (!r.active) return ['Spenta', 'no'];
     if (!r.gdpr_ok) return ['Senza ok sui dati', 'no'];
     if (!r.ready) return ['Non «ready»', 'new'];
+    if (r.paused_until) return ['A riposo fino alle ' + hm(r.paused_until), 'new'];
     if (!r.good) return ['gen non la usa', 'no'];
     if (r.usd == null) return ['Senza costo', 'no'];
     if (!r.paying) return ['Fuori margine', 'bad'];
@@ -389,16 +400,16 @@
   function paintList() {
     if (!LIST) return;
     const t = FZ.q.trim().toLowerCase();
-    const cost = (m) => { const r = routeOf(m, m.used) || routeOf(m, m.cheapest); return r && r.usd != null ? r.usd : Infinity; };
+    const cost = (m) => { const r = inUse(m); return r && r.usd != null ? r.usd : Infinity; };
     const L = models().filter((m) => (!FZ.kind || m.kind === FZ.kind) && (!FZ.on || m.active) && (!t || [m.name, m.id, m.maker].some((x) => String(x || '').toLowerCase().includes(t))))
       .sort((a, b) => FZ.sort === 'name' ? a.name.localeCompare(b.name, 'it') : (cost(a) - cost(b)) || a.name.localeCompare(b.name, 'it'));
     rc(LIST, ...(L.length ? L.map(modelRow) : [el('p', { class: 'fz-empty' }, 'Nessun modello.')]));
   }
   function modelRow(m) {
-    const u = routeOf(m, m.used) || routeOf(m, m.cheapest), st = mState(m), sv = savePct(m);
+    const x = sold(m), u = inUse(m), st = mState(m), sv = savePct(m);
     return el('button', { class: 'fz-row fz-mrow', type: 'button', onclick: () => modelWin(m.app, m.id) },
       el('span', { class: 'fz-main' }, el('b', null, m.name), el('small', null, [KIND[m.kind] || m.kind, m.maker, refText(m)].filter(Boolean).join(' · '))),
-      el('span', { class: 'fz-num' }, el('b', null, m.credits != null ? num(m.credits) + ' cr' : '—'), el('small', null, 'prezzo')),
+      el('span', { class: 'fz-num' }, el('b', null, x.credits != null ? num(x.credits) + ' cr' : '—'), el('small', null, x.credits !== m.credits ? 'team ' + num(m.credits) : 'prezzo')),
       el('span', { class: 'fz-num' }, el('b', null, u ? usd(u.usd) : '—'), el('small', null, u && u.crPerUsd ? num(u.crPerUsd) + ' cr/$' : 'costo')),
       el('span', { class: 'fz-tags' }, !m.active ? pill('Spento', 'no') : null, st ? pill(st[0], st[1]) : null,
         sv > 0 ? pill('−' + sv + '% possibile', 'queued') : null, m.routes.length > 1 ? el('span', { class: 'chip' }, m.routes.length + ' rotte') : null,
@@ -410,14 +421,17 @@
     const draw = () => {
       const m = models().find((x) => x.app === app && x.id === id);
       if (!m) { w.close(); return; }
-      const own = owner(), P = FZ.d.pick || { tutti: 'ordine' }, st = mState(m), sv = savePct(m);
+      const own = owner(), P = FZ.d.pick || { tutti: 'ordine' }, st = mState(m), sv = savePct(m), x = sold(m);
       const first = Math.min(...m.routes.map((r) => r.priority));
+      const via = (id) => { const r = routeOf(m, id) || {}; return supName(r.provider) + ' · ' + usd(r.usd); };
       const rows = m.routes.map((r) => {
         const rs = rState(r);
-        return el('div', { class: 'fz-route' + (r.id === m.used ? ' on' : '') },
-          el('div', { class: 'fz-route-t' }, el('b', null, r.provider + (r.endpoint ? ' · ' + r.endpoint : '')),
-            el('span', { class: 'fz-tags' }, r.id === m.used ? pill('In uso', 'queued') : null, r.id === m.cheapest && m.routes.length > 1 ? pill('Più economica', 'done') : null, pill(rs[0], rs[1]))),
-          dl([['Costo', r.usd != null ? usd(r.usd) : null], ['Crediti per dollaro', r.crPerUsd ? num(r.crPerUsd) : null],
+        return el('div', { class: 'fz-route' + (r.id === x.used ? ' on' : '') },
+          el('div', { class: 'fz-route-t' }, el('b', null, supName(r.provider) + (r.endpoint ? ' · ' + r.endpoint : '')),
+            el('span', { class: 'fz-tags' }, r.id === x.used ? pill('In uso', 'queued') : r.id === m.used ? pill('Per il team', 'queued') : null,
+              r.id === m.cheapest && m.routes.length > 1 ? pill('Più economica', 'done') : null, pill(rs[0], rs[1]))),
+          dl([['Costo', r.usd != null ? usd(r.usd) : null], ['Prezzo', r.credits != null && m.routes.length > 1 ? num(r.credits) + ' crediti' : null],
+            ['Crediti per dollaro', r.crPerUsd ? num(r.crPerUsd) : null],
             ['Questo mese', usd(r.spent) + (r.cap > 0 ? ' su ' + usd(r.cap) : ' · tetto 0: spenta')], ['Priorità', String(r.priority)],
             ['DPA', r.dpa_date ? day(r.dpa_date) : null], ['Costo controllato', r.cost_checked ? day(r.cost_checked) : null]]),
           own && m.routes.length > 1 && r.good && r.priority !== first ? el('div', { class: 'row' }, el('button', { class: 'btn sm', type: 'button', onclick: () => routeFirst(m, r, draw) }, 'Usa per prima')) : null);
@@ -427,8 +441,9 @@
         w.top(m.name),
         el('div', { class: 'fz-chips' }, el('span', { class: 'chip' }, KIND[m.kind] || m.kind), m.maker ? el('span', { class: 'chip' }, m.maker) : null,
           !m.active ? pill('Spento', 'no') : null, st ? pill(st[0], st[1]) : null, appName(m.app) ? el('span', { class: 'chip' }, appName(m.app)) : null),
-        dl([['Caso di confronto', refText(m)], ['Prezzo per la persona', m.credits != null ? num(m.credits) + ' crediti' : null],
-          ['Rotta in uso', m.used ? (routeOf(m, m.used) || {}).provider + ' · ' + usd((routeOf(m, m.used) || {}).usd) : 'nessuna: gen direbbe «in pausa»'],
+        dl([['Caso di confronto', refText(m)], ['Prezzo per la persona', x.credits != null ? num(x.credits) + ' crediti' : null],
+          ['Rotta in uso', x.used ? via(x.used) : 'nessuna: gen direbbe «in pausa»'],
+          ['Per il team', m.used && (m.used !== x.used || m.credits !== x.credits) ? num(m.credits) + ' crediti · ' + via(m.used) : null],
           ['Si risparmia', sv > 0 ? sv + '% con la più economica' : null]]),
         el('section', { class: 'fz-sec' }, el('h3', null, 'Come sceglie la rotta'),
           own ? seg([['', 'Come tutti · ' + pickName(P.tutti).toLowerCase()], ['ordine', 'In ordine'], ['economica', 'La più economica']], cur, (k) => setPick(m.id, k || null, draw), 'Scelta per questo modello')
@@ -449,8 +464,15 @@
     try { const r = await call('route_pick', { model, pick }); if (FZ.d && r && r.pick) FZ.d.pick = r.pick; toast('Fatto'); await reload(); if (back) back(); }
     catch (e) { toast(why(e)); }
   }
+  // il prezzo segue la rotta che passa per prima: la conferma dice quanto diventa (r.first, dal server)
+  function firstPrice(m, r) {
+    if (r.first == null || m.credits == null) return 'Può cambiare anche il prezzo per le persone.';
+    if (r.first === m.credits) return 'Il prezzo per le persone non cambia.';
+    return (m.clients ? 'Per il team il prezzo' : 'Il prezzo per le persone') + ' passa da ' + num(m.credits) + ' a ' + num(r.first) + ' crediti (' + refText(m) + ').';
+  }
   async function routeFirst(m, r, back) {
-    if (!(await askOk('gen proverà prima ' + r.provider + (r.endpoint ? ' (' + r.endpoint + ')' : '') + ' per ' + m.name + '. Le altre rotte restano dopo, nel loro ordine.', { title: 'Usare questa rotta per prima?', ok: 'Usa per prima' }))) return;
+    if (!(await askOk('gen proverà prima ' + supName(r.provider) + (r.endpoint ? ' (' + r.endpoint + ')' : '') + ' per ' + m.name + '. Le altre rotte restano dopo, nel loro ordine. ' + firstPrice(m, r),
+      { title: 'Usare questa rotta per prima?', ok: 'Usa per prima' }))) return;
     try { await call('route_first', { model: m.id, route: r.id }); toast('Fatto'); await reload(); if (back) back(); }
     catch (e) { toast(why(e)); }
   }

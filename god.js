@@ -213,7 +213,8 @@
     for (const [k, v] of Object.entries(p)) if (!PKNOWN.has(k)) out.push(k + ': ' + JSON.stringify(v));
     return out.length ? out : ['—'];
   }
-  const CKNOWN = new Set(['per_second', 'per_image', 'per_1k_chars', 'round_k', 'per_min', 'audio_s', 'round_min', 'out_s', 'in_s', 'tok_k', 'tok_s', 'img_tok', 'min_out']);
+  // mtok = dollari per milione di token (ByteDance): serve solo a gen per scrivere il costo vero a video finito
+  const CKNOWN = new Set(['per_second', 'per_image', 'per_1k_chars', 'round_k', 'per_min', 'audio_s', 'round_min', 'out_s', 'in_s', 'tok_k', 'tok_s', 'img_tok', 'min_out', 'mtok']);
   function costLines(c) {
     c = c || {}; const out = [];
     for (const [res, v] of byRes(c.per_second)) out.push(res + ' · ' + usd(v) + '/s');
@@ -240,18 +241,29 @@
     return out;
   }
   const passes = (cr, c) => cr >= Math.ceil(c * MIN_CR_PER_USD - 1e-9);
-  const mainRoute = (rs) => rs.slice().sort((a, b) => a.priority - b.priority)[0] || null;
+  // Un modello può avere più rotte, e una rotta un prezzo suo (gen_routes.price; vuoto = il listino del modello). ByteDance diretto conta
+  // qui solo quando è aperto a chi compra (gen_byteplus = paid). La rotta `god` manda prezzo, riposo e gen_byteplus solo dopo il suo
+  // ritocco: senza, si vede la strada di fal e il prezzo di ByteDance resta «—», mai un margine sbagliato.
+  const supName = (p) => ({ byteplus: 'ByteDance' }[p] || p);
+  const onSale = (r) => r.provider !== 'byteplus' || ((G.d && G.d.config) || {}).gen_byteplus === 'paid';
+  const rests = (r) => !!r.paused_until && new Date(r.paused_until) > new Date();
+  const priceOf = (m, r) => r.price || (r.provider === 'byteplus' && r.price === undefined ? null : m.price);
+  // quello che paga chi compra: il prezzo della rotta e, per le risoluzioni che lei non fa (il 4K), quello del modello
+  const soldPrice = (m, r) => { const p = r && r.price; return p ? { ...m.price, ...p, per_second: { ...(m.price || {}).per_second, ...p.per_second } } : m.price; };
+  // la rotta da cui passa chi compra: la prima buona per priorità, se no la prima
+  const mainRoute = (m, rs) => { const L = rs.filter(onSale).sort((a, b) => a.priority - b.priority); return L.find((r) => okRoute(m, r)) || L[0] || null; };
+  // le righe di ogni rotta; con più rotte, sopra ognuna il nome del fornitore
+  const perRoute = (rs, fn) => [].concat(...rs.map((r) => (rs.length > 1 ? [el('small', { class: 'muted' }, supName(r.provider))] : []).concat(fn(r))));
   const ratioTxt = (cr, c) => (cr / c).toLocaleString('it-IT', { maximumFractionDigits: 0 }) + ' cr/$';
   function marginShort(m, rs) {
-    const r = mainRoute(rs); if (!r) return null;
-    const rows = ratioRows(m.price, r.cost); if (!rows.length) return null;
+    const r = mainRoute(m, rs); if (!r) return null;
+    const rows = ratioRows(priceOf(m, r), r.cost); if (!rows.length) return null;
     const worst = rows.reduce((a, x) => (x[1] / x[2] < a[1] / a[2] ? x : a));
     return { txt: ratioTxt(worst[1], worst[2]), ok: rows.every(([, cr, c]) => passes(cr, c)) };
   }
   const marginEl = (mg) => (mg ? el('span', { class: 'gd-mg ' + (mg.ok ? 'ok' : 'bad') }, el('i'), mg.txt) : el('span', { class: 'muted' }, '—'));
-  function marginLines(m, rs) {
-    const r = mainRoute(rs); if (!r) return ['—'];
-    const out = ratioRows(m.price, r.cost).map(([lab, cr, c]) => el('span', { class: 'gd-mg ' + (passes(cr, c) ? 'ok' : 'bad') }, el('i'), lab + ' · ' + ratioTxt(cr, c)));
+  function marginLines(m, r) {
+    const out = ratioRows(priceOf(m, r), r.cost).map(([lab, cr, c]) => el('span', { class: 'gd-mg ' + (passes(cr, c) ? 'ok' : 'bad') }, el('i'), lab + ' · ' + ratioTxt(cr, c)));
     const c = r.cost || {};
     if (c.in_s != null || c.tok_k != null || c.img_tok != null) out.push(el('small', { class: 'muted' }, 'Più partenza e token: li somma gen.'));
     return out.length ? out : ['—'];
@@ -260,14 +272,15 @@
   // ------------------------------------------------------------------ Video, Foto, Audio: stessi controlli per ogni tipo
   const routesOf = (id) => ((G.d && G.d.routes) || []).filter((r) => r.model_id === id);
   const statsOf = (id) => ((G.d && G.d.stats) || []).find((s) => s.model_id === id) || null;
-  // come goodRoutes di gen: attiva, ok GDPR, «ready» dal fornitore, tetto del mese non finito, prezzo sopra il margine minimo.
+  // come goodRoutes di gen: attiva, ok GDPR, «ready» dal fornitore, non a riposo, aperta a chi compra, tetto del mese non finito, prezzo
+  // della rotta sopra il margine minimo.
   // Unica eccezione (21 dic 2026, Muse Video 2): gen usa la rotta anche «pending» (pending_ok sulla rotta); qui si riconosce
   // dal campo params.info.eccezione del modello, perché la rotta del pannello non porta pending_ok.
   function okRoute(m, r) {
     const ready = r.enterprise_status === 'ready' || (r.enterprise_status === 'pending' && !!ecc(m));
-    if (!r.active || !r.gdpr_ok || !ready) return false;
+    if (!r.active || !r.gdpr_ok || !ready || !onSale(r) || rests(r)) return false;
     if (+r.month_cap_usd > 0 && +r.month_usd >= +r.month_cap_usd) return false;
-    const rows = ratioRows(m.price, r.cost);
+    const rows = ratioRows(priceOf(m, r), r.cost);
     return rows.length > 0 && rows.every(([, cr, c]) => passes(cr, c));
   }
   const isReady = (m) => !!(m.active && m.visible && routesOf(m.id).some((r) => okRoute(m, r)));
@@ -277,6 +290,7 @@
   const ecc = (m) => (typeof infoOf(m).eccezione === 'string' && infoOf(m).eccezione) || '';
   const noDpa = (rs) => rs.length > 0 && rs.every((r) => r.enterprise_status && r.enterprise_status !== 'ready');
   function modelState(m, rs) {
+    rs = rs.filter(onSale);
     if (noDpa(rs) && !(ecc(m) && rs.some((r) => r.enterprise_status === 'pending'))) return ['Senza DPA', 'bad', 'fal lo segna «' + rs[0].enterprise_status + '»: i suoi termini tolgono il DPA a questi modelli, quindi non si può usare con i file degli utenti.'];
     if (!wired(m)) return ['Da collegare', 'queued', 'È nel catalogo con prezzo e costo, ma Studio non sa ancora usarlo: va collegato nella funzione gen. Fino ad allora resta spento e nessun utente lo vede.'];
     if (!m.active) return ['Spento', 'no', 'Spento nel catalogo'];
@@ -335,11 +349,11 @@
     return out;
   }
   function modelRow(m) {
-    const rs = routesOf(m.id), st = statsOf(m.id), [lab, cls] = modelState(m, rs);
+    const rs = routesOf(m.id), r = mainRoute(m, rs), st = statsOf(m.id), [lab, cls] = modelState(m, rs);
     const sub = [(m.modes || []).map((x) => MODE[x] || x).join(', '), TIER[m.tier] || m.tier, infoOf(m).maker].filter(Boolean).join(' · ');
     return el('button', { class: 'gd-mrow', type: 'button', onclick: () => modelSheet(m), 'aria-label': m.name + ': ' + lab + ', apri i dettagli' },
       el('span', { class: 'gd-mname' }, logo(m), el('span', null, el('b', null, m.name), el('small', null, sub))),
-      el('span', { class: 'gd-mc', 'data-l': 'Prezzo' }, priceShort(m.price)),
+      el('span', { class: 'gd-mc', 'data-l': 'Prezzo' }, priceShort(soldPrice(m, r))),
       el('span', { class: 'gd-mc', 'data-l': 'Margine' }, marginEl(marginShort(m, rs))),
       el('span', { class: 'gd-mc', 'data-l': G.days + ' giorni' }, st ? num(st.n) + ' · ' + pct(st.done, st.n) : '—'),
       el('span', { class: 'gd-mst' }, pill(lab, cls)),
@@ -373,9 +387,9 @@
         why ? el('p', { class: 'gd-why' + (cls === 'bad' ? ' bad' : cls === 'queued' ? ' info' : '') }, why) : null,
         el('div', { class: 'gd-chips' }, ...(m.modes || []).map((mo) => el('span', { class: 'gd-chip' }, MODE[mo] || mo)), m.tier ? el('span', { class: 'gd-chip' }, TIER[m.tier] || m.tier) : null, el('span', { class: 'gd-chip' }, 'Da ' + (PLAN[m.min_plan] || m.min_plan))),
         el('div', { class: 'gd-facts' },
-          el('div', { class: 'gd-fact' }, el('span', null, 'Crediti NoonFrame'), lines(priceLines(m.price))),
-          el('div', { class: 'gd-fact' }, el('span', null, 'Costo del fornitore'), lines(rs.length ? [].concat(...rs.map((r) => costLines(r.cost))) : ['Nessuna rotta'])),
-          el('div', { class: 'gd-fact' }, el('span', null, 'Margine · minimo ' + MIN_CR_PER_USD + ' cr/$'), lines(marginLines(m, rs))),
+          el('div', { class: 'gd-fact' }, el('span', null, 'Crediti NoonFrame'), lines(rs.length ? perRoute(rs, (r) => priceLines(priceOf(m, r))) : priceLines(m.price))),
+          el('div', { class: 'gd-fact' }, el('span', null, 'Costo del fornitore'), lines(rs.length ? perRoute(rs, (r) => costLines(r.cost)) : ['Nessuna rotta'])),
+          el('div', { class: 'gd-fact' }, el('span', null, 'Margine · minimo ' + MIN_CR_PER_USD + ' cr/$'), lines(rs.length ? perRoute(rs, (r) => marginLines(m, r)) : ['—'])),
           el('div', { class: 'gd-fact' }, el('span', null, 'Generazioni · ' + G.days + ' g'), lines(st ? [num(st.n) + ' · ' + pct(st.done, st.n) + ' riuscite', 'media ' + dur(st.avg_s), num(st.credits) + ' cr · ' + usd(st.usd)] : ['Nessuna']))),
         info.maker || info.runs || eps ? el('h3', { class: 'gd-h3' }, 'Chi lo fa') : null,
         info.maker || info.runs ? el('div', { class: 'gd-who' }, lines(whoLines(m))) : null,
@@ -388,7 +402,7 @@
   }
   function routeTable(rs) {
     return table([['Rotta'], ['Fornitore'], ['Attiva'], ['GDPR'], ['Enterprise'], ['Spesa del mese', 'num'], ['Costo controllato']],
-      rs.map((r) => el('tr', null, td(r.id), td(r.provider), td(pill(r.active ? 'Sì' : 'No', r.active ? 'done' : 'no')),
+      rs.map((r) => el('tr', null, td(r.id), td(supName(r.provider)), td(r.active && rests(r) ? pill('A riposo', 'new') : pill(r.active ? 'Sì' : 'No', r.active ? 'done' : 'no')),
         td(r.gdpr_ok ? pill('Ok' + (r.dpa_date ? ' · ' + dayShort(r.dpa_date) : ''), 'done') : pill('Manca', 'bad')),
         td(pill(r.enterprise_status || '—', r.enterprise_status === 'ready' ? 'done' : 'new')),
         td(usd(r.month_usd) + ' / ' + usd(r.month_cap_usd), 'num'), td(r.cost_checked ? dayShort(r.cost_checked) : '—'))),
@@ -1059,10 +1073,10 @@
     const D = G.d; if (!D) return loading();
     const cfg = D.config || {}, welcome = cfg.welcome_credits != null ? +cfg.welcome_credits : null;
     const mrows = (D.models || []).map((m) => {
-      const rs = routesOf(m.id).sort((a, b) => a.priority - b.priority), r = rs[0];
+      const L = routesOf(m.id).filter(onSale).sort((a, b) => a.priority - b.priority), r = mainRoute(m, L);
       return el('tr', null, td(el('div', { class: 'gd-cell' }, el('b', null, m.name), el('small', null, [KIND_WORD[m.kind] || m.kind, (m.modes || []).map((x) => MODE[x] || x).join(', '), !wired(m) ? 'da collegare' : m.active ? '' : 'spento'].filter(Boolean).join(' · ')))),
-        td(lines(priceLines(m.price))), td(r ? lines(costLines(r.cost)) : '—'), td(lines(marginLines(m, rs))),
-        td(r ? (r.gdpr_ok ? pill('Ok', 'done') : pill('Manca', 'bad')) : '—'), td(r ? r.provider + (r.cost_checked ? ' · ' + dayShort(r.cost_checked) : '') : '—'));
+        td(lines(r ? perRoute(L, (x) => priceLines(priceOf(m, x))) : priceLines(m.price))), td(r ? lines(perRoute(L, (x) => costLines(x.cost))) : '—'), td(lines(r ? perRoute(L, (x) => marginLines(m, x)) : ['—'])),
+        td(r ? (r.gdpr_ok ? pill('Ok', 'done') : pill('Manca', 'bad')) : '—'), td(r ? supName(r.provider) + (r.cost_checked ? ' · ' + dayShort(r.cost_checked) : '') : '—'));
     });
     const lrows = (D.models || []).map((m) => { const l = m.list_price || {}; const rest = Object.entries(l).filter(([k]) => !['source', 'checked', 'currency', 'endpoints'].includes(k));
       return el('tr', null, td(m.name), td(l.source || '—'), td(lines(rest.map(([k, v]) => k + ': ' + (v && typeof v === 'object' ? byRes(v).map(([a, b]) => a + ' ' + b).join(' · ') : v) + (l.currency && typeof v === 'number' && /usd|per_|price/.test(k) ? ' ' + l.currency : '')))), td(l.checked ? dayShort(l.checked) : '—')); });
