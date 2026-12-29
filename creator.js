@@ -25,6 +25,7 @@
     partner: 'Il creator non c’è più: aggiorna i dati.', partner_email: 'Quel codice è di un’altra persona.', partner_off: 'Il creator è fermo: riattivalo in «Creator attivi».',
     name: 'Scrivi il nome.', code: 'Il codice ha da 3 a 20 lettere o numeri.', code_taken: 'Codice già usato: scegline un altro.', email: 'L’email non è valida.',
     range: 'Commissione da 1 a 60, mesi da 1 a 120, sconto da 1 a 50.', nothing_due: 'Non c’è niente da pagare adesso.',
+    email_taken: 'Questa email è già di un altro creator.', user_missing_or_taken: 'Non trovo questo account, oppure è già assegnato a un creator.',
     stripe_error: 'Stripe non ha accettato la richiesta. Riprova tra poco.', stripe_missing: 'Manca la chiave di Stripe sul server.', fn_missing: 'La funzione «affiliate» non risponde.',
     net: 'Non riesco a raggiungere il server. Riprova.', server: 'Qualcosa non è andato. Riprova tra poco.',
   };
@@ -58,6 +59,7 @@
     const h = (s[0] === 'stories' ? s[1] || '' : s[0] || '').replace(/^@/, '');
     return /^[A-Za-z0-9._]{2,30}$/.test(h) && !/^(p|t|tv|reel|reels|explore|accounts|direct|share|tag|music|discover)$/i.test(h) ? h : '';
   }
+  const MAIL = /^[^@\s,;:<>()"\\]+@(?:[^@\s.,;:<>()"\\]+\.)+[^@\s.,;:<>()"\\]{2,}$/;
   const FINE = () => { try { return matchMedia('(pointer: fine)').matches; } catch (e) { return true; } };
   const copy = (txt, done) => { (navigator.clipboard ? navigator.clipboard.writeText(txt) : Promise.reject()).then(() => toast(done), () => toast(txt)); };
 
@@ -281,16 +283,70 @@
       return;
     }
     let made = '';   // il creator appena creato
-    const enter = (e) => { if (e.key === 'Enter') { e.preventDefault(); if (!ok.disabled) ok.click(); } };
+    const f = codeForm(() => ok, msg, fullName(a).slice(0, 80), propose(a));
+    const ok = el('button', { class: 'btn primary', type: 'button', onclick: () => {
+      const v = made ? null : f.check(a.email); if (!made && !v) return;
+      run(ok, msg, async () => {
+        if (!made) { made = (await makeCreator(v, f.code)).id; f.lock(); }
+        try { await finish(made); } catch (e) {
+          await fetchAff().catch(() => { /* il creator nuovo si vede al prossimo aggiornamento */ });
+          msg.textContent = 'Il codice c’è, ma la candidatura non è aggiornata. ' + why(e) + ' Premi di nuovo «Approva».';
+        }
+      });
+    } }, 'Approva');
+    rc(w.box, w.top('Approva ' + fullName(a), el('p', null, profile(a), ' · ' + num(a.followers) + ' follower')),
+      el('div', { class: 'cp-form' }, ...f.rows), mail, msg,
+      el('div', { class: 'row cp-wf' }, el('button', { class: 'btn', type: 'button', onclick: w.close }, 'Annulla'), ok));
+    if (FINE()) { f.code.focus(); f.code.select(); } else w.box.focus();   // col dito la tastiera coprirebbe il foglio
+  }
+  // il creator col suo codice sconto su Stripe. La risposta può essersi persa dopo la creazione: se con questa email e questo codice c'è, si va avanti
+  async function makeCreator(v, code) {
+    try { return await call('create', v); } catch (e) {
+      if (['net', 'server', 'code_taken'].includes(codeOf(e))) await fetchAff().catch(() => { /* resta l'errore di prima */ });
+      const p = partners().find((x) => x.code === v.code && String(x.email || '').trim().toLowerCase() === v.email);
+      if (!p) { if (codeOf(e) === 'code_taken') code.focus(); throw e; }
+      return p;
+    }
+  }
+  // un creator senza candidatura: qualcuno che conosci già. Nessuna email parte da qui
+  function addWin() {
+    const w = win('Aggiungi creator', 'cp-win');
+    const msg = errLine();
+    const mail = el('input', { class: 'search', type: 'email', inputmode: 'email', autocomplete: 'off', autocapitalize: 'none', spellcheck: 'false', maxlength: '200', onkeydown: (e) => { if (e.key === 'Enter') { e.preventDefault(); if (!ok.disabled) ok.click(); } } });
+    let own = false;   // il codice scritto a mano non cambia più col nome
+    const f = codeForm(() => ok, msg, '', '');
+    f.name.addEventListener('input', () => { if (own) return; f.code.value = f.name.value.trim() ? propose({ name: f.name.value, profile: '' }) : ''; f.preview(); });
+    f.code.addEventListener('input', () => { own = !!f.code.value; });
+    const ok = el('button', { class: 'btn primary', type: 'button', onclick: () => {
+      const e = mail.value.trim().toLowerCase();
+      if (!f.name.value.trim()) { msg.textContent = ERR.name; f.name.focus(); return; }
+      if (!MAIL.test(e)) { msg.textContent = ERR.email; mail.focus(); return; }
+      if (partners().some((p) => String(p.email || '').trim().toLowerCase() === e)) { msg.textContent = ERR.email_taken; mail.focus(); return; }
+      const v = f.check(e); if (!v) return;
+      run(ok, msg, async () => {
+        await makeCreator(v, f.code);
+        w.close(); T.tab = 'attivi'; keep('tab', 'attivi'); await fetchAll(true); paint();
+        copy(linkOf(v.code), 'Creato. Il suo link è copiato');
+      });
+    } }, 'Aggiungi');
+    rc(w.box, w.top('Aggiungi creator'),
+      el('div', { class: 'cp-form' }, f.rows[0], fld('Email', mail, el('small', { class: 'cp-help' }, 'Quella con cui entra in NoonFrame: così vede i suoi numeri nella pagina Creator.')), ...f.rows.slice(1)),
+      el('p', { class: 'cp-hint' }, 'Non parte nessuna email: il link glielo mandi tu.'), msg,
+      el('div', { class: 'row cp-wf' }, el('button', { class: 'btn', type: 'button', onclick: w.close }, 'Annulla'), ok));
+    if (FINE()) f.name.focus(); else w.box.focus();
+  }
+  // i campi di un codice nuovo, con i controlli del server
+  function codeForm(okOf, msg, name0, code0) {
+    const enter = (e) => { if (e.key === 'Enter') { e.preventDefault(); const ok = okOf(); if (!ok.disabled) ok.click(); } };
     const inp = (o) => el('input', { class: 'search', autocomplete: 'off', onkeydown: enter, ...o });
-    const name = inp({ value: fullName(a).slice(0, 80), maxlength: '80' });
-    const code = inp({ class: 'search cp-code', value: propose(a), maxlength: '20', spellcheck: 'false', autocapitalize: 'characters', 'aria-describedby': 'cpLink', oninput: () => preview() });
+    const name = inp({ value: name0, maxlength: '80' });
+    const code = inp({ class: 'search cp-code', value: code0, maxlength: '20', spellcheck: 'false', autocapitalize: 'characters', 'aria-describedby': 'cpLink', oninput: () => preview() });
     const n = (v, min, max) => numIn(v, min, max, enter);
     const pct = n(BASE.pct, 1, 60), months = n(BASE.months, 1, 120), disc = n(BASE.disc, 1, 50);
     const link = el('small', { class: 'cp-help', id: 'cpLink' });
     const preview = () => { const c = clean(code.value); link.textContent = partners().some((p) => p.code === c) ? ERR.code_taken : c.length < 3 ? ERR.code : linkOf(c).replace('https://', ''); };
-    const check = () => {
-      const v = { name: name.value.trim(), email: a.email, code: clean(code.value), pct: +pct.value, months: +months.value, discount_pct: +disc.value };
+    const check = (email) => {
+      const v = { name: name.value.trim(), email, code: clean(code.value), pct: +pct.value, months: +months.value, discount_pct: +disc.value };
       const stop = (k, i) => { msg.textContent = ERR[k]; i.focus(); return null; };
       if (!v.name) return stop('name', name);
       if (v.code.length < 3) return stop('code', code);
@@ -300,32 +356,9 @@
       if (!(Number.isInteger(v.discount_pct) && v.discount_pct >= 1 && v.discount_pct <= 50)) return stop('range', disc);
       return v;
     };
-    const ok = el('button', { class: 'btn primary', type: 'button', onclick: () => {
-      const v = made ? null : check(); if (!made && !v) return;
-      run(ok, msg, async () => {
-        if (!made) {
-          try { made = (await call('create', v)).id; } catch (e) {
-            // la risposta può essersi persa dopo la creazione: se il creator con questa email e questo codice c'è, si va avanti
-            if (['net', 'server', 'code_taken'].includes(codeOf(e))) await fetchAff().catch(() => { /* resta l'errore di prima */ });
-            const p = partners().find((x) => x.code === v.code && String(x.email || '').trim().toLowerCase() === a.email);
-            if (!p) { if (codeOf(e) === 'code_taken') code.focus(); throw e; }
-            made = p.id;
-          }
-          [name, code, pct, months, disc].forEach((i) => { i.disabled = true; });
-        }
-        try { await finish(made); } catch (e) {
-          await fetchAff().catch(() => { /* il creator nuovo si vede al prossimo aggiornamento */ });
-          msg.textContent = 'Il codice c’è, ma la candidatura non è aggiornata. ' + why(e) + ' Premi di nuovo «Approva».';
-        }
-      });
-    } }, 'Approva');
     preview();
-    rc(w.box, w.top('Approva ' + fullName(a), el('p', null, profile(a), ' · ' + num(a.followers) + ' follower')),
-      el('div', { class: 'cp-form' }, fld('Nome', name), fld('Codice', code, link),
-        el('div', { class: 'cp-3' }, fld('Commissione %', pct), fld('Mesi', months), fld('Sconto %', disc))),
-      mail, msg,
-      el('div', { class: 'row cp-wf' }, el('button', { class: 'btn', type: 'button', onclick: w.close }, 'Annulla'), ok));
-    if (FINE()) { code.focus(); code.select(); } else w.box.focus();   // col dito la tastiera coprirebbe il foglio
+    return { name, code, preview, check, lock: () => [name, code, pct, months, disc].forEach((i) => { i.disabled = true; }),
+      rows: [fld('Nome', name), fld('Codice', code, link), el('div', { class: 'cp-3' }, fld('Commissione %', pct), fld('Mesi', months), fld('Sconto %', disc))] };
   }
   function rejectWin(a) {
     const w = win('Rifiuta la candidatura', 'ask cp-ask');
@@ -370,8 +403,34 @@
   }
   function activePane() {
     const L = partners().slice().sort((x, y) => (y.active ? 1 : 0) - (x.active ? 1 : 0) || (+y.due_cents || 0) - (+x.due_cents || 0));
-    if (!L.length) return el('div', { class: 'cp-pane' }, stripeLine(), empty('Nessun creator', 'Approva una candidatura e compare qui.'));
-    return el('div', { class: 'cp-pane' }, stripeLine(), el('div', { class: 'cp-ps' }, ...L.map(person)));
+    const add = el('div', { class: 'cp-add' }, el('button', { class: 'btn', type: 'button', onclick: addWin }, 'Aggiungi creator'));
+    if (!L.length) return el('div', { class: 'cp-pane' }, stripeLine(), empty('Nessun creator', 'Approva una candidatura, oppure aggiungi qualcuno che conosci.'), add);
+    return el('div', { class: 'cp-pane' }, stripeLine(), add, el('div', { class: 'cp-ps' }, ...L.map(person)));
+  }
+  // dove mandargli i soldi: lo scrive lui nella pagina Creator di Studio. Prima della migrazione 20261229080000 il campo non arriva e la riga non c'è
+  const MINPAY = 2500;   // sotto questa cifra si aspetta il mese dopo (regole del programma)
+  const payTo = (p) => { const d = p.payout; return !d || !d.to ? null : d.kind === 'iban' ? { how: 'IBAN', to: String(d.to), who: String(d.holder || '') } : { how: 'PayPal', to: String(d.to), who: '' }; };
+  const hasPay = (p) => 'payout' in p;
+  function payLine(p) {
+    if (!hasPay(p)) return null;
+    const d = payTo(p);
+    return el('p', { class: 'cp-to' }, el('span', null, 'Dove pagarlo'), d ? el('b', null, d.how + ' ' + d.to + (d.who ? ' · ' + d.who : '')) : el('i', null, 'Non l’ha ancora scritto'),
+      d && p.payout_at ? el('small', null, 'dal ' + day(p.payout_at)) : null,
+      d ? el('button', { class: 'cp-a', type: 'button', 'aria-label': 'Copia ' + d.how + ' di ' + p.name, onclick: () => copy(d.to, d.how + ' copiato') }, 'Copia') : null);
+  }
+  // un cliente arrivato da lui senza link né codice: si assegna a mano, le commissioni valgono dai prossimi pagamenti
+  function assignWin(p) {
+    const w = win('Assegna un cliente', 'ask cp-ask');
+    const msg = errLine();
+    const mail = el('input', { class: 'search', type: 'email', inputmode: 'email', autocomplete: 'off', autocapitalize: 'none', spellcheck: 'false', maxlength: '200', onkeydown: (e) => { if (e.key === 'Enter') { e.preventDefault(); if (!ok.disabled) ok.click(); } } });
+    const ok = el('button', { class: 'btn primary', type: 'button', onclick: () => {
+      const e = mail.value.trim();
+      if (!MAIL.test(e)) { msg.textContent = ERR.email; mail.focus(); return; }
+      run(ok, msg, async () => { T.aff = await sql('affiliate_save', { op: 'assign', id: p.id, email: e }); w.close(); toast('Assegnato a ' + p.name); paint(); });
+    } }, 'Assegna');
+    rc(w.box, el('h2', null, 'Assegna un cliente a ' + p.name), el('p', { class: 'cp-help' }, 'Per chi è arrivato da lui ma ha scordato il link o il codice. Conta dai prossimi pagamenti.'),
+      fld('Email del cliente', mail), msg, el('div', { class: 'row ask-f' }, el('button', { class: 'btn', type: 'button', onclick: w.close }, 'Annulla'), ok));
+    if (FINE()) mail.focus(); else w.box.focus();
   }
   function person(p) {
     const msg = errLine();
@@ -382,33 +441,39 @@
       el('span', null, p.active ? 'Attivo' : 'Fermo'), el('i', { 'aria-hidden': 'true' }));
     const pay = due > 0 ? el('button', { class: 'btn primary', type: 'button', onclick: () => run(pay, msg, () => markPaid(p)) }, 'Segna come pagato') : null;
     return el('article', { class: 'cp-p' + (p.active ? '' : ' off'), 'data-code': p.code },
-      el('header', { class: 'cp-h' }, el('div', { class: 'cp-who' }, el('h3', null, p.name), el('p', { class: 'cp-l2' }, el('span', null, terms(p), ' ', el('button', { class: 'cp-a cp-ch', type: 'button', 'aria-label': 'Cambia la commissione di ' + p.name, onclick: () => termsWin(p) }, 'Cambia')), ' ', p.email ? el('span', null, p.email) : null)), sw),
+      el('header', { class: 'cp-h' }, el('div', { class: 'cp-who' }, el('h3', null, p.name), el('p', { class: 'cp-l2' }, el('span', null, terms(p), ' ', el('button', { class: 'cp-a cp-ch', type: 'button', 'aria-label': 'Cambia i dati di ' + p.name, onclick: () => termsWin(p) }, 'Cambia')), ' ', p.email ? el('span', null, p.email) : null)), sw),
       el('dl', { class: 'cp-nums' }, ...cells.map(([k, v, c, tip]) => el('div', { class: c || null, title: tip || null }, el('dt', null, k), el('dd', null, v)))),
-      msg,
+      payLine(p), msg,
       el('div', { class: 'cp-act' }, el('b', { class: 'cp-cd' }, p.code),
         el('button', { class: 'btn ghost', type: 'button', onclick: () => copy(linkOf(p.code), 'Link copiato') }, 'Copia link'),
         el('button', { class: 'btn ghost', type: 'button', onclick: () => copy(p.code, 'Codice copiato') }, 'Copia codice'),
+        el('button', { class: 'btn ghost', type: 'button', onclick: () => assignWin(p) }, 'Assegna un cliente'),
         el('span', { class: 'grow' }), pay));
   }
-  // commissione e mesi di una persona sola. Lo sconto no: sta nel codice su Stripe, per cambiarlo serve un codice nuovo.
+  // commissione, mesi ed email di una persona sola. Lo sconto no: sta nel codice su Stripe, per cambiarlo serve un codice nuovo.
   // Il server usa la percentuale di quel momento: le commissioni già registrate restano com'erano, dai prossimi pagamenti (rinnovi compresi) vale la nuova
   function termsWin(p) {
-    const w = win('Commissione', 'ask cp-ask');
+    const w = win('Cambia i dati', 'ask cp-ask');
     const msg = errLine();
     const enter = (e) => { if (e.key === 'Enter') { e.preventDefault(); if (!ok.disabled) ok.click(); } };
     const pct = numIn(+p.pct, 1, 60, enter), months = numIn(+p.months, 1, 120, enter);
+    const mail0 = String(p.email || '').trim(), mail = hasPay(p) ? el('input', { class: 'search', type: 'email', inputmode: 'email', autocomplete: 'off', autocapitalize: 'none', spellcheck: 'false', maxlength: '200', value: mail0, onkeydown: enter,
+      oninput: () => { warn.hidden = !changed(); } }) : null;
+    const changed = () => !!mail && mail.value.trim().toLowerCase() !== mail0.toLowerCase();
+    const warn = el('small', { class: 'cp-help', hidden: true }, 'La pagina Creator passa a chi entra con questa email, e i dati per pagarlo vanno riscritti.');
     const ok = el('button', { class: 'btn primary', type: 'button', onclick: () => {
       const v = { pct: +pct.value, months: +months.value };
       if (!(v.pct >= 1 && v.pct <= 60)) { msg.textContent = 'Commissione da 1 a 60.'; pct.focus(); return; }
       if (!(Number.isInteger(v.months) && v.months >= 1 && v.months <= 120)) { msg.textContent = 'Mesi da 1 a 120.'; months.focus(); return; }
-      if (v.pct === +p.pct && v.months === +p.months) { w.close(); return; }
+      const terms0 = v.pct === +p.pct && v.months === +p.months;
+      if (changed()) { v.email = mail.value.trim().toLowerCase(); if (!MAIL.test(v.email)) { msg.textContent = ERR.email; mail.focus(); return; } } else if (terms0) { w.close(); return; }
       run(ok, msg, async () => {
         T.aff = await sql('affiliate_save', { op: 'update', id: p.id, ...v });
-        w.close(); toast('Ora ' + pctTxt(v.pct) + ' per ' + many(v.months, 'mese', 'mesi')); paint();
+        w.close(); toast(terms0 ? 'Email cambiata' : 'Ora ' + pctTxt(v.pct) + ' per ' + many(v.months, 'mese', 'mesi')); paint();
       });
     } }, 'Salva');
-    rc(w.box, el('h2', null, 'Commissione di ' + p.name), el('p', { class: 'cp-help' }, 'Vale dai prossimi pagamenti, rinnovi compresi. Quelle già registrate non cambiano.'),
-      el('div', { class: 'cp-2' }, fld('Commissione %', pct), fld('Mesi', months)), msg,
+    rc(w.box, el('h2', null, p.name), el('p', { class: 'cp-help' }, 'La commissione vale dai prossimi pagamenti, rinnovi compresi. Se la abbassi, avvisalo per email 15 giorni prima.'),
+      el('div', { class: 'cp-2' }, fld('Commissione %', pct), fld('Mesi', months)), mail ? fld('Email', mail, warn) : null, msg,
       el('div', { class: 'row ask-f' }, el('button', { class: 'btn', type: 'button', onclick: w.close }, 'Annulla'), ok));
     if (FINE()) { pct.focus(); pct.select(); } else w.box.focus();
   }
@@ -423,7 +488,11 @@
     await fetchAff();
     const now = partners().find((x) => x.id === p.id), due = now ? +now.due_cents || 0 : 0;
     if (due <= 0) { paint(); throw { code: 'nothing_due' }; }
-    if (!(await askOk('Fallo solo dopo aver mandato i soldi: ' + money(due) + ' a ' + p.name + '.', { title: 'Segnare come pagato?', ok: 'Segna ' + money(due) }))) { paint(); return; }
+    const d = payTo(now), text = ['Fallo solo dopo aver mandato i soldi: ' + money(due) + ' a ' + p.name + (d ? ' su ' + d.how + ' ' + d.to : '') + '.'];
+    if (hasPay(now) && !d) text.push('Non ha ancora scritto dove essere pagato.');
+    if (due < MINPAY) text.push('Di regola si paga da ' + money(MINPAY) + ' in su.');
+    if (hasPay(now) && now.email) text.push('Gli arriva un’email.');
+    if (!(await askOk(text.join(' '), { title: 'Segnare come pagato?', ok: 'Segna ' + money(due) }))) { paint(); return; }
     const r = await sql('affiliate_save', { op: 'pay', id: p.id });
     T.aff = r;
     paint();

@@ -169,3 +169,13 @@
   .cp-t .rev .a { visibility: hidden; }
   .cp-t .q { order: 5; color: var(--text3); font-size: 12.5px; } .cp-t .s { order: 6; text-align: right; font-size: 12.5px; }
 }
+
+/* 29 dic: aggiungi un creator e dove pagarlo */
+.cp-add { display: flex; justify-content: flex-end; }
+.cp-empty + .cp-add { justify-content: center; margin-top: -8px; }
+.cp-to { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; margin: 0; font-size: 13.5px; color: var(--text3); }
+.cp-to b { font-weight: 600; color: var(--text); overflow-wrap: anywhere; }
+.cp-to b, .modal.ask p { font-variant-ligatures: none; font-feature-settings: 'calt' 0, 'liga' 0; }   /* «60X05» non diventa «60×05» */
+.cp-to i { font-style: normal; }
+.cp-to small { font-size: 12.5px; }
+@media (max-width: 640px) { .cp-add .btn { flex: 1; min-height: 42px; } .cp-p .cp-act .btn.ghost { flex: 1 1 40%; } }
