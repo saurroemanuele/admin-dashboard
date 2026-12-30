@@ -821,7 +821,9 @@
   const stopGb = (V) => Math.max(0, Math.min(+(V.limits || {}).monthGb || 0, planGb(V) - KEEP_GB));
   // ore di video che ci stanno ancora prima di fermarsi: il server conta 1,8 GB per ogni ora a 1080p
   const hoursLeft = (V) => { const h = Math.max(0, (stopGb(V) * 1000 - V.used_mb) / 1800); return h < 20 ? Math.round(h) : Math.round(h / 10) * 10; };
-  // il piano gratuito conta i video (videos_left; negli altri manca) e non si rinnova: finito, ne serve uno più grande
+  // il piano gratuito conta i video (videos_left) e non si rinnova: finito, ne serve uno più grande. I piani a GB ne danno 100.000: lì contano
+  // i GB, e il numero dei video si dice solo se sta per finire (500, come FEW_VIDEOS in webclip-lab)
+  const fewV = (V) => V.videos_left != null && V.videos_left < 500;
   const once = (V) => V.videos_left != null && !V.resets_at, leftN = (n) => (n === 1 ? 'resta 1' : 'restano ' + num(n));
   const REF = ['Da guardare', 'wait', 'cambia il video di prova'];
   function spyNow(L, k) {
@@ -889,7 +891,7 @@
     const V = L.vk, w = wayOf(v), n = news(L, 'youtube', w);
     if (forAll(v)) {
       const h = hoursLeft(V), left = w === 'proxy' ? 'Il proxy si paga a GB, fino a ' + usd(L.monthCap) + ' al mese.'
-        : V.videos_left != null ? 'Con questo piano ' + leftN(V.videos_left) + ' video' + (V.resets_at ? ' fino al ' + dayLong(V.resets_at) : ' in tutto') + (V.videos_left < 50 ? ': per tutti è poco.' : '.')
+        : fewV(V) ? 'Con questo piano ' + leftN(V.videos_left) + ' video' + (V.resets_at ? ' fino al ' + dayLong(V.resets_at) : ' in tutto') + (V.videos_left < 50 ? ': per tutti è poco.' : '.')
         : V.left_mb != null ? 'Restano ' + gb(V.left_mb) + (V.resets_at ? ' fino al ' + dayLong(V.resets_at) : '') + ', circa ' + num(h) + (h === 1 ? ' ora' : ' ore') + ' di video' + (h < 50 ? ': per tutti è poco.' : '.') : '';
       if (!(await askOk(['Chi può fare clip dal web potrà usare anche i video di YouTube.', left, n && n.ok && !n.read ? '' : 'Manca una prova riuscita: falla prima.', 'L’informativa deve già parlarne.', 'Subito dopo vanno rimessi i testi di YouTube sul sito, chiedilo a Claude.'].filter(Boolean).join(' '),
         { title: 'Aprire YouTube a tutti?', ok: 'Apri a tutti' }))) return;
@@ -917,7 +919,7 @@
           ...marks.map(([x]) => el('span', { style: 'left:' + x.toFixed(2) + '%' }))),
         el('div', { class: 'gd-meter-l', 'aria-hidden': 'true' }, ...marks.filter((m) => m[2]).map(([x, l]) => el('span', x > 96 ? { class: 'end' } : { style: 'left:' + x.toFixed(2) + '%' }, l)))),
       note ? el('p', { class: 'gd-q-s' }, note) : null,
-      el('div', { class: 'gd-q-f' }, V.videos_left != null ? fact('Video rimasti', num(V.videos_left), V.resets_at ? 'fino al ' + dayLong(V.resets_at) : V.videos_left ? 'poi serve un piano' : 'serve un piano') : fact('Si rinnova', V.resets_at ? dayLong(V.resets_at) : '—', V.resets_at ? inDays(V.resets_at) : ''),
+      el('div', { class: 'gd-q-f' }, fewV(V) ? fact('Video rimasti', num(V.videos_left), V.resets_at ? 'fino al ' + dayLong(V.resets_at) : V.videos_left ? 'poi serve un piano' : 'serve un piano') : fact('Si rinnova', V.resets_at ? dayLong(V.resets_at) : '—', V.resets_at ? inDays(V.resets_at) : ''),
         fact('Scende a 720p', never ? 'mai' : 'a ' + num(lim.lowGb) + ' GB'), fact('Si ferma', 'a ' + num(stop) + ' GB', stop < lim.monthGb ? 'quando ne restano ' + KEEP_GB : ''),
         el('div', { class: 'gd-q-b' }, el('button', { class: 'btn sm', type: 'button', 'data-k': 'limits', onclick: limitsWin }, 'Cambia soglie'),
           el('button', { class: 'btn sm ghost', type: 'button', 'data-k': 'proxy', onclick: proxyWin }, 'Strada di riserva'))));
@@ -976,7 +978,7 @@
     const err = el('p', { class: 'gd-try-e', role: 'alert' }, LB.err);
     const inp = el('input', { class: 'search', type: 'url', 'data-k': 'try', placeholder: 'Link di YouTube, Twitch o Kick', 'aria-label': 'Link da provare', value: LB.url, autocomplete: 'off', spellcheck: 'false', readonly: LB.busy,
       oninput: () => { LB.url = inp.value; const q = linkOf(LB.url); sel.hidden = !!q && q !== 'youtube'; LB.err = err.textContent = ''; }, onkeydown: (e) => { if (e.key === 'Enter') tryLink(); } });
-    const few = L.lab && L.vk.videos_left != null ? el('p', { class: 'gd-q-s gd-try-n' }, 'Ogni prova con Vid Kraken usa un video del piano: ne ' + leftN(L.vk.videos_left) + '.') : null;
+    const few = L.lab && fewV(L.vk) ? el('p', { class: 'gd-q-s gd-try-n' }, 'Ogni prova con Vid Kraken usa un video del piano: ne ' + leftN(L.vk.videos_left) + '.') : null;
     return el('section', { class: 'card gd-card' }, el('h2', null, 'Prova un link'),
       el('div', { class: 'gd-try' }, inp, sel, el('button', { class: 'btn primary', type: 'button', 'data-k': 'go', disabled: LB.busy || !L.lab, onclick: tryLink }, LB.busy ? el('i', { class: 'gd-spin' }) : null, LB.busy ? 'Provo…' : 'Prova')),
       L.lab ? err : el('p', { class: 'gd-try-e' }, 'Le prove non partono: manca l’indirizzo del server delle clip.'), few,
@@ -992,7 +994,7 @@
       if (code !== 'stop') toast(code ? labWhy(code) : 'Video di prova salvati');
     };
     return el('details', { class: 'card gd-more', open: LB.open, ontoggle: (e) => { LB.open = e.target.open; } }, el('summary', { 'data-k': 'watch' }, 'Controllo automatico'),
-      el('p', { class: 'gd-lead' }, 'Ogni ora il server prova questi video. Per Twitch e Kick scegli una replica che non scade.' + (L.vk.videos_left != null ? ' Da Vid Kraken legge soltanto, per non usare i video del piano.' : '')),
+      el('p', { class: 'gd-lead' }, 'Ogni ora il server prova questi video. Per Twitch e Kick scegli una replica che non scade.' + (fewV(L.vk) ? ' Da Vid Kraken legge soltanto, per non usare i video del piano.' : '')),
       el('div', { class: 'gd-refs' }, ...['youtube', 'twitch', 'kick'].map((p) => el('label', null, srcLogo({ k: p }, 34), el('input', { class: 'search', type: 'url', 'data-k': 'ref-' + p, value: val(p), placeholder: 'Link di ' + PLAT[p], 'aria-label': 'Video di prova di ' + PLAT[p], autocomplete: 'off', spellcheck: 'false',
         oninput: (e) => { LB.refs = { ...LB.refs, [p]: e.target.value }; } }))),
         el('button', { class: 'btn sm primary', type: 'button', 'data-k': 'refs', disabled: LB.saving === 'refs', onclick: save }, LB.saving === 'refs' ? 'Salvo…' : 'Salva')),
