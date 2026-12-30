@@ -286,6 +286,10 @@
   }
   function go(tab) { T.tab = tab; keep('tab', tab); paint(); }
 
+  // Al posto della frase c'è solo un link: chi l'ha incollato voleva quasi sempre le clip di quel video. Il modello non lo apre e il video esce a caso
+  const ONLY_LINK = /^\s*(?:https?:\/\/|www\.|youtu\.be\/)\S+\s*$/i;
+  const textOf = (x) => (!x.prompt ? null : ONLY_LINK.test(x.prompt) ? el('p', { class: 'cm-p none' }, 'Al posto del testo ha incollato un link') : el('p', { class: 'cm-p' }, x.prompt));
+
   // ---- da controllare
   function queuePane() {
     const L = queue();
@@ -305,7 +309,7 @@
       el('button', { class: 'cm-cv', type: 'button', 'aria-label': 'Apri il video', onclick: () => viewer(j, false) }, media(j)),
       el('div', { class: 'cm-tb' },
         el('p', { class: 'cm-meta' }, [kindOf(j), modelOf(j), when(j.created_at)].filter(Boolean).join(' · ')),
-        j.prompt ? el('p', { class: 'cm-p' }, j.prompt) : el('p', { class: 'cm-p none' }, 'Senza testo'),
+        textOf(j) || el('p', { class: 'cm-p none' }, 'Senza testo'),
         j.protect ? protLine() : null,
         msg,
         el('div', { class: 'cm-tf' }, pk, el('div', { class: 'cm-tf2' }, ds, dw))));
@@ -327,7 +331,7 @@
       el('button', { class: 'cm-cv', type: 'button', 'aria-label': 'Apri il video', onclick: () => viewer(r, true) }, media(r, { online: true })),
       el('div', { class: 'cm-tb' },
         el('p', { class: 'cm-meta' }, [kindOf(r), modelOf(r), 'in Studio ' + when(r.created_at)].filter(Boolean).join(' · ')),
-        r.prompt ? el('p', { class: 'cm-p' }, r.prompt) : null,
+        textOf(r),
         r.protect ? protLine(r.prompt ? null : 'Testo protetto') : null,
         msg,
         el('div', { class: 'cm-tf cm-tf-on' }, out, dw)));
@@ -397,6 +401,7 @@
       el('div', { class: 'cm-wb' },
         media(x, { big: true, online: isOnline }),
         el('div', { class: 'cm-wr' },
+          x.prompt && ONLY_LINK.test(x.prompt) ? textOf(x) : null,
           x.prompt ? el('p', { class: 'cm-wp' }, x.prompt) : null,
           x.protect ? protLine(x.prompt ? null : 'Testo protetto') : null,
           el('dl', { class: 'cm-dl' }, ...rows.flatMap(([k, v]) => [el('dt', null, k), el('dd', { title: k === 'Autore' ? 'Stessa impronta, stessa persona' : null }, v)])))),
